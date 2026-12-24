@@ -113,6 +113,9 @@ pub(super) fn handle(
             changes(peer)?;
             crate::node::containers::switch(p.on)
                 .map_err(|e| ApiError::new(ErrorCode::Internal, format!("not kept: {e}")))?;
+            if p.on {
+                shared.containers.switched();
+            }
             tracing::info!(on = p.on, "containers: switched at this machine");
             Ok(Value::Null)
         }

@@ -32,7 +32,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use daedalus_core::plan::{Plan, Runner};
 use serde::{Deserialize, Serialize};
@@ -82,6 +82,12 @@ fn set(dir: &Path, on: bool) -> std::io::Result<()> {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
         _ => Ok(()),
     }
+}
+
+/// When it was last said, so that saying it again looks again.
+fn said_on() -> Option<SystemTime> {
+    let said = std::fs::metadata(dir().join("on")).and_then(|m| m.modified());
+    said.ok()
 }
 
 /// The Controller it was said to is gone (pair.rs, enroll.rs).
@@ -225,6 +231,11 @@ impl ContainersHub {
         self.0.lock_ok().ask.take()
     }
 
+    /// It was switched on, now or again: whoever asked waits for the look.
+    pub fn switched(&self) {
+        self.doing(Some("Getting ready"));
+    }
+
     fn doing(&self, what: Option<&str>) {
         if let Some(r) = self.0.lock_ok().report.as_mut() {
             r.doing = what.map(String::from);
@@ -308,12 +319,13 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
     let mut due = Instant::now();
     let mut said = None;
     loop {
-        let on = switched_on();
+        let since = said_on();
+        let on = since.is_some();
         let mut problem = None;
-        if was_on != Some(on) || Instant::now() >= due {
+        if was_on != Some(since) || Instant::now() >= due {
             due = Instant::now() + KEEP;
             if on {
-                if was_on != Some(true) {
+                if was_on != Some(since) {
                     hub.publish(ContainersReport {
                         on,
                         doing: Some("Getting ready".into()),
@@ -321,13 +333,13 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
                     });
                 }
                 problem = up(&mut r).err();
-                was_on = Some(true);
+                was_on = Some(since);
                 hub.publish(report(&mut r, problem.clone()));
-            } else if was_on != Some(false) {
+            } else if was_on != Some(None) {
                 problem = r.off().and_then(|()| r.m.rest()).err();
                 // Not all gone: tried again.
                 if problem.is_none() {
-                    was_on = Some(false);
+                    was_on = Some(None);
                 }
                 hub.publish(ContainersReport {
                     on,
@@ -356,6 +368,11 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
 
 /// The machine able, an interrupted plan taken back, the current one up.
 fn up(r: &mut Containers<os::Podman>) -> Result<(), String> {
+    able(r)?;
+    r.keep()
+}
+
+fn able(r: &mut Containers<os::Podman>) -> Result<(), String> {
     r.m.setup()?;
     r.m.ready()?;
     if r.recover()? {
@@ -371,7 +388,7 @@ fn up(r: &mut Containers<os::Podman>) -> Result<(), String> {
             },
         );
     }
-    r.keep()
+    Ok(())
 }
 
 fn remember<M: Machine>(r: &mut Containers<M>, last: ContainersLast) {
@@ -388,11 +405,11 @@ fn answer(hub: &ContainersHub, r: &mut Containers<os::Podman>, id: u32, ask: Ask
         Ask::Undo => ("Going back", "What ran before runs again."),
     };
     hub.doing(Some(doing));
-    let did = match ask {
+    let did = able(r).and_then(|()| match ask {
         Ask::Check(p) => r.check(&p).map(|_| ()),
         Ask::Apply(p) => r.check(&p).and_then(|_| r.apply()),
         Ask::Undo => r.undo(),
-    };
+    });
     tracing::info!(doing, error = did.as_ref().err(), "containers");
     let last = ContainersLast {
         id,

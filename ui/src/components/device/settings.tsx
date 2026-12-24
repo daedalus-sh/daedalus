@@ -49,6 +49,7 @@ function All({ v, ed }: { v: View; ed: PolicyEditor | null }) {
       {ed !== null && <Names ed={ed} n={n} />}
       <Group title="What it does" place={PLACE('What it does')}>
         {here === null ? ed !== null && <FromAfar ed={ed} /> : <Local here={here} />}
+        <Apps v={v} />
         {ed !== null && (
           <>
             <Setting
@@ -267,6 +268,36 @@ function Local({ here }: { here: Here }) {
         </p>
       )}
     </>
+  )
+}
+
+/** Apps in containers here: said at the computer, never by the server. */
+function Apps({ v: { d, here } }: { v: View }) {
+  const r = d.status?.containers
+  if (r == null) return null
+  return (
+    <Setting
+      name="Run apps"
+      what={
+        r.doing !== null
+          ? `${r.doing}.`
+          : here === null
+            ? 'Changed on the computer itself.'
+            : 'Apps from your server run here, in containers. Off removes them and keeps their folders.'
+      }
+      {...(r.problem === null ? {} : { wrong: r.problem })}
+    >
+      {here === null ? (
+        <span className="text-body text-muted-foreground">{r.on ? 'On' : 'Off'}</span>
+      ) : (
+        <Switch
+          aria-label="Run apps"
+          checked={r.on}
+          disabled={here.busy || !here.c.mayChange}
+          onCheckedChange={(on) => here.ask({ do: 'run_apps', on })}
+        />
+      )}
+    </Setting>
   )
 }
 

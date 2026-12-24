@@ -7,7 +7,7 @@
 //! (conmon, the network's helpers) is that user's and outlives the agent.
 
 use std::collections::BTreeSet;
-use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -53,6 +53,16 @@ fn tool(name: &str, args: &[&str]) -> Result<String, String> {
     exec::stdout_or(cmd, TOOL, Text::Lossy).map_err(|e| format!("{name}: {e}"))
 }
 
+/// The machine's accounts, changed by a unit of its own: the service's unit
+/// makes `/etc` read-only to it (`ProtectSystem`), and stays that way.
+fn accounts(name: &str, args: &[&str]) -> Result<String, String> {
+    let path = locate(name).ok_or_else(|| format!("no `{name}` on this machine"))?;
+    let path = path.display().to_string();
+    let mut all = vec!["--quiet", "--pipe", "--wait", "--collect", "--", &path];
+    all.extend(args);
+    tool("systemd-run", &all).map_err(|e| format!("{name}: {e}"))
+}
+
 /// `USER`, from the text of /etc/passwd.
 fn account_in(passwd: &str) -> Option<Account> {
     let line = passwd.lines().find(|l| l.split(':').next() == Some(USER))?;
@@ -87,6 +97,12 @@ fn free_ids(text: &str) -> u32 {
             to
         }
     })
+}
+
+/// The first of `USER`'s IDs, from the text of /etc/subuid.
+fn range_of(subuid: &str) -> Option<u32> {
+    let line = subuid.lines().find(|l| l.split(':').next() == Some(USER))?;
+    line.split(':').nth(1)?.trim().parse().ok()
 }
 
 /// How to install what is missing, for the distributions it is known for.
@@ -196,7 +212,7 @@ impl Podman {
         if account().is_none() {
             let shell = locate("nologin").unwrap_or_else(|| "/bin/false".into());
             let shell = shell.display().to_string();
-            tool(
+            accounts(
                 "useradd",
                 &[
                     "--system",
@@ -220,10 +236,10 @@ impl Podman {
         let range = format!("{from}-{}", from + IDS - 1);
         let has = |t: &str| t.lines().any(|l| l.split(':').next() == Some(USER));
         if !has(&uids) {
-            tool("usermod", &["--add-subuids", &range, USER])?;
+            accounts("usermod", &["--add-subuids", &range, USER])?;
         }
         if !has(&gids) {
-            tool("usermod", &["--add-subgids", &range, USER])?;
+            accounts("usermod", &["--add-subgids", &range, USER])?;
         }
 
         directory(BASE, (0, 0), 0o755)?;
@@ -277,6 +293,22 @@ impl Podman {
         Ok(cmd)
     }
 
+    /// A command as a unit of the apps' user; its stdout.
+    fn in_a_unit(&self, unit: &str, command: &[String], limit: Duration) -> Result<String, String> {
+        let mut cmd = self.as_user("systemd-run")?;
+        cmd.args(unit_args(unit, command, limit));
+        // Longer than the unit's own limit, which ends it properly.
+        let ran = self.follow(cmd, limit + Duration::from_secs(10));
+        if ran.is_err() && self.stopping() {
+            // Given up, not ended: the unit would go on by itself.
+            if let Ok(mut cmd) = self.as_user("systemctl") {
+                cmd.args(["--user", "--no-block", "stop", unit]);
+                let _ = exec::stdout_or(cmd, Duration::from_secs(5), Text::Lossy);
+            }
+        }
+        ran
+    }
+
     /// `cmd` to its end on a thread, given up when the service stops or the
     /// switch goes off.
     fn follow(&self, cmd: Command, limit: Duration) -> Result<String, String> {
@@ -300,8 +332,8 @@ impl Podman {
     }
 }
 
-/// The transient unit a podman command is, and what follows it.
-fn unit_args(unit: &str, podman: &Path, args: &[String], limit: Duration) -> Vec<String> {
+/// The transient unit a command is, and what follows it.
+fn unit_args(unit: &str, command: &[String], limit: Duration) -> Vec<String> {
     let mut all = vec![
         "--user".into(),
         "--quiet".into(),
@@ -313,28 +345,26 @@ fn unit_args(unit: &str, podman: &Path, args: &[String], limit: Duration) -> Vec
         "--property=KillMode=process".into(),
         format!("--property=RuntimeMaxSec={}", limit.as_secs()),
         "--".into(),
-        podman.display().to_string(),
-        "--log-level=error".into(),
     ];
     // The manager reads `$NAME` in a command; `$$` is one `$`.
-    all.extend(args.iter().map(|a| a.replace('$', "$$")));
+    all.extend(command.iter().map(|a| a.replace('$', "$$")));
     all
 }
 
 /// No symlink on the way to `path`, and what is there.
 fn look_at(path: &Path) -> Look {
-    let mut at = PathBuf::new();
+    let (mut at, mut owner) = (PathBuf::new(), 0);
     for part in path.components() {
         at.push(part);
         match std::fs::symlink_metadata(&at) {
-            Ok(m) if m.is_dir() => {}
+            Ok(m) if m.is_dir() => owner = m.uid(),
             Ok(m) if m.is_symlink() => return Look::Other("goes through a link".into()),
             Ok(_) => return Look::Other("is not a folder".into()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Look::Nothing,
             Err(e) => return Look::Other(format!("cannot be read: {e}")),
         }
     }
-    Look::Folder
+    Look::Folder(owner)
 }
 
 impl Machine for Podman {
@@ -375,21 +405,11 @@ impl Machine for Podman {
                 Some(file)
             }
         };
-        let unit = format!("daedalus-podman-{id}");
-        let ran = self.as_user("systemd-run").and_then(|mut cmd| {
-            cmd.args(unit_args(&unit, &podman, &args, limit));
-            // Longer than the unit's own limit, which ends it properly.
-            self.follow(cmd, limit + Duration::from_secs(10))
-        });
+        let mut command = vec![podman.display().to_string(), "--log-level=error".into()];
+        command.extend(args);
+        let ran = self.in_a_unit(&format!("daedalus-podman-{id}"), &command, limit);
         if let Some(file) = handed {
             let _ = std::fs::remove_file(file);
-        }
-        if ran.is_err() && self.stopping() {
-            // Given up, not ended: the unit would go on by itself.
-            if let Ok(mut cmd) = self.as_user("systemctl") {
-                cmd.args(["--user", "--no-block", "stop", &unit]);
-                let _ = exec::stdout_or(cmd, Duration::from_secs(5), Text::Lossy);
-            }
         }
         ran
     }
@@ -404,6 +424,35 @@ impl Machine for Podman {
 
     fn look(&mut self, path: &str) -> Look {
         look_at(Path::new(path))
+    }
+
+    fn host_id(&self, inside: u32) -> Result<u32, String> {
+        let a = self.account.ok_or("the apps' user is not there")?;
+        if inside > IDS {
+            return Err(format!("{inside} is not an ID a container has here"));
+        }
+        if inside == 0 {
+            return Ok(a.uid);
+        }
+        let from = std::fs::read_to_string("/etc/subuid")
+            .ok()
+            .and_then(|t| range_of(&t))
+            .ok_or("the apps' user has no IDs to give")?;
+        Ok(from + inside - 1)
+    }
+
+    fn wrote(&mut self, container: &str) -> Result<String, String> {
+        let podman = locate("podman").ok_or("podman is not installed")?;
+        let command = [
+            "/bin/sh",
+            "-c",
+            // An app says why it stops on either.
+            "exec \"$0\" logs --tail=20 \"$1\" 2>&1",
+            &podman.display().to_string(),
+            container,
+        ];
+        let unit = format!("daedalus-podman-{}", mint_id());
+        self.in_a_unit(&unit, &command.map(String::from), TOOL)
     }
 
     fn write_file(&mut self, path: &str, text: &str) -> Result<(), String> {
@@ -489,7 +538,7 @@ mod tests {
     #[test]
     fn a_dollar_stays_a_dollar() {
         let args = ["run".to_string(), "--env=A=$HOME".to_string()];
-        let all = unit_args("u", Path::new("/usr/bin/podman"), &args, TOOL);
+        let all = unit_args("u", &args, TOOL);
         assert_eq!(all.last().unwrap(), "--env=A=$$HOME");
         assert!(all.contains(&"--property=KillMode=process".to_string()));
     }
@@ -533,7 +582,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(dir.join("real/in")).unwrap();
         std::os::unix::fs::symlink(dir.join("real"), dir.join("link")).unwrap();
-        assert_eq!(look_at(&dir.join("real/in")), Look::Folder);
+        assert!(matches!(look_at(&dir.join("real/in")), Look::Folder(_)));
         assert_eq!(look_at(&dir.join("real/none")), Look::Nothing);
         assert!(matches!(look_at(&dir.join("link/in")), Look::Other(_)));
         assert!(matches!(look_at(&dir.join("link")), Look::Other(_)));

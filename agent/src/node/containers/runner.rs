@@ -15,7 +15,7 @@
 
 use super::render::{self, Here, Rendered, MACHINE, REVISION};
 use super::state::{nothing, Made, State};
-use daedalus_core::plan::{App, Checked, Need, Observed, Plan, Probe, Runner, Source};
+use daedalus_core::plan::{App, Checked, Folder, Need, Observed, Plan, Probe, Runner, Source};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
@@ -42,7 +42,8 @@ pub struct Ready {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Look {
     Nothing,
-    Folder,
+    /// With the ID that owns it on the machine.
+    Folder(u32),
     /// Something a folder cannot be, in words.
     Other(String),
 }
@@ -64,6 +65,10 @@ pub trait Machine {
     fn files(&self) -> String;
     /// What is at `path`, no symlink followed.
     fn look(&mut self, path: &str) -> Look;
+    /// The machine's ID for one inside a container.
+    fn host_id(&self, inside: u32) -> Result<u32, String>;
+    /// The end of what a container wrote.
+    fn wrote(&mut self, container: &str) -> Result<String, String>;
     fn write_file(&mut self, path: &str, text: &str) -> Result<(), String>;
     /// Remove every file of the plan's that is not in `paths`.
     fn keep_files(&mut self, paths: &BTreeSet<String>);
@@ -217,19 +222,33 @@ impl<M: Machine> Containers<M> {
     }
 
     /// Why a folder cannot be used as the plan says, if so.
-    fn folder_refusal(&mut self, app: &str, path: &str, given: bool) -> Option<String> {
+    fn folder_refusal(&mut self, app: &str, f: &Folder) -> Option<String> {
+        let path = f.path.as_str();
         let look = self.m.look(path);
-        match (look, given, self.state.folders.get(path)) {
+        match (look, f.given, self.state.folders.get(path)) {
             (Look::Other(what), ..) => Some(format!("{path} {what}")),
-            (Look::Nothing, true, _) => {
-                Some(format!("{path} is not there, and is not ours to make"))
+            // A person's own: never made or handed over here, only asked for.
+            (look, true, _) => {
+                let id = match self.m.host_id(f.owner) {
+                    Ok(id) => id,
+                    Err(e) => return Some(e),
+                };
+                let at = format!("'{}'", path.replace('\'', "'\\''"));
+                match look {
+                    Look::Folder(is) if is == id => None,
+                    Look::Folder(_) => Some(format!(
+                        "{path} is not the app's to write. Run: sudo chown -R {id} {at}"
+                    )),
+                    _ => Some(format!(
+                        "{path} is not there. Run: sudo install -d -o {id} {at}"
+                    )),
+                }
             }
-            (_, true, _) => None,
             (_, false, Some(made)) if made.app != app => {
                 Some(format!("{path} is {}'s folder", made.app))
             }
             (_, false, Some(_)) => None,
-            (Look::Folder, false, None) => Some(format!(
+            (Look::Folder(_), false, None) => Some(format!(
                 "{path} is there already, and was not made here: move it away first"
             )),
             (Look::Nothing, false, None) => self
@@ -242,8 +261,9 @@ impl<M: Machine> Containers<M> {
     }
 
     /// Make a folder, or give it to who the plan says now.
-    fn folder(&mut self, app: &str, path: &str, owner: (u32, u32)) -> Result<(), String> {
-        if let Some(why) = self.folder_refusal(app, path, false) {
+    fn folder(&mut self, app: &str, f: &Folder) -> Result<(), String> {
+        let (path, owner) = (f.path.as_str(), render::owner(f));
+        if let Some(why) = self.folder_refusal(app, f) {
             return Err(why);
         }
         // Said before it is made, so an interrupted one is known as ours.
@@ -255,11 +275,11 @@ impl<M: Machine> Containers<M> {
             self.state.folders.insert(path.into(), made);
             self.save()?;
         }
-        let there = self.m.look(path) == Look::Folder;
+        let there = matches!(self.m.look(path), Look::Folder(_));
         if there && self.state.folders[path].owner == Some(owner) {
             return Ok(());
         }
-        // Nobody.s while it changes hands: interrupted, it is done again.
+        // Nobody's while it changes hands: interrupted, it is done again.
         if let Some(made) = self.state.folders.get_mut(path) {
             made.owner = None;
         }
@@ -325,11 +345,11 @@ impl<M: Machine> Containers<M> {
             for (name, f) in &app.folders {
                 let at = |e| format!("apps.{id}.folders.{name}: {e}");
                 if f.given {
-                    if let Some(why) = self.folder_refusal(id, &f.path, true) {
+                    if let Some(why) = self.folder_refusal(id, f) {
                         return Err(at(why));
                     }
                 } else {
-                    self.folder(id, &f.path, render::owner(f)).map_err(at)?;
+                    self.folder(id, f).map_err(at)?;
                 }
             }
             let files = self.m.files();
@@ -438,7 +458,8 @@ impl<M: Machine> Containers<M> {
                 ])?;
                 let (running, restarts) = text.trim().split_once(' ').unwrap_or(("", "0"));
                 if restarts.parse().unwrap_or(0) >= RESTARTS {
-                    return Err(format!("{at} stops as soon as it starts"));
+                    let said = self.last_line(plan, id, run);
+                    return Err(format!("{at} stops as soon as it starts{said}"));
                 }
                 if running != "true" {
                     waiting.get_or_insert(format!("{at} is not running"));
@@ -461,6 +482,27 @@ impl<M: Machine> Containers<M> {
             self.m.sleep(LOOK);
             waited += LOOK;
         }
+    }
+
+    /// `: ` and the last line a run wrote, unless one of its app's secrets is
+    /// in it.
+    fn last_line(&mut self, plan: &Plan, id: &str, run: &str) -> String {
+        let wrote = self
+            .m
+            .wrote(&render::container(id, run))
+            .unwrap_or_default();
+        let Some(line) = wrote.lines().map(str::trim).rfind(|l| !l.is_empty()) else {
+            return String::new();
+        };
+        for name in plan.apps[id].secrets.keys() {
+            let held = self.m.secret(id, name).ok().flatten().unwrap_or_default();
+            let mut values = held.lines().filter_map(|l| Some(l.split_once('=')?.1));
+            if values.any(|v| !v.is_empty() && line.contains(v)) {
+                return String::new();
+            }
+        }
+        let line = line.chars().filter(|c| !c.is_control()).take(200);
+        format!(": {}", line.collect::<String>())
     }
 
     /// Each address with something to GET, and the run behind it.
@@ -608,7 +650,7 @@ impl<M: Machine> Runner for Containers<M> {
                 no.push(format!("the network {net} is there, and was not made here"));
             }
             for (name, f) in &app.folders {
-                if let Some(why) = self.folder_refusal(id, &f.path, f.given) {
+                if let Some(why) = self.folder_refusal(id, f) {
                     no.push(format!("apps.{id}.folders.{name}: {why}"));
                 }
             }

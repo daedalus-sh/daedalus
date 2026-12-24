@@ -237,9 +237,16 @@ impl Machine for Fake {
     fn look(&mut self, path: &str) -> Look {
         match self.0.borrow().folders.get(path) {
             Some(o) if o == "link" => Look::Other("goes through a link".into()),
-            Some(_) => Look::Folder,
+            Some(o) if o == "theirs" => Look::Folder(900),
+            Some(_) => Look::Folder(0),
             None => Look::Nothing,
         }
+    }
+    fn host_id(&self, inside: u32) -> Result<u32, String> {
+        Ok(900 + inside)
+    }
+    fn wrote(&mut self, _: &str) -> Result<String, String> {
+        Ok("starting\nno way in with made\n\n".into())
     }
     fn write_file(&mut self, path: &str, text: &str) -> Result<(), String> {
         self.step(|w| w.files.insert(path.into(), text.into()));
@@ -472,6 +479,14 @@ fn the_engine_s_plans_are_carried_or_refused_by_field() {
         run(&f, &one(id)).unwrap_or_else(|e| panic!("{id}: {e}"));
     }
     assert_eq!(f.0.borrow().folders[given], "theirs");
+    // Not the app's to write: said, with what makes it so, and left alone.
+    f.0.borrow_mut().folders.insert(given.into(), "root".into());
+    let why = run(&f, &one("metube")).unwrap_err();
+    assert!(
+        why.contains(&format!("sudo chown -R 900 '{given}'")),
+        "{why}"
+    );
+    assert_eq!(f.0.borrow().folders[given], "root");
     let did = f.0.borrow().did.len();
     let why = run(&f, &one("grocy")).unwrap_err();
     assert!(why.contains("apps.grocy.signIn.as"), "{why}");
@@ -546,6 +561,17 @@ fn a_start_that_fails_puts_back_what_ran() {
     // With nothing before it, nothing is left.
     let why = run(&f, &plan(&[("a", app("a", 'd'))])).unwrap_err();
     assert!(why.contains("apps.a.runs.web stops"), "{why}");
+    assert!(why.contains(": no way in with made"), "{why}");
+    // Not when what it wrote holds one of its secrets.
+    let mut a = app("a", 'd');
+    a["secrets"] = json!({"key": {"source": "entered"}});
+    let held = ("a/key".into(), "KEY=made\n".into());
+    f.0.borrow_mut().secrets.extend([held]);
+    let why = run(&f, &plan(&[("a", a)])).unwrap_err();
+    assert!(
+        why.contains("stops as soon") && !why.contains("made"),
+        "{why}"
+    );
     assert!(f.running().is_empty() && f.0.borrow().networks.is_empty());
 
     run(&f, &first).unwrap();

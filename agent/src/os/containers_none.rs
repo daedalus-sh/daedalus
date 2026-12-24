@@ -41,6 +41,12 @@ impl Machine for Podman {
     fn look(&mut self, _: &str) -> Look {
         Look::Nothing
     }
+    fn host_id(&self, _: u32) -> Result<u32, String> {
+        Err(WHY.into())
+    }
+    fn wrote(&mut self, _: &str) -> Result<String, String> {
+        Err(WHY.into())
+    }
     fn write_file(&mut self, _: &str, _: &str) -> Result<(), String> {
         Err(WHY.into())
     }
