@@ -301,9 +301,9 @@
             builtins.seq host.config.system.build.toplevel.drvPath "touch $out"
           );
 
-        # The example host with the catalog off but for what the control plane
-        # needs (nix/tests/daedalus-minimal): the control plane and the
-        # platform evaluate without the rest of the spine.
+        # The host `init` writes with its default answers
+        # (nix/tests/daedalus-minimal): the control plane and the platform
+        # evaluate without the rest of the spine.
         daedalus-minimal =
           let
             host = mkTestHost ./nix/tests/daedalus-minimal;
