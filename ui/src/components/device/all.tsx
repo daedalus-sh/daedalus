@@ -2,10 +2,10 @@ import { Link } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { StatusDocument } from '../../host/controller/generated'
-import { accessoryOf } from '../../lib/agent/accessory'
+import { accessoryOf, watchSays } from '../../lib/agent/accessory'
 import { newer, updateAllOf, waitsForPress } from '../../lib/agent/updates'
 import type { Machine, MachinesData } from '../../lib/dashboard/machines'
-import { num, pct, release } from '../../lib/format'
+import { num, release } from '../../lib/format'
 import { PLACES } from '../../lib/places'
 import { errorText } from '../../lib/redact'
 import type { NodeRow } from '../../lib/repo/nodes'
@@ -81,8 +81,7 @@ export function Devices({
                     >
                       <span className="truncate">
                         {watch.name}
-                        {watch.facts.battery?.percent != null &&
-                          `, ${pct(watch.facts.battery.percent, 0)}`}
+                        {watchSays(watch.facts) !== null && `, ${watchSays(watch.facts)}`}
                       </span>
                     </Link>
                   ),

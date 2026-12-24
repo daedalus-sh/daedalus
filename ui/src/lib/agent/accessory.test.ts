@@ -10,6 +10,8 @@ import {
   phoneIdOf,
   watchNameOf,
   watchOf,
+  watchSays,
+  watchSilent,
 } from './accessory'
 import type { DeviceAccessory } from './light'
 
@@ -39,6 +41,18 @@ const phone = (over: Record<string, unknown> = {}) => ({
   policy: {} as NodePolicy,
   device: { accessories: [watch()] },
   ...over,
+})
+
+describe('what a list says of a watch', () => {
+  const at = '2026-12-08T16:00:00Z'
+  const full = { percent: 45, charging: false }
+  it('is its battery while the reading is fresh, and its age after a day', () => {
+    const w = watch({ at, battery: full as DeviceAccessory['battery'] })
+    expect(watchSays(w, Date.parse('2026-12-08T20:00:00Z'))).toBe('45%')
+    expect(watchSilent(w, Date.parse('2026-12-08T20:00:00Z'))).toBe(false)
+    expect(watchSays(w, Date.parse('2026-12-24T16:00:00Z'))).toBe('last heard 16 days ago')
+    expect(watchSilent(w, Date.parse('2026-12-24T16:00:00Z'))).toBe(true)
+  })
 })
 
 describe('a machine id', () => {

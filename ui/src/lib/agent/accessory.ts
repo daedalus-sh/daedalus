@@ -1,4 +1,5 @@
 import type { NodePolicy, NodeState } from '../../host/node-policy'
+import { pct, since } from '../format'
 import type { DeviceAccessory, DeviceFacts } from './light'
 
 // A phone's watch, shown as a machine of its own.
@@ -76,6 +77,19 @@ export type Accessory = {
   facts: DeviceAccessory
   phone: { id: string; name: string }
 }
+
+const DAY = 86_400
+
+/** In a list, a watch's battery, or how old its reading is: an old figure looks like today's. */
+export function watchSays(facts: DeviceAccessory, now = Date.now()): string | null {
+  const age = (now - Date.parse(facts.at)) / 1000
+  if (Number.isFinite(age) && age > DAY) return `last heard ${since(age)}`
+  return facts.battery?.percent == null ? null : pct(facts.battery.percent, 0)
+}
+
+/** Its app has to be opened once: watchOS starts only an app that is used. */
+export const watchSilent = (facts: DeviceAccessory, now = Date.now()): boolean =>
+  (now - Date.parse(facts.at)) / 1000 > 2 * DAY
 
 /** The phone's row, as much of it as says whether it has a watch to show. */
 type PhoneRow = {

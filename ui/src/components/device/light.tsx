@@ -1,5 +1,5 @@
 import { type ReactNode, useState } from 'react'
-import { accessoryOf, WATCH_NAME_DEFAULT } from '../../lib/agent/accessory'
+import { accessoryOf, WATCH_NAME_DEFAULT, watchSays, watchSilent } from '../../lib/agent/accessory'
 import { type DeviceFacts, deviceFactsFrom } from '../../lib/agent/light'
 import type { AccessorySystemData } from '../../lib/dashboard/accessory-system'
 import type { NodeSystemData } from '../../lib/dashboard/node-system'
@@ -121,7 +121,7 @@ export function LightPage({ d, tab }: { d: NodeSystemData; tab: DeviceTab }) {
       {watch !== null && (
         <Section title="With it" place="device/overview#With it">
           <ul className="m-0 list-none p-0">
-            <WatchRow to={deviceTo(watch.id)} name={watch.name} battery={watch.facts.battery} />
+            <WatchRow to={deviceTo(watch.id)} name={watch.name} says={watchSays(watch.facts)} />
           </ul>
         </Section>
       )}
@@ -150,18 +150,18 @@ export function BuiltOf({
 function WatchRow({
   to,
   name,
-  battery,
+  says,
 }: {
   to: ReturnType<typeof deviceTo>
   name: string
-  battery: DeviceFacts['battery']
+  says: string | null
 }) {
   return (
     <OpenRow
       to={to}
       face={<DevicePhoto os="watchos" className="size-10" />}
       name={name}
-      {...(battery?.percent == null ? {} : { side: pct(battery.percent, 0) })}
+      {...(says === null ? {} : { side: says })}
     />
   )
 }
@@ -232,6 +232,11 @@ export function WatchPage({ d }: { d: AccessorySystemData }) {
   const a = d.accessory
   return (
     <div className="flex flex-col gap-11">
+      {watchSilent(a) && (
+        <Nothing>
+          It has sent nothing for a while. Open Daedalus on the watch to hear from it.
+        </Nothing>
+      )}
       <Columns>
         <Levels battery={a.battery} storage={a.storage} />
         <Section title="About it" place="device/overview#About it">
