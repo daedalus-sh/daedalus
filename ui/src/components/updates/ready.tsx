@@ -262,7 +262,7 @@ function useElsewhere(mine: ReadonlySet<string>, modules: ReturnType<typeof useM
         icon: markOf(claude ? 'claude' : id),
         page:
           pages.find((x) => x.label === name || x.key.endsWith(`/${id}`)) ??
-          pages.find((x) => claude && x.key === 'system/claude'),
+          pages.find((x) => claude && (x.tab ?? x.key) === 'system/claude'),
       }
     })
     .filter((x) => x.page !== undefined)
