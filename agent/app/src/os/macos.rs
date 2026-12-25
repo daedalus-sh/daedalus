@@ -247,13 +247,12 @@ fn ring_when_up() {
     }
 }
 
-/// The administrator prompt's words for an install: what it puts on the
-/// Mac, and the one account it serves (review S3).
+/// The administrator prompt's words for an install, the one time it is asked:
+/// why, and the one account it serves (review S3).
 fn install_prompt(user: &str) -> String {
     format!(
-        "Daedalus Agent is installing a background service that runs as root, and a menu \
-         bar item. It serves {user}: only that account can change its settings, log it \
-         out of your box and reach it through santree."
+        "Daedalus asks for your password once, so that it can keep running while nobody is \
+         signed in. Only {user} can change its settings."
     )
 }
 

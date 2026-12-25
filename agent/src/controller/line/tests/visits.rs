@@ -421,6 +421,7 @@ fn a_phone_opens_an_app_and_a_strangers_phone_none() {
 
     let no = open(&one()).err().unwrap();
     assert!(no.contains("not in your home"), "{no}");
+    joins_alone(&mut t.home, open);
     // Lost: what it has open ends, and nothing more opens.
     let mut to = open(&phone).unwrap();
     to.write_all(b"GET /events HTTP/1.1\r\nHost: photos.localhost\r\n\r\n")
@@ -432,4 +433,31 @@ fn a_phone_opens_an_app_and_a_strangers_phone_none() {
     let _ = std::io::copy(&mut to, &mut std::io::sink());
     assert!(started.elapsed() < Duration::from_secs(5));
     assert!(open(&phone).is_err());
+}
+
+/// One that an owner just said yes to asks for its way in, and for no app of
+/// the home. The next one, met by nobody, is as far as before.
+fn joins_alone(
+    home: &mut Side,
+    open: impl Fn(&Identity) -> Result<daedalus_core::link::stream::Stream, String>,
+) {
+    let (new, other) = (one(), one());
+    assert!(open(&new).is_err());
+    home.tell(&format!("joins {}", new.public_key_hex()));
+    until("the phone may join", 5, || open(&new).is_ok());
+    for (host, path) in [
+        ("photos.localhost", "/"),
+        ("music.localhost", "/"),
+        ("music.localhost", "/api/device/pair/claim"),
+    ] {
+        let mut to = open(&new).unwrap();
+        let ask = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n\r\n");
+        to.write_all(ask.as_bytes()).unwrap();
+        let mut all = String::new();
+        to.read_to_string(&mut all).unwrap();
+        assert!(all.starts_with("HTTP/1.1 404 "), "{host}{path}: {all}");
+    }
+    assert!(open(&other).is_err());
+    home.tell(&format!("no {}", new.public_key_hex()));
+    until("the phone may not", 5, || open(&new).is_err());
 }

@@ -142,6 +142,14 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
                     std::fs::write(&known, keys).unwrap();
                     allow(keys);
                 }
+                ("joins", key) => {
+                    let key = hex::decode(key).unwrap().try_into().unwrap();
+                    registry.expect_phone(key, true);
+                }
+                ("no", key) => {
+                    let key = hex::decode(key).unwrap().try_into().unwrap();
+                    registry.expect_phone(key, false);
+                }
                 ("sessions", at) => registry.set_session_host(crate::link::wire::SessionHost {
                     address: at.into(),
                     public_key: "00".repeat(32),
