@@ -1,5 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import type { PlacedApp } from '../../host/controller/generated'
+import { homeComputer } from '../../lib/home-computer'
 import { type ModuleSwitch, structuralWhy } from '../../lib/module-switch'
 import {
   installPreview,
@@ -86,6 +87,8 @@ function Entry({
 
   const pkg = entry.form === 'package'
   const pending = running !== desired
+  /** Another computer has it: nothing is added here. */
+  const off = away !== null && !running && !desired
   /** What the button makes of it. */
   const next = !desired
   const refused = pkg
@@ -97,6 +100,9 @@ function Entry({
         : (removePreview(id, catalog)?.refused ?? true)
   const needs = steps?.needs ?? entry.needs
   const setup = steps?.setup ?? entry.setup
+
+  // One that other computers can have says where this button puts it.
+  const addTo = pkg || entry.form === 'connector' ? 'Add it' : `Add it to ${homeComputer()}`
 
   const [turning, setTurning] = useState('')
   const turn = () => {
@@ -142,9 +148,9 @@ function Entry({
           <p className="m-0 text-muted-foreground text-ui">
             {structuralWhy(switches.find((s) => s.id === id) ?? {})}
           </p>
-        ) : away !== null && !running && !desired ? (
+        ) : off ? (
           <p className="m-0 text-muted-foreground text-ui">
-            An app is on one computer. Delete it there to have it here.
+            {`An app is on one computer. Once it is not on ${away?.computerName}, you can add it to ${homeComputer()}.`}
           </p>
         ) : (
           <>
@@ -153,7 +159,7 @@ function Entry({
               disabled={refused || busy}
               onClick={turn}
             >
-              {busy ? turning : pending ? 'Leave it as it is' : next ? 'Add it' : 'Remove it'}
+              {busy ? turning : pending ? 'Leave it as it is' : next ? addTo : 'Remove it'}
             </Button>
             <span className="min-w-0 flex-1 text-muted-foreground text-ui">
               {error !== null ? (
@@ -188,7 +194,7 @@ function Entry({
         )}
         {pkg ? (
           <Together id={id} catalog={catalog} switches={switches} enable={next} />
-        ) : (
+        ) : off ? null : (
           <Changes shelf={shelf} catalog={catalog} switches={switches} adding={!running} />
         )}
       </div>

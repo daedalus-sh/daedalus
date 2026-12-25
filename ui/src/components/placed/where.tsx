@@ -71,9 +71,11 @@ function Body({ at, load }: { at: AppPlaces; load: () => Promise<void> }) {
       <Now at={at} placed={placed} />
       <Choices p={placed} newer={at.newer} link onChanged={load} />
       {!placed.gone && placed.now === 'runs' && at.asks.length > 0 && <Again at={at} load={load} />}
-      <p className={`mt-3 ${QUIET}`}>
-        {`It is on ${placed.computerName} alone. Daedalus does not copy it yet.`}
-      </p>
+      {placed.data && !placed.gone && (
+        <p className={`mt-3 ${QUIET}`}>
+          {`It is on ${placed.computerName} alone. Daedalus does not copy it yet.`}
+        </p>
+      )}
     </>
   )
 }
