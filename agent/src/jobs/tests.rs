@@ -310,23 +310,17 @@ fn launchctl_print_and_list_read_as_job_states() {
         "Could not find service \"x\" in domain for user gui: 501"
     ));
     assert!(!launchctl_says_gone(5, "Input/output error"));
-    let list = "PID\tStatus\tLabel\n4242\t0\tme.toscanini.daedalus-agent.claude-session-a\n\
-                    -\t0\tme.toscanini.daedalus-agent.claude-session-b\n\
+    let list = "PID\tStatus\tLabel\n4242\t0\tcom.example.agent.session-a\n\
+                    -\t0\tcom.example.agent.session-b\n\
                     17\t0\tcom.apple.x\n";
     assert_eq!(
-        parse_launchctl_list(list, "me.toscanini.daedalus-agent.claude-session-"),
-        [(
-            "me.toscanini.daedalus-agent.claude-session-a".to_string(),
-            4242
-        )]
+        parse_launchctl_list(list, "com.example.agent.session-"),
+        [("com.example.agent.session-a".to_string(), 4242)]
     );
     // Taken away is what is loaded, with a process or without one.
     assert_eq!(
-        loaded_jobs(list, "me.toscanini.daedalus-agent.claude-session-"),
-        [
-            "me.toscanini.daedalus-agent.claude-session-a",
-            "me.toscanini.daedalus-agent.claude-session-b"
-        ]
+        loaded_jobs(list, "com.example.agent.session-"),
+        ["com.example.agent.session-a", "com.example.agent.session-b"]
     );
 }
 

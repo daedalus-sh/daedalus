@@ -30,6 +30,7 @@ mod made;
 mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::env::consts::OS;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -145,7 +146,7 @@ pub fn here() -> Where {
     let homes = homes(&root);
     Where {
         home: config::load_for_user().is_ok_and(|c| c.role().settings),
-        made: known(made(&data), &root, &homes),
+        made: known(OS, made(&data), &root, &homes),
         homes,
         root,
         config,
@@ -184,9 +185,9 @@ fn marker(config: &Path) -> Option<Marker> {
 
 /// Folders that are everybody's and that install makes where they are not
 /// there, the innermost first.
-fn shared(root: &Path, home: Option<&Path>) -> Vec<PathBuf> {
-    let (system, own): (&[&str], &[&str]) = if cfg!(target_os = "linux") {
-        (
+fn shared(os: &str, root: &Path, home: Option<&Path>) -> Vec<PathBuf> {
+    let (system, own): (&[&str], &[&str]) = match os {
+        "linux" => (
             &[
                 "usr/local/share/applications",
                 "usr/local/share",
@@ -207,11 +208,9 @@ fn shared(root: &Path, home: Option<&Path>) -> Vec<PathBuf> {
                 ".local",
                 ".cache",
             ],
-        )
-    } else if cfg!(target_os = "macos") {
-        (&["usr/local/bin", "usr/local"], &[])
-    } else {
-        (&[], &[])
+        ),
+        "macos" => (&["usr/local/bin", "usr/local"], &[]),
+        _ => (&[], &[]),
     };
     let own = home.into_iter().flat_map(|h| own.iter().map(|d| h.join(d)));
     own.chain(system.iter().map(|d| root.join(d))).collect()
@@ -219,8 +218,8 @@ fn shared(root: &Path, home: Option<&Path>) -> Vec<PathBuf> {
 
 /// Write down which of them are not there. What an install before this one
 /// wrote stays.
-fn note_made_at(data: &Path, root: &Path, home: Option<&Path>) -> Result<()> {
-    let all = shared(root, home).into_iter();
+fn note_made_at(os: &str, data: &Path, root: &Path, home: Option<&Path>) -> Result<()> {
+    let all = shared(os, root, home).into_iter();
     write_made(data, all.filter(|d| !d.exists()).collect())
 }
 
@@ -249,8 +248,11 @@ pub fn begin_install(home: Option<&Path>) -> Result<()> {
     }
     let by_script = std::env::var("DAEDALUS_AGENT_NEW_FOLDERS").unwrap_or_default();
     let by_script = by_script.split_whitespace().map(PathBuf::from).collect();
-    write_made(&paths::data_dir(), known(by_script, Path::new("/"), &[]))?;
-    note_made_at(&paths::data_dir(), Path::new("/"), home)
+    write_made(
+        &paths::data_dir(),
+        known(OS, by_script, Path::new("/"), &[]),
+    )?;
+    note_made_at(OS, &paths::data_dir(), Path::new("/"), home)
 }
 
 /// Write down one that is about to be made.
@@ -264,9 +266,9 @@ pub fn is_made(dir: &Path) -> bool {
 }
 
 /// Of what is written there, what install can have made and nothing else.
-fn known(made: Vec<PathBuf>, root: &Path, homes: &[PathBuf]) -> Vec<PathBuf> {
-    let mut may = shared(root, None);
-    may.extend(homes.iter().flat_map(|h| shared(root, Some(h))));
+fn known(os: &str, made: Vec<PathBuf>, root: &Path, homes: &[PathBuf]) -> Vec<PathBuf> {
+    let mut may = shared(os, root, None);
+    may.extend(homes.iter().flat_map(|h| shared(os, root, Some(h))));
     made.into_iter().filter(|d| may.contains(d)).collect()
 }
 

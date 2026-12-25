@@ -7,11 +7,10 @@ WORDS = ["disk", "written", "run", "jobs", "accounts", "programs", "mounts", "fi
 LOOKS = "/var/tmp/looks"
 ROWS = "/var/lib/daedalus-apps/apps/board/rows/rows"
 
-# What stays after "Remove everything", each with its reason. The account of
-# the apps can sign in to nothing; this version says that it stays and leaves
-# it (os/linux/containers.rs `account_stays`), with the copies Debian's own
-# tools make of the lists of accounts.
-ACCOUNT = re.compile(r"daedalus-apps:|/etc/(passwd|group|shadow|gshadow|subuid|subgid)-?$")
+# The copies Debian's own tools make of the lists of accounts when they change one.
+COPIES = re.compile(r" /etc/(passwd|group|shadow|gshadow|subuid|subgid)-$")
+# The apps' account, which stays with what the apps kept.
+ACCOUNT = re.compile(r"daedalus-apps:|/etc/(passwd|group|shadow|gshadow|subuid|subgid)$")
 # What the system itself writes while it runs, whoever is on it.
 SYSTEM = re.compile(
     r" /var/(log|cache|tmp)(/|$)| /var/lib/(systemd|private|dbus|dpkg|apt)(/|$)"
@@ -104,7 +103,7 @@ def differ(m, was, now, may=None):
         w, _, thing = line.split(" ", 2)
         if w == "disk" and SYSTEM.search(thing):
             continue
-        if ACCOUNT.search(thing) or (may and may(w, thing)):
+        if (w == "disk" and COPIES.search(thing)) or (may and may(w, thing)):
             continue
         wrong.append(line)
     return wrong
@@ -124,7 +123,8 @@ found = []
 
 def kept(w, line):
     """What "Keep my data" says it keeps."""
-    return w == "disk" and re.search(r" /var/lib/daedalus-(apps|agent)(/|$)", line) is not None
+    return (w in ("disk", "accounts") and ACCOUNT.search(line) is not None) or (
+        w == "disk" and re.search(r" /var/lib/daedalus-(apps|agent)(/|$)", line) is not None)
 
 
 clean = computer("clean", DISK)

@@ -89,6 +89,7 @@ fn setup(dir: &Path, makers: &Arc<Makers>) -> Setup {
             home,
             roaming: None,
             local: None,
+            usual: vec![],
             path: vec![dir.join("brew/bin"), dir.join("opt")],
         },
         system: Some("linux-x64"),
@@ -427,7 +428,8 @@ fn a_tool_that_runs_keeps_its_program() {
     // `sleep` where 1.0.0 is.
     let program = s.dir.join("home/state/codex/1.0.0/bin/codex");
     let sleep = crate::exec::locate("sleep").unwrap();
-    let beside = program.with_file_name("runs");
+    // Under its own name: some systems have one program for all of these.
+    let beside = program.with_file_name("sleep");
     std::fs::copy(sleep, &beside).unwrap();
     let mut child = std::process::Command::new(&beside)
         .arg("60")

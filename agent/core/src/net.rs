@@ -48,6 +48,22 @@ impl From<TcpStream> for Sock {
     }
 }
 
+/// Wakes a read or a write that waits on `s`: on Windows ending a socket does
+/// not, and the thread would sit there until its time is up.
+#[cfg(windows)]
+fn wake(s: &TcpStream) {
+    use std::os::windows::io::AsRawSocket;
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn CancelIoEx(file: *mut std::ffi::c_void, one: *mut std::ffi::c_void) -> i32;
+    }
+    // SAFETY: a handle that is open for as long as `s` is borrowed; no
+    // memory is handed over.
+    unsafe {
+        CancelIoEx(s.as_raw_socket() as *mut _, std::ptr::null_mut());
+    }
+}
+
 /// Ends a socket. macOS refuses to end both ways once the other side has ended
 /// its own, and ends neither: then ours is what is left to end.
 fn cut(how: Shutdown, end: impl Fn(Shutdown) -> io::Result<()>) -> io::Result<()> {
@@ -123,7 +139,14 @@ impl Sock {
 
     pub fn shutdown(&self, how: Shutdown) -> io::Result<()> {
         match self {
-            Sock::Tcp(s) => cut(how, |how| s.shutdown(how)),
+            Sock::Tcp(s) => {
+                let ended = cut(how, |how| s.shutdown(how));
+                #[cfg(windows)]
+                if how == Shutdown::Both {
+                    wake(s);
+                }
+                ended
+            }
             #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
             Sock::Tunnel(s) => s.shutdown(how),
             #[cfg(feature = "line")]

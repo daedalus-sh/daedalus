@@ -80,6 +80,7 @@ impl Setup {
                     "macos" => "mac",
                     os => os,
                 },
+                usual: daedalus_tools::found::usual(&home),
                 home,
                 roaming: var("APPDATA").filter(|_| cfg!(windows)),
                 local,

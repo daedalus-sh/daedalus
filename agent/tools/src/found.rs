@@ -17,6 +17,8 @@ pub struct Here {
     /// Windows' %APPDATA% and %LOCALAPPDATA%.
     pub roaming: Option<PathBuf>,
     pub local: Option<PathBuf>,
+    /// The folders every installer here uses, `usual`.
+    pub usual: Vec<PathBuf>,
     /// The folders programs are started from, PATH's among them.
     pub path: Vec<PathBuf>,
 }
@@ -149,6 +151,23 @@ pub fn names(os: &str, command: &str) -> Vec<String> {
     }
 }
 
+/// The folders programs are put in for everybody on macOS and Linux, and
+/// Nix's for the person whose home is `home`.
+pub fn usual(home: &Path) -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = [
+        "/opt/homebrew/bin",
+        "/usr/local/bin",
+        "/home/linuxbrew/.linuxbrew/bin",
+        "/run/current-system/sw/bin",
+    ]
+    .map(PathBuf::from)
+    .into();
+    if let Some(user) = home.file_name() {
+        all.push(Path::new("/etc/profiles/per-user").join(user).join("bin"));
+    }
+    all
+}
+
 impl Here {
     /// The folders looked in, the usual ones before PATH: what starts the
     /// agent has the system's short PATH.
@@ -162,17 +181,7 @@ impl Here {
                     .map(|l| l.join("Microsoft").join("WinGet").join("Links")),
             );
         } else {
-            for d in [
-                "/opt/homebrew/bin",
-                "/usr/local/bin",
-                "/home/linuxbrew/.linuxbrew/bin",
-                "/run/current-system/sw/bin",
-            ] {
-                all.push(d.into());
-            }
-            if let Some(user) = self.home.file_name() {
-                all.push(Path::new("/etc/profiles/per-user").join(user).join("bin"));
-            }
+            all.extend(self.usual.iter().cloned());
             all.push(self.home.join(".nix-profile").join("bin"));
         }
         all.extend(self.path.iter().cloned());
@@ -349,6 +358,7 @@ mod tests {
             home: d.join("home"),
             roaming: Some(d.join("roaming")),
             local: Some(d.join("local")),
+            usual: vec![],
             path: vec![],
         }
     }
