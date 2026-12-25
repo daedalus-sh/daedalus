@@ -124,7 +124,7 @@ export function computersOf(view: AliasView): Target[] {
 /** With `t` too, or with it in place of another model of the same computer. */
 export function withComputer(all: Target[], t: Target): Target[] {
   const at = all.findIndex((c) => c.machine === t.machine && c.kind === t.kind)
-  return at < 0 ? [...all, t] : all.with(at, t)
+  return at < 0 ? [...all, t] : all.map((c, i) => (i === at ? t : c))
 }
 
 /** What happens to a request while none of its computers can answer. */

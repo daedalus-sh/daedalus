@@ -57,12 +57,10 @@ export function Computers({ view, words }: { view: AliasView; words: (t: Target)
                 size="sm"
                 variant="outline"
                 disabled={busy}
-                aria-label={`Ask ${words(c)} first`}
-                onClick={() =>
-                  assign({ computers: [plain(c), ...all.filter((_, n) => n !== i)] })
-                }
+                aria-label={`Put ${words(c)} first`}
+                onClick={() => assign({ computers: [plain(c), ...all.filter((_, n) => n !== i)] })}
               >
-                Ask first
+                Put first
               </Button>
             )}
             {all.length > 1 && (
@@ -79,6 +77,11 @@ export function Computers({ view, words }: { view: AliasView; words: (t: Target)
           </li>
         ))}
       </ol>
+      {all.length > 1 && (
+        <p className="m-0 border-border border-t py-2.5 text-ui text-muted-foreground">
+          The one that can answer soonest is asked. Between two alike, it is the first here.
+        </p>
+      )}
       {error !== null && <Wrong>{error}</Wrong>}
     </>
   )
@@ -121,8 +124,7 @@ export function Switches({ view, outside }: { view: AliasView; outside: string[]
               className="flex flex-wrap items-center gap-2 pt-3"
               onSubmit={(e) => {
                 e.preventDefault()
-                if (name.trim() !== '')
-                  pay.assign({ outside: name.trim() }, () => setName(null))
+                if (name.trim() !== '') pay.assign({ outside: name.trim() }, () => setName(null))
               }}
             >
               <Input
@@ -193,4 +195,3 @@ export function Last({ view }: { view: AliasView }) {
     </div>
   )
 }
-

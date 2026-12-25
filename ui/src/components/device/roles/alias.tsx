@@ -119,8 +119,8 @@ export function AliasRow({
             {several
               ? view.computers.map((c) => targetWords(c, names)).join(', or ')
               : by === null
-              ? `${String(view.offers.length)} model${view.offers.length === 1 ? '' : 's'} could answer`
-              : targetWords(by, names)}
+                ? `${String(view.offers.length)} model${view.offers.length === 1 ? '' : 's'} could answer`
+                : targetWords(by, names)}
           </p>
         </div>
         <span className="text-body text-muted-foreground max-rail:flex-1">
@@ -144,13 +144,7 @@ export function AliasRow({
       {open && (
         <div className="mt-3 rounded-xl bg-raised px-4 py-1.5">
           {several ? (
-            <>
-              <Computers view={view} words={(t) => targetWords(t, names)} />
-              <Switches view={view} outside={placement.outside} />
-              <Last view={view} />
-              {view.pending && <Lines rows={rows.slice(0, 1)} />}
-              {view.conflict !== null && <Lines rows={rows.slice(-1)} />}
-            </>
+            <Computers view={view} words={(t) => targetWords(t, names)} />
           ) : (
             <Lines rows={rows} />
           )}
@@ -206,6 +200,14 @@ export function AliasRow({
               )
             })}
           </ul>
+          {several && (
+            <>
+              <Switches view={view} outside={placement.outside} />
+              <Last view={view} />
+              {view.pending && <Lines rows={rows.slice(0, 1)} />}
+              {view.conflict !== null && <Lines rows={rows.slice(-1)} />}
+            </>
+          )}
           {asked === null && !several && !holds && choices.length === 0 && (
             <p className="m-0 border-border border-t py-2.5 text-ui text-muted-foreground">
               {outside
