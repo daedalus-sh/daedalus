@@ -46,6 +46,7 @@ pub fn capabilities(cfg: &Config, serves: Serves) -> Vec<Capability> {
     if role.link {
         c.push(Capability::ProvidersResidency);
         c.push(Capability::ProvidersLifecycle);
+        c.push(Capability::Inventory);
         // And GitHub's runners, where the agent has them for this OS: the
         // one capability an OS decides, since the box places a job by it.
         if crate::os::runner::SUPPORTED {
@@ -113,7 +114,8 @@ mod tests {
                 "claude.sessions",
                 "telemetry.full",
                 "providers.residency",
-                "providers.lifecycle"
+                "providers.lifecycle",
+                "inventory"
             ]
         );
         // A node never offers `nodes`, whatever it is told.
@@ -124,7 +126,8 @@ mod tests {
                 "claude.update",
                 "claude.sessions",
                 "providers.residency",
-                "providers.lifecycle"
+                "providers.lifecycle",
+                "inventory"
             ]
         );
         // The controller offers Claude only when nix turned it on, and never

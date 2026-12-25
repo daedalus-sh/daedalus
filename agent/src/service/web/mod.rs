@@ -19,6 +19,7 @@ pub(crate) mod health_days;
 mod host;
 mod infrastructure;
 pub(crate) mod integrations;
+mod inventory;
 pub(in crate::service) mod machine_writes;
 pub(super) mod machines;
 mod mcp;

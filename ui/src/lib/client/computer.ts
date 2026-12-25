@@ -1,6 +1,6 @@
 // The computer an app runs on, as its own service tells it: read and changed
 // without the box. Matches agent/app/src/machine.rs.
-import type { Dashboard, LogLine, SettingKey, Usage } from '../../host/controller/generated'
+import type { Dashboard, LogLine, Look, SettingKey, Usage } from '../../host/controller/generated'
 import type { Scheme } from '../theme'
 
 export type ThisComputer = {
@@ -86,6 +86,8 @@ export type Computer = {
   read(after: { service: number; own: number }): Promise<ThisComputer>
   /** Its logs and its state, for a report. */
   report(): Promise<{ name: string; text: string }[]>
+  /** What it has set up, ours or not; not a part of a report. */
+  inventory(): Promise<Look>
   /** Words to show, if any. Rejects with why not. */
   ask(what: Ask): Promise<string | null>
   /** The home's code, for another computer or a phone; without `show`, only whether there can be one. */

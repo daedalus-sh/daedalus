@@ -11,6 +11,7 @@ const COMMANDS: &[&str] = &[
     "join",
     "code",
     "report",
+    "inventory",
 ];
 
 fn main() {

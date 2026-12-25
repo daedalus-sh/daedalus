@@ -42,6 +42,7 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     ProviderInstallSent::export_all(cfg)?;
     ProviderPowerSent::export_all(cfg)?;
     NodeRunners::export_all(cfg)?;
+    crate::node::inventory::Look::export_all(cfg)?;
     RunnerSent::export_all(cfg)?;
     SetDesiredOk::export_all(cfg)?;
     CommandOk::export_all(cfg)?;

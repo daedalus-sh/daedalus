@@ -130,8 +130,8 @@ struct Conn {
     opened: Instant,
     /// The address it came from, as the limits count it (`ip_bucket`).
     bucket: IpAddr,
-    /// Commands sent and not yet acknowledged, by request id.
-    acks: HashMap<u64, SyncSender<Result<(), ApiError>>>,
+    /// Requests sent and not yet answered, by request id.
+    acks: HashMap<u64, SyncSender<Result<Value, ApiError>>>,
     /// The six digits this waiting connection's machine shows.
     code: Option<String>,
     /// The list of who belongs this computer has by now; None until it asked.
@@ -1576,7 +1576,7 @@ impl Registry {
     }
 
     /// The machine answered request `req` on connection `conn_id`.
-    pub(super) fn ack(&self, id: &str, conn_id: u64, req: u64, result: Result<(), ApiError>) {
+    pub(super) fn ack(&self, id: &str, conn_id: u64, req: u64, result: Result<Value, ApiError>) {
         let mut reg = self.lock();
         let Some(conn) = reg
             .nodes
@@ -1864,7 +1864,7 @@ impl Registry {
         };
         drop(reg);
         match rx.recv_timeout(self.limits.ack_timeout) {
-            Ok(Ok(())) => Ok(CommandOk {
+            Ok(Ok(_)) => Ok(CommandOk {
                 delivered: true,
                 queued: false,
             }),
@@ -2094,6 +2094,25 @@ impl Registry {
         })
     }
 
+    /// What the machine has (node/inventory/), asked now and handed on: the
+    /// registry keeps nothing of it.
+    pub fn inventory(&self, id: &str) -> Result<crate::node::inventory::Inventory, ApiError> {
+        let said = self.deliver(
+            id,
+            Capability::Inventory,
+            "a look at what it has",
+            "an agent before 0.51",
+            Asked::Inventory,
+            &serde_json::json!({}),
+        )?;
+        serde_json::from_value(said).map_err(|e| {
+            ApiError::new(
+                ErrorCode::Unavailable,
+                format!("machine {id} answered what is no inventory: {e}"),
+            )
+        })
+    }
+
     /// One just-in-time GitHub runner on the machine: delivered to a
     /// connected, approved machine that offers `runners`, acknowledged
     /// within `ACK_TIMEOUT`, never queued — its config is a credential
@@ -2152,15 +2171,14 @@ impl Registry {
             let _ = conn.tx.send(Out::Line(m.line(req, p)));
         }
         match rx.recv_timeout(Duration::from_secs(5)) {
-            Ok(r) => r.map_err(|e| e.code),
+            Ok(r) => r.map(|_| ()).map_err(|e| e.code),
             Err(_) => Err(ErrorCode::Unavailable),
         }
     }
 
     /// Send request `m` to a connected, approved machine that offers
-    /// `capability`, and wait for its acknowledgement. `what` names the
-    /// request in the errors, `without` says why a machine may lack the
-    /// capability.
+    /// `capability`, and wait for its answer. `what` names the request in the
+    /// errors, `without` says why a machine may lack the capability.
     fn deliver<P: serde::Serialize>(
         &self,
         id: &str,
@@ -2169,7 +2187,7 @@ impl Registry {
         without: &str,
         m: Asked,
         params: &P,
-    ) -> Result<(), ApiError> {
+    ) -> Result<Value, ApiError> {
         let mut reg = self.lock();
         match reg.state_of(id) {
             NodeState::Approved => {}
@@ -2212,8 +2230,11 @@ impl Registry {
         conn.acks.insert(req, tx);
         let _ = conn.tx.send(Out::Line(m.line(req, params)));
         drop(reg);
-        match rx.recv_timeout(self.limits.ack_timeout) {
-            Ok(Ok(())) => Ok(()),
+        // The others are answered before they are done; a look is its answer.
+        let looks = if m == Asked::Inventory { 3 } else { 1 };
+        let within = self.limits.ack_timeout * looks;
+        match rx.recv_timeout(within) {
+            Ok(Ok(said)) => Ok(said),
             Ok(Err(e)) => Err(refused_by(id, e)),
             Err(RecvTimeoutError::Disconnected) => Err(ApiError::new(
                 ErrorCode::Unavailable,
@@ -2228,7 +2249,7 @@ impl Registry {
                     ErrorCode::Unavailable,
                     format!(
                         "machine {id} did not acknowledge within {} s",
-                        self.limits.ack_timeout.as_secs()
+                        within.as_secs()
                     ),
                 ))
             }

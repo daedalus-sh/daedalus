@@ -73,7 +73,7 @@
 
 use crate::util::Shutdown;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
@@ -93,6 +93,7 @@ use crate::link::wire::{
 use crate::link::{FoundVia, LinkState, Way};
 use crate::link::{BACKOFF_MAX, BACKOFF_MIN, DEAD_AFTER, HEARTBEAT};
 use crate::net::Sock;
+use crate::node::inventory::{self, Inventory};
 use daedalus_core::net::line::Held;
 
 /// The slowest a push waits when nothing changed.
@@ -1260,6 +1261,7 @@ impl Asked {
                 Entry::Providers
             }
             Asked::RunnerStart | Asked::RunnerStop => Entry::Runners,
+            Asked::Inventory => Entry::Inventory,
             Asked::Command => {
                 let c = match serde_json::from_value::<CommandParams>(p.clone()) {
                     Ok(p) => p.command,
@@ -1294,6 +1296,17 @@ fn refused_here(shared: &Shared, asked: Asked, p: &Value) -> Option<ApiError> {
         Needs::Unknown(why) => Some(ApiError::new(ErrorCode::BadRequest, why)),
         Needs::Entry(entry, what) => shared.settings.check_allowed(entry, &what).err(),
     }
+}
+
+/// What this computer has, looked at beside the link. Nothing comes when the
+/// look failed.
+fn look_here() -> mpsc::Receiver<Inventory> {
+    let (tx, rx) = mpsc::sync_channel(1);
+    let look = move || {
+        let _ = tx.send(inventory::look(&inventory::Known::here()));
+    };
+    let _ = std::thread::Builder::new().name("look".into()).spawn(look);
+    rx
 }
 
 /// A request for one integration's reader (integrations/machine.rs).
@@ -1355,6 +1368,8 @@ fn converse(
         apply_policy(shared, p);
     }
     let mut pushed = Pushed::default();
+    // A look at what this computer has, and the requests that wait for it.
+    let mut look: Option<(mpsc::Receiver<Inventory>, Vec<u64>)> = None;
     let mut integrations_synced = false;
     let mut heard = Instant::now();
     let mut said = Instant::now();
@@ -1452,6 +1467,27 @@ fn converse(
             return Ended::Dropped(
                 "what this computer trusts or allows changed; connecting again".into(),
             );
+        }
+        if let Some((seen, asked)) = look.take() {
+            match seen.try_recv() {
+                Err(mpsc::TryRecvError::Empty) => look = Some((seen, asked)),
+                all => {
+                    for id in asked {
+                        let answer = match &all {
+                            Ok(all) => Response::ok(id, all),
+                            Err(_) => Response::err(
+                                Some(id),
+                                ApiError::new(ErrorCode::Internal, "it could not be looked at"),
+                            ),
+                        };
+                        let line = serde_json::to_string(&answer).unwrap_or_default();
+                        if let Err(e) = tls.send(&line) {
+                            return Ended::Dropped(format!("a write failed: {e}"));
+                        }
+                    }
+                    said = Instant::now();
+                }
+            }
         }
         if state == NodeState::Approved {
             if let Err(e) = pushed.run(tls, shared, cadence) {
@@ -1558,6 +1594,7 @@ fn converse(
                 let refused = asked
                     .filter(|_| state == NodeState::Approved)
                     .and_then(|a| refused_here(shared, a, &p));
+
                 let answer = match (asked, refused) {
                     (None, _) => Response::err(
                         Some(id),
@@ -1602,6 +1639,13 @@ fn converse(
                     (Some(Asked::ProviderPower), _) => said_by(take_provider_power(shared, p)),
                     (Some(Asked::RunnerStart), _) => said_by(take_runner_start(shared, p)),
                     (Some(Asked::RunnerStop), _) => said_by(take_runner_stop(shared, p)),
+                    // Answered when the look is over (the loop's top): it
+                    // takes longer than a word on this link may.
+                    (Some(Asked::Inventory), _) => {
+                        let looking = look.get_or_insert_with(|| (look_here(), Vec::new()));
+                        looking.1.push(id);
+                        continue;
+                    }
                     (Some(Asked::Integration), _) => match take_integration(shared, p) {
                         Ok(a) => Response::ok(id, &a),
                         Err(e) => Response::err(Some(id), e),

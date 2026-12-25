@@ -90,7 +90,9 @@ fn a_joined_machine_keeps_what_it_did_written_down() {
         let p = d.old("");
         let a = settled(&p, true, apps);
         for e in Entry::all() {
-            assert_eq!(a.permits(e), e != Entry::Apps || apps, "{name}: {e}");
+            // What it never did waits for its owner.
+            let did = e != Entry::Inventory && (e != Entry::Apps || apps);
+            assert_eq!(a.permits(e), did, "{name}: {e}");
         }
         let text = std::fs::read_to_string(&p).unwrap();
         assert!(text.starts_with("# mine\n"), "{text}");

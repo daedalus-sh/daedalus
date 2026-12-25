@@ -48,6 +48,7 @@ nonisolated enum PageAction {
         "machine.report",
         "machines.accessory_system",
         "machines.box_head",
+        "machines.inventory",
         "machines.machine_nodes",
         "modules.action_preview",
         "modules.action_run",

@@ -37,6 +37,12 @@ pub(super) const ACTIONS: &[Action] = &[
         .answers("BoxHead")
         .browser("machines", "fetchBoxHeadFn")
         .keep(),
+    // What a computer has set up, ours or not: its owner allows it there; null is the server.
+    // Private, so no app keeps it.
+    read("machines.inventory", Owner)
+        .takes("{ id: string | null }")
+        .answers("Look")
+        .browser("machines", "fetchInventoryFn"),
     // Every approved node: what the pickers on System and Claude offer beside this box.
     read("machines.machine_nodes", Owner)
         .answers("NodeRow[]")

@@ -37,6 +37,7 @@ export type {
   EndingList,
   HealthAsk,
   HealthDays,
+  Look,
   Methods,
   Playing,
   RunList,

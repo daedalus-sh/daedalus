@@ -84,6 +84,9 @@ pub mod name {
     /// controller → node: end one runner and remove what it left,
     /// acknowledged; the outcome rides the next `runners` document.
     pub const RUNNER_STOP: &str = "runner_stop";
+    /// controller → node: what this computer has (node/inventory/), answered
+    /// with it. Asked while somebody looks; neither side keeps it.
+    pub const INVENTORY: &str = "inventory";
     /// controller → node: where the machine stands.
     pub const STATE: &str = "state";
     /// controller → node: its key hands over to a new one — the statement
@@ -241,6 +244,10 @@ pub enum Capability {
     /// agent has them for its OS.
     #[serde(rename = "runners")]
     Runners,
+    /// A machine answers what it has: its open ports, DNS, SSH, shares and
+    /// what starts by itself (`nodes.inventory`), where its `allow` says so.
+    #[serde(rename = "inventory")]
+    Inventory,
     /// The controller listens for machines (`nodes.*`).
     #[serde(rename = "nodes")]
     Nodes,

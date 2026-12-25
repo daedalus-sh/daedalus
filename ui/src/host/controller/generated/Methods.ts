@@ -13,6 +13,7 @@ import type { ClaudeStatus } from './ClaudeStatus'
 import type { CommandOk } from './CommandOk'
 import type { ControllerInfo } from './ControllerInfo'
 import type { ControllerRotateParams } from './ControllerRotateParams'
+import type { Inventory } from './Inventory'
 import type { MachineRows } from './MachineRows'
 import type { MachinesRowsAsk } from './MachinesRowsAsk'
 import type { MachinesUnknownRuns } from './MachinesUnknownRuns'
@@ -74,6 +75,7 @@ export type Methods = {
   'nodes.provider_install': [NodeProviderInstallParams, ProviderInstallSent]
   'nodes.provider_power': [NodeProviderPowerParams, ProviderPowerSent]
   'nodes.runners': [NodeIdParams, NodeRunnersOk]
+  'nodes.inventory': [NodeIdParams, Inventory]
   'nodes.runner_start': [NodeRunnerStartParams, RunnerSent]
   'nodes.runner_stop': [NodeRunnerStopParams, RunnerSent]
   'nodes.set_desired': [SetDesired, SetDesiredOk]

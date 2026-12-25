@@ -17,11 +17,12 @@ pub(crate) enum Asked {
     RunnerStart,
     RunnerStop,
     Integration,
+    Inventory,
 }
 
 impl Asked {
     /// In the enum's order; the test holds it to every variant.
-    pub(crate) const ALL: [Asked; 9] = [
+    pub(crate) const ALL: [Asked; 10] = [
         Asked::Rotate,
         Asked::Command,
         Asked::ClaudeSession,
@@ -31,6 +32,7 @@ impl Asked {
         Asked::RunnerStart,
         Asked::RunnerStop,
         Asked::Integration,
+        Asked::Inventory,
     ];
 
     /// The link method.
@@ -45,6 +47,7 @@ impl Asked {
             Asked::RunnerStart => name::RUNNER_START,
             Asked::RunnerStop => name::RUNNER_STOP,
             Asked::Integration => name::INTEGRATION,
+            Asked::Inventory => name::INVENTORY,
         }
     }
 
@@ -71,6 +74,6 @@ mod tests {
             assert_eq!(a as usize, i);
             assert_eq!(Asked::parse(a.name()), Some(a));
         }
-        assert_eq!(Asked::ALL.len(), Asked::Integration as usize + 1);
+        assert_eq!(Asked::ALL.len(), Asked::Inventory as usize + 1);
     }
 }

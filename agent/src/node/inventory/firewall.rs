@@ -103,9 +103,13 @@ impl Firewall {
         };
         let one = |v6: bool| {
             let mut only: Vec<String> = Vec::new();
+            let mut otherwise = otherwise.clone();
             for rule in rules.iter().filter(|r| r.fits(s, v6)) {
                 match (&rule.from, rule.allow) {
-                    (From::Anyone, false) => break,
+                    (From::Anyone, false) => {
+                        otherwise = Verdict::Stopped;
+                        break;
+                    }
                     (From::Anyone, true) => return Verdict::AsOpened,
                     (From::Home, true) => return Verdict::Home,
                     (From::Some(who), true) if !only.contains(who) => only.push(who.clone()),
@@ -114,7 +118,7 @@ impl Firewall {
                 }
             }
             if only.is_empty() {
-                otherwise.clone()
+                otherwise
             } else {
                 Verdict::Only(super::listed(&only))
             }

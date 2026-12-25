@@ -15,6 +15,7 @@
 //! | entry             | what it lets the server have here                                  |
 //! |-------------------|--------------------------------------------------------------------|
 //! | `state`           | how the machine is: its status document, telemetry, processor and memory |
+//! | `inventory`       | what it has set up, asked when somebody looks: open ports, DNS, SSH, shares, what starts by itself (node/inventory/) |
 //! | `apps`            | apps in containers (node/containers/; its switch follows the list)  |
 //! | `providers`       | models: the providers' policy, `provider_model`, `provider_install`, `provider_power`; the providers are not read either |
 //! | `claude_sessions` | the verbs on Claude sessions (`claude_session`), `claude_update`, the list of sessions |
@@ -58,6 +59,10 @@ use crate::node::checks::Check;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Entry {
     State,
+    /// Not a part of `state`: an owner who agreed to processor and memory did
+    /// not agree to a list of open ports. It is never written down for a
+    /// computer that joined before it (node/permit.rs).
+    Inventory,
     Apps,
     Awake,
     Updates,
@@ -73,8 +78,9 @@ pub enum Entry {
 
 impl Entry {
     /// Those that are not an integration's.
-    const OWN: [Entry; 10] = [
+    const OWN: [Entry; 11] = [
         Entry::State,
+        Entry::Inventory,
         Entry::Apps,
         Entry::Awake,
         Entry::Updates,
@@ -101,6 +107,7 @@ impl Entry {
     pub fn name(self) -> &'static str {
         match self {
             Entry::State => "state",
+            Entry::Inventory => "inventory",
             Entry::Apps => "apps",
             Entry::Awake => "awake",
             Entry::Updates => "updates",
@@ -118,6 +125,7 @@ impl Entry {
     pub fn label(self) -> String {
         match self {
             Entry::State => "Show how it is doing".into(),
+            Entry::Inventory => "Show what is set up on it".into(),
             Entry::Apps => "Run apps".into(),
             Entry::Awake => "Keep it awake".into(),
             Entry::Updates => "Choose its Daedalus version".into(),
@@ -136,6 +144,9 @@ impl Entry {
     pub fn what(self) -> String {
         match self {
             Entry::State => "Its processor, memory, disks and how long it has run.".into(),
+            Entry::Inventory => "Its open ports, DNS, remote login (SSH), shared folders and \
+                                 what starts by itself. Nothing is changed."
+                .into(),
             Entry::Apps => "Apps from your server, in containers. Off removes them and keeps \
                             their folders."
                 .into(),
@@ -160,6 +171,7 @@ impl Entry {
         let games = crate::integrations::machine::startable;
         match self {
             Entry::State
+            | Entry::Inventory
             | Entry::Awake
             | Entry::Updates
             | Entry::ClaudeSessions
@@ -522,7 +534,11 @@ mod tests {
                     want.session_host = None;
                 }
                 // Not carried by the policy: a command, a reader.
-                Entry::ClaudeSessions | Entry::Screenshots | Entry::State | Entry::Apps => {}
+                Entry::ClaudeSessions
+                | Entry::Screenshots
+                | Entry::State
+                | Entry::Inventory
+                | Entry::Apps => {}
                 Entry::Awake => want.awake_hold = false,
                 Entry::Updates => want.agent_pin = None,
                 Entry::Integration(id) => want.integrations.retain(|w| w != id),

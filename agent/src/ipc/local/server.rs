@@ -138,6 +138,7 @@ pub(super) fn handle(
         R::JoinView => value(&shared.joins.view()),
         R::JoinBegin(_) | R::JoinAnswer(_) | R::JoinEnd => join(shared, peer, req),
         R::Code(p) => value(&code(shared, peer, p)?),
+        R::Inventory => value(&inventory(shared)),
         R::SettingsGet => value(&crate::core::status::settings_view(
             shared,
             Some(may_change(peer)),
@@ -160,6 +161,22 @@ pub(super) fn handle(
         }
         R::LinkTunnel | R::LinkLeave => enroll(shared, peer, req),
     }
+}
+
+/// The one switch decides here too: a PC's service talks to every signed-in
+/// user.
+fn inventory(shared: &Shared) -> crate::node::inventory::Look {
+    use crate::node::inventory::{look, Known, Look};
+    let entry = crate::core::allow::Entry::Inventory;
+    if !shared.settings.allow().permits(entry) {
+        return Look::Off;
+    }
+    #[cfg(feature = "controller")]
+    if !shared.role.link {
+        let site = std::env::var_os("DAEDALUS_CONTROLLER_EXPORT").map(std::path::PathBuf::from);
+        return Look::Read(look(&Known::server(site.as_deref())));
+    }
+    Look::Read(look(&Known::here()))
 }
 
 /// `allow.set` in the config.toml at `config` (module doc).

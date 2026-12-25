@@ -55,6 +55,7 @@
 //! | `join.answer`    | `{mine}`         | null; the person's answer (the operator)       |
 //! | `join.end`       | —                | null; the talk stops, or is put away (the operator) |
 //! | `code`           | `{show}`         | the home's code, or whether it can show one (the operator) |
+//! | `inventory`      | —                | what this computer has (node/inventory/), where its owner switched that on |
 //! | `settings.get`   | —                | the settings, and whether this peer may change them |
 //! | `settings.set`   | `{key, value}`   | `{sent}`, `{unchanged}` or `{confirm_url}` (the operator) |
 //! | `dashboard`      | `{log_after}`    | the window's document (core/dashboard.rs)         |
@@ -136,6 +137,7 @@ methods! {
         "join.answer" => JoinAnswer(crate::meeting::join::AnswerParams),
         "join.end" => JoinEnd,
         "code" => Code(crate::meeting::ShowParams),
+        "inventory" => Inventory,
         "settings.get" => SettingsGet,
         "settings.set" => SettingsSet(SetParams),
         "dashboard" => Dashboard(crate::core::dashboard::DashboardParams),

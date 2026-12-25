@@ -3,7 +3,7 @@
 //!
 //! The page holds no key. Its commands: what may be done here
 //! (`bootstrap`), an action by its declared name (`act`), both also from what
-//! was kept (keep.rs), this computer (`computer`, `ask_computer`, `report`),
+//! was kept (keep.rs), this computer (`computer`, `ask_computer`, `report`, `inventory`),
 //! joining a home (`join`), and that home's code for others (`code`). Rust
 //! adds who this device is, and the home decides what it may do.
 #![cfg_attr(windows, windows_subsystem = "windows")]
@@ -129,7 +129,8 @@ fn run() -> Result<()> {
             ask_computer,
             join,
             code,
-            report
+            report,
+            inventory
         ])
         .register_asynchronous_uri_scheme_protocol("box", |ctx, req, answer| {
             let way = ctx.app_handle().state::<App>().device.way();
@@ -375,6 +376,11 @@ async fn join(app: AppHandle, text: String, tunnel: bool) -> Result<Option<Strin
 #[tauri::command]
 async fn code(show: bool) -> Result<Value, String> {
     apart(move || machine::code(show)).await
+}
+
+#[tauri::command]
+async fn inventory() -> Result<Value, String> {
+    apart(machine::inventory).await
 }
 
 /// `box://localhost/<route, encoded once>`: one of the box's pictures.

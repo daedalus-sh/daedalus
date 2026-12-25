@@ -95,6 +95,20 @@ pub struct Inventory {
     pub parts: Vec<Part>,
 }
 
+/// What a page is told of a computer.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum Look {
+    Read(Inventory),
+    /// Its owner did not switch it on.
+    Off,
+    /// Its Daedalus is from before this.
+    Older,
+    /// It did not answer.
+    Away,
+}
+
 /// What one of the system's readers found, and what it could not.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Found<T> {

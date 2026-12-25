@@ -65,6 +65,8 @@ api_methods! {
     "nodes.provider_install" => NodesProviderInstall(NodeProviderInstall): ProviderInstallSent,
     "nodes.provider_power" => NodesProviderPower(NodeProviderPower): ProviderPowerSent,
     "nodes.runners" => NodesRunners(NodeId): NodeRunners,
+    /// What the machine has, asked of it now (node/inventory/).
+    "nodes.inventory" => NodesInventory(NodeId): crate::node::inventory::Inventory,
     "nodes.runner_start" => NodesRunnerStart(NodeRunnerStart): RunnerSent,
     "nodes.runner_stop" => NodesRunnerStop(NodeRunnerStop): RunnerSent,
     "nodes.set_desired" => NodesSetDesired(SetDesired): SetDesiredOk,

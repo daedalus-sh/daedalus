@@ -5,7 +5,8 @@
 //! - **At the start** (`settle`) a file from before the list is written out:
 //!   a joined machine keeps what it did (every name it had, and `state`,
 //!   `awake` and `updates`, which it did unasked; `apps` where it was on), and
-//!   one that never joined allows nothing. Joined is a pin and a kept policy,
+//!   one that never joined allows nothing. `inventory` it never did, so it is
+//!   off until somebody switches it on. Joined is a pin and a kept policy,
 //!   which only an approval writes.
 //! - **A switch** (`switch`, `allow.set` on the local socket) edits the file,
 //!   then `take`: the policy is masked again, the apps' switch follows, and
@@ -60,7 +61,7 @@ fn before(list: Option<&[String]>, joined: bool, apps: bool) -> Vec<String> {
         Some(l) => l.to_vec(),
         None if !joined => vec![],
         None => Entry::all()
-            .filter(|e| !Entry::NEW.contains(e))
+            .filter(|e| !Entry::NEW.contains(e) && *e != Entry::Inventory)
             .map(|e| e.name().to_string())
             .collect(),
     };

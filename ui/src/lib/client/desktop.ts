@@ -66,6 +66,7 @@ export function desktop(): Client | null {
     computer: {
       read: (after) => invoke<ThisComputer>('computer', { after }),
       report: () => invoke('report'),
+      inventory: () => invoke('inventory'),
       ask: (what) => invoke<string | null>('ask_computer', { what }),
       code: (show) => invoke<ShownCode>('code', { show }),
       join: (text, tunnel) => invoke<string | null>('join', { text, tunnel }),

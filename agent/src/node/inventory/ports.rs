@@ -202,7 +202,9 @@ fn address(s: &str) -> Option<(Option<IpAddr>, u16)> {
     let (at, port) = s.rsplit_once(':')?;
     let port = port.parse().ok().filter(|p| *p != 0)?;
     let at = at.trim_start_matches('[').trim_end_matches(']');
-    let at = at.split('%').next().unwrap_or(at);
+    let (at, way) = at.split_once('%').unwrap_or((at, ""));
+    // Everything on the way that leads to this computer alone (`fe80::1%lo0`).
+    let at = if way.starts_with("lo") { "::1" } else { at };
     if at == "*" {
         return Some((None, port));
     }

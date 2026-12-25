@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use super::firewall::{Firewall, From, Rule, State};
 
 #[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "MadeBy"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Owner {
@@ -99,13 +100,13 @@ impl Known {
         }
     }
 
-    /// The server: what its site made, from the facts beside `dir`.
+    /// The server: what its site made, from the facts in `dir`.
     #[cfg(feature = "controller")]
-    pub fn server(dir: &std::path::Path) -> Self {
+    pub fn server(dir: Option<&std::path::Path>) -> Self {
         Self {
             pid: Some(std::process::id()),
             services: Vec::new(),
-            site: Site::read(dir),
+            site: dir.and_then(Site::read),
         }
     }
 

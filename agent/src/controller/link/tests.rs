@@ -2821,6 +2821,8 @@ fn a_freshly_joined_machine_refuses_every_action() {
     node.stop();
 }
 
+mod inventory;
+
 #[cfg(target_os = "linux")]
 mod load;
 

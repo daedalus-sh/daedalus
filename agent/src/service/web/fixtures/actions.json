@@ -49,6 +49,7 @@
   "machine.report": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "machines.accessory_system": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "machines.box_head": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
+  "machines.inventory": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "machines.machine_nodes": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "modules.action_preview": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "modules.action_run": {"browser":["owner"],"device":["owner, act"],"level":"changes","who":"owner"},

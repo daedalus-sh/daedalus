@@ -252,6 +252,11 @@ pub fn code(show: bool) -> Result<Value, String> {
     call_within(&LocalRequest::Code(ShowParams { show }), DEADLINE).map_err(|e| e.to_string())
 }
 
+/// What this computer has set up, ours or not, as its service tells it.
+pub fn inventory() -> Result<Value, String> {
+    call_within(&LocalRequest::Inventory, DEADLINE).map_err(|e| e.to_string())
+}
+
 /// What the meeting left: the home's key and address, as `pair` takes them.
 fn finish() -> Result<String, String> {
     let view: Option<Meet> = call(&LocalRequest::JoinView).map_err(|e| e.to_string())?;
