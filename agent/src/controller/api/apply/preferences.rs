@@ -16,7 +16,7 @@ pub(crate) fn theme_choice(v: &Value) -> bool {
 fn read(key: Key) -> Result<Option<Value>, ApiError> {
     open_store()?
         .preference(key)
-        .map_err(|_| unavailable("the controller's preferences cannot be read"))
+        .map_err(|_| unavailable("your home's preferences cannot be read"))
 }
 
 /// Whether an Apply commits what it writes under site/: the store's switch,

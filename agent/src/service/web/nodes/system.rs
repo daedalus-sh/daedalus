@@ -282,7 +282,7 @@ async fn gigabyte(
             }
             return none(
                 jstr(&url),
-                "gigabyte.com refuses every plain client, so the box\u{2019}s browser reads the page for it; that job has not answered yet (it runs when a page is asked for, and daily).",
+                "gigabyte.com refuses every plain client, so your home\u{2019}s browser reads the page for it; that job has not answered yet (it runs when a page is asked for, and daily).",
             );
         }
     };

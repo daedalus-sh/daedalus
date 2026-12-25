@@ -40,7 +40,7 @@ fn unavailable(reason: &str) -> J {
     obj(vec![("unavailable", s(reason))])
 }
 fn section(value: Result<J, OpError>) -> J {
-    value.unwrap_or_else(|_| unavailable("The controller could not answer this tool."))
+    value.unwrap_or_else(|_| unavailable("Your home could not answer this tool."))
 }
 fn health_row(value: J) -> Result<J, OpError> {
     let Some(J::Arr(rows)) = get(&value, "probes") else {

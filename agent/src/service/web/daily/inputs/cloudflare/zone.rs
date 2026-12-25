@@ -347,7 +347,7 @@ pub(super) fn fill(data: &mut Value, reply: &Value, published: &BTreeSet<String>
     let note = match raw {
         Some(_) => Value::Null,
         None if reply["error"] == "token" => {
-            json!("No Cloudflare API token on this box. Settings › Accounts sets it.")
+            json!("No Cloudflare API token here. Settings › Accounts sets it.")
         }
         None => json!("Cloudflare did not answer for this zone."),
     };
@@ -545,7 +545,7 @@ mod tests {
         );
         assert_eq!(
             data["zone"]["note"],
-            json!("No Cloudflare API token on this box. Settings › Accounts sets it.")
+            json!("No Cloudflare API token here. Settings › Accounts sets it.")
         );
         assert_eq!(data["zone"]["tally"]["total"], Value::Null);
         assert_eq!(data["zone"]["cf"]["records"], Value::Null);

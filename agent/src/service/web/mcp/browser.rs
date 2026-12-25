@@ -358,7 +358,7 @@ fn reboot_answer(answer: Result<Box<RawValue>, crate::ipc::rpc::ApiError>) -> J 
                     a.outcome.as_deref().unwrap_or("null")
                 )),
                 Ok(a) => refused(&a.detail),
-                Err(_) => refused("the controller's answer is unreadable"),
+                Err(_) => refused("your home's answer is unreadable"),
             }
         }
     }

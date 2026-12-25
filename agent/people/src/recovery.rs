@@ -110,8 +110,8 @@ impl RecoveryRefusal {
     pub fn sentence(&self) -> &'static str {
         match self {
             Self::Key => "That recovery key does not work: it is wrong, already used, replaced or revoked.",
-            Self::Code => "That code does not work: it is wrong, expired, replaced or already used. Ask the server for a new one.",
-            Self::NotOwner => "That name is not an owner here. Use the name of the owner to restore (the server's console lists them).",
+            Self::Code => "That code does not work: it is wrong, expired, replaced or already used. Ask your home for a new one.",
+            Self::NotOwner => "That name is not an owner here. Use the name of the owner to restore (the home computer's screen lists them).",
             Self::WeakPassword => "A password is at least 12 characters.",
             Self::Password => "That is not your password.",
             Self::Forbidden => "Only an owner can do that.",

@@ -671,7 +671,7 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
     for r in live {
         let age = now - r.created_ms;
         let outcome: Option<String> = match find(&r.node) {
-            None => Some("the machine is no longer approved".into()),
+            None => Some("the computer is no longer approved".into()),
             Some(seen) => match &seen.doc {
                 Some(doc) if connected(doc) => {
                     let runs = doc["runners"]["runs"]
@@ -690,7 +690,7 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
                             if received <= now && received > r.created_ms + START_GRACE_MS {
                                 Some("the computer has no record of it".into())
                             } else if age > AWAY_MAX_MS {
-                                Some("the machine did not report back".into())
+                                Some("the computer did not report back".into())
                             } else {
                                 None
                             }
@@ -710,7 +710,7 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
                         }
                     }
                 }
-                _ => (age > AWAY_MAX_MS).then(|| "the machine did not come back".into()),
+                _ => (age > AWAY_MAX_MS).then(|| "the computer did not come back".into()),
             },
         };
         let Some(outcome) = outcome else {

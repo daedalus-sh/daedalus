@@ -18,7 +18,7 @@ fn restart(lock: &Path, mut step: impl FnMut(Step) -> Result<bool>) -> Result<Op
         return Ok(Some("an apply is running — rebooting mid-rebuild would leave a half-applied generation. Wait for it to finish.".into()));
     }
     if step(Step::Rebuilding)? {
-        return Ok(Some("a nixos-rebuild is running on this box — rebooting mid-switch would leave a half-applied generation. Wait for it to finish.".into()));
+        return Ok(Some("a nixos-rebuild is running on the home computer — rebooting mid-switch would leave a half-applied generation. Wait for it to finish.".into()));
     }
     let file = File::options()
         .create(true)

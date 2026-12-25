@@ -184,7 +184,7 @@ fn vpn(exit: &Exit, own: Option<&Ownership>) -> Ending {
             some => format!("The internet for {}. Nothing goes around it.", and(some)),
         },
         note: Some(format!(
-            "This is the end of the key. When the {} plan ends, this server cannot see.",
+            "This is the end of the key. When the {} plan ends, this home cannot see.",
             exit.provider
         )),
         ..Ending::new(EndingKind::Vpn, exit.subject.clone(), at)

@@ -314,9 +314,7 @@ impl Keys {
     /// doc). Refused while one runs, and for a fixed key.
     pub fn start(&self, grace: Duration) -> Result<RotationInfo, String> {
         let Some(dir) = &self.dir else {
-            return Err(
-                "this controller's key is fixed; it has no data directory to rotate in".into(),
-            );
+            return Err("your home's key is fixed; it has no data directory to rotate in".into());
         };
         let mut l = self.lock();
         if let Some(n) = &l.next {

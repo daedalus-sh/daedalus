@@ -829,7 +829,7 @@ pub fn plan(op: Decoded, view: &View) -> Result<Plan, String> {
             ) {
                 if release_version(pin).is_some_and(|p| p < running) {
                     return Err(format!(
-                        "agentPin {pin} is older than the release this machine runs: an update never downgrades"
+                        "agentPin {pin} is older than the release this computer runs: an update never downgrades"
                     ));
                 }
             }
@@ -885,19 +885,19 @@ pub fn plan(op: Decoded, view: &View) -> Result<Plan, String> {
         Decoded::GrantSantree { id, fingerprint } => {
             let refuse = |reason: &str| Ok(Plan::answer(json!({"ok": false, "reason": reason})));
             let Some(r) = view.row.as_ref().filter(|r| r.approved) else {
-                return refuse("This machine is not approved.");
+                return refuse("This computer is not approved.");
             };
             if r.light {
                 return refuse("A phone or tablet runs no santree.");
             }
             if r.fingerprint != fingerprint {
-                return refuse("This machine has another key now; reload the page.");
+                return refuse("This computer has another key now; reload the page.");
             }
             if r.santree {
                 return Ok(Plan::answer(json!({"ok": true, "already": true})));
             }
             if !view.session_host {
-                return refuse("This box runs no session host, so santree has nowhere to go.");
+                return refuse("This home runs no session host, so santree has nowhere to go.");
             }
             Plan {
                 steps: vec![
@@ -909,7 +909,7 @@ pub fn plan(op: Decoded, view: &View) -> Result<Plan, String> {
                 ],
                 reply: Reply::Is(json!({"ok": true, "already": false})),
                 if_gone: Some(
-                    json!({"ok": false, "reason": "This machine changed; reload the page."}),
+                    json!({"ok": false, "reason": "This computer changed; reload the page."}),
                 ),
             }
         }

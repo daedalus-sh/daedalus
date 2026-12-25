@@ -71,7 +71,7 @@
    "answer": {
     "err": [
      "unsupported",
-     "no session host on this box"
+     "no session host here"
     ]
    },
    "reply": "{\"version\":1,\"requestId\":\"0b6f7c1e-5a2d-4c39-8e1f-2d7a9b3c4e51\",\"value\":null}"

@@ -212,7 +212,7 @@ pub fn answer(shared: &Shared, m: &IntegrationMessage) -> Result<Value, String> 
     let i = super::find(&m.integration).ok_or("an integration this agent does not know")?;
     m.check(i.declared().agent.protocol)?;
     if !wanted(shared, i.id) {
-        return Err("the integration is off on this machine".into());
+        return Err("the integration is off on this computer".into());
     }
     let answer = i
         .reader

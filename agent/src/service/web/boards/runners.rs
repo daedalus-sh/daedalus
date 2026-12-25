@@ -480,7 +480,13 @@ async fn runner_host() -> (String, J, J, J, J) {
         _ => None,
     };
     let Some(info) = info else {
-        return ("unknown".into(), s("unknown"), s("this box"), NULL, NULL);
+        return (
+            "unknown".into(),
+            s("unknown"),
+            s("the home computer"),
+            NULL,
+            NULL,
+        );
     };
     let os = field(&info, "os");
     let non_empty =
@@ -488,7 +494,7 @@ async fn runner_host() -> (String, J, J, J, J) {
     (
         os_of(&text(os.and_then(|o| field(o, "os"))).unwrap_or_default()).to_owned(),
         non_empty(text(os.and_then(|o| field(o, "arch"))), "unknown"),
-        non_empty(text(field(&info, "hostname")), "this box"),
+        non_empty(text(field(&info, "hostname")), "the home computer"),
         b(true),
         at(&info, "version").clone(),
     )

@@ -115,7 +115,7 @@ impl Worker {
             ));
         }
         let Some(cli) = cli else {
-            return failed("no `claude` command on this machine");
+            return failed("no `claude` command on this computer");
         };
         let log = self.ctx.log_dir.join(format!("{name}.log"));
         if let Err(e) = std::fs::create_dir_all(&self.ctx.log_dir).and_then(|()| {
@@ -213,7 +213,7 @@ impl Worker {
             ));
         }
         let Some(cli) = cli else {
-            return failed("no `claude` command on this machine");
+            return failed("no `claude` command on this computer");
         };
         claude_verb(&cli, "stop", id);
         // What settles it is the process, not the record (the record stays
@@ -243,7 +243,7 @@ impl Worker {
             ));
         }
         let Some(cli) = cli else {
-            return failed("no `claude` command on this machine");
+            return failed("no `claude` command on this computer");
         };
         claude_verb(&cli, "rm", id);
         match agents(Some(&cli)) {

@@ -643,7 +643,7 @@ fn run_unit(
             return (
                 Outcome::Failed,
                 format!(
-                    "{unit} is not a loaded unit on this box ({})",
+                    "{unit} is not a loaded unit on the home computer ({})",
                     other.unwrap_or("systemd did not answer")
                 ),
             )

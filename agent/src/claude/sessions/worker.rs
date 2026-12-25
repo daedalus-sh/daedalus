@@ -97,7 +97,7 @@ impl Worker {
             self.publish(r);
         }
         let Outcome(state, detail) = if !wanted {
-            refused("Claude is off on this machine (its policy); no session verb runs")
+            refused("Claude is off on this computer (its policy); no session verb runs")
         } else {
             match check_selector(req.action, &req.id) {
                 Err(e) => refused(e),

@@ -236,7 +236,7 @@ impl Supervisor {
             recent_lines: VecDeque::new(),
             last_update: None,
             update: Updater::default(),
-            off_reason: "the box's policy for this machine",
+            off_reason: "your home's policy for this computer",
             foreign: None,
             foreign_checked: None,
             rotate_checked: now,
@@ -439,7 +439,7 @@ impl Supervisor {
                 ok: false,
                 from: None,
                 to: None,
-                detail: "no `claude` command on this machine to update".into(),
+                detail: "no `claude` command on this computer to update".into(),
             });
             return;
         };

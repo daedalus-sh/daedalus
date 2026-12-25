@@ -303,18 +303,12 @@ fn silent(error: String, last: Option<&J>, reported: bool) -> Reading {
 /// controller failed with.
 fn node_reading(kind: &str, answer: &Result<J, String>, now: f64) -> Reading {
     let a = match answer {
-        Err(message) => {
-            return silent(
-                format!("the controller did not answer: {message}"),
-                None,
-                false,
-            )
-        }
+        Err(message) => return silent(format!("your home did not answer: {message}"), None, false),
         Ok(a) => a,
     };
     let list = match field(a, "providers") {
         Some(J::Arr(list)) => list,
-        _ => return silent("no report from this machine yet".into(), None, false),
+        _ => return silent("no report from this computer yet".into(), None, false),
     };
     let received = text(field(a, "received_at"))
         .and_then(|t| reports::date_parse(&t))
@@ -323,11 +317,11 @@ fn node_reading(kind: &str, answer: &Result<J, String>, now: f64) -> Reading {
         .iter()
         .find(|p| text(field(p, "kind")).as_deref() == Some(kind))
     else {
-        return silent("the agent finds none on this machine".into(), None, true);
+        return silent("the agent finds none on this computer".into(), None, true);
     };
     if !is_true(field(a, "connected")) {
         return silent(
-            "the machine is not connected; this is its last report".into(),
+            "the computer is not connected; this is its last report".into(),
             Some(r),
             true,
         );
@@ -423,7 +417,7 @@ fn subgen_reading() -> Reading {
 async fn providers_of(id: &str) -> Result<J, String> {
     let asked = call(ApiRequest::NodesProviders(NodeId { id: id.to_owned() }))
         .await
-        .map_err(|_| "the controller is not reachable".to_owned())?;
+        .map_err(|_| "your home is not reachable".to_owned())?;
     let raw = asked.map_err(|e| e.msg)?;
     let parsed = reports::parse(raw.get()).ok_or_else(|| "not JSON".to_owned())?;
     decode(&PROVIDERS, Some(&parsed), "").map_err(|e| e.to_string())
@@ -465,7 +459,7 @@ async fn box_providers(f: &Facts) -> Result<Vec<Provider>, OpError> {
         .map_err(|_| OpError::Failed)?;
     Ok(vec![Provider {
         machine: "box".into(),
-        name: s("the server"),
+        name: s("the home computer"),
         os: s("linux"),
         kind: "subgen",
         base,

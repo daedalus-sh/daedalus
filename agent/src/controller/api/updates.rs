@@ -51,7 +51,7 @@ fn open() -> Result<Store, ApiError> {
     let file = store_file().ok_or_else(|| {
         ApiError::new(
             ErrorCode::Unavailable,
-            "the controller is not told where its store is",
+            "your home is not told where its store is",
         )
     })?;
     let path = std::path::Path::new(&file);
@@ -64,7 +64,7 @@ fn open() -> Result<Store, ApiError> {
     Store::open(path).map_err(|_| {
         ApiError::new(
             ErrorCode::Unavailable,
-            "the controller's store cannot be opened; the queue is never taken for empty",
+            "your home's store cannot be opened; the queue is never taken for empty",
         )
     })
 }

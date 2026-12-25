@@ -143,17 +143,13 @@ pub fn check(p: &mut impl Provider, ids: &Ids) -> Result<Vec<String>, String> {
         .iter()
         .find(|z| z["id"].as_str() == Some(zone_id.as_str()));
     if !zone_id.is_empty() && zone.is_none() {
-        return Err(
-            "The token cannot see this box’s zone. Include it under Zone Resources.".into(),
-        );
+        return Err("The token cannot see your zone. Include it under Zone Resources.".into());
     }
 
     if let Some(zone_name) = zone.and_then(|z| z["name"].as_str()) {
         // Only a bound id ever reaches a path (the reader's own rule).
         if !hex_id(&zone_id) {
-            return Err(
-                "The token cannot see this box’s zone. Include it under Zone Resources.".into(),
-            );
+            return Err("The token cannot see your zone. Include it under Zone Resources.".into());
         }
         let name = format!("_daedalus-token-check.{zone_name}");
         let uncertain = |action: &str| {
@@ -311,7 +307,7 @@ mod tests {
         );
         assert_eq!(
             refused(vec![active(), Got::Json(json!({"result":[]}))]),
-            "The token cannot see this box’s zone. Include it under Zone Resources."
+            "The token cannot see your zone. Include it under Zone Resources."
         );
         assert_eq!(
             refused(vec![active(), zones(), Got::Status(403)]),

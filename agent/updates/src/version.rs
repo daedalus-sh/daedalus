@@ -458,7 +458,7 @@ impl Machine for VersionUpdate {
             (Stage::Build, r) => Stage::Revert(Outcome::failed(Phase::Building, r.err_text())),
             (Stage::Reboot, Reply::Reboot(Some(reasons))) => Stage::Revert(Outcome::Done {
                 phase: Done::RebootRequired,
-                note: self.site.reboot_note(&reasons, "This box is already waiting for a reboot, so nothing was activated and the version commit was reverted; update again after the reboot."),
+                note: self.site.reboot_note(&reasons, "This computer is already waiting for a reboot, so nothing was activated and the version commit was reverted; update again after the reboot."),
             }),
             (Stage::Reboot, _) if self.dataset().is_some() => Stage::Snapshot,
             (Stage::Reboot, _) => Stage::Switch(1),

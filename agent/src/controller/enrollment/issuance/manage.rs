@@ -112,7 +112,7 @@ fn review(tty: &mut Terminal, _: &People, token: &Token, host: &mut Host<'_>) ->
     match result {
         Outcome::Applied => writeln!(tty.file, "Grant change confirmed.")?,
         Outcome::CleanupPending => {
-            writeln!(tty.file,"Grant revoked. Tunnel removal is unconfirmed. The controller will retry. Check the list before continuing.")?;
+            writeln!(tty.file,"Grant revoked. Tunnel removal is unconfirmed. Your home will retry. Check the list before continuing.")?;
             bail!("cleanup pending")
         }
     }

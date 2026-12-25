@@ -209,7 +209,7 @@ pub fn build_env_name_refusal(name: &str) -> Option<String> {
     }
     if !KNOBS.iter().any(|k| k.name == name) {
         return Some(format!(
-            "not a Railpack switch this box passes on ({})",
+            "not a Railpack switch this home passes on ({})",
             railpack_knob_names().join(", ")
         ));
     }

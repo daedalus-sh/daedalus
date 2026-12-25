@@ -717,7 +717,7 @@ impl Machine for ImageUpdate {
                 switch_back: false,
                 then: Outcome::Done {
                     phase: Done::RebootRequired,
-                    note: self.site.reboot_note(&reasons, "This box is already waiting for a reboot, so nothing was activated and the pin commit was reverted; update again after the reboot."),
+                    note: self.site.reboot_note(&reasons, "This computer is already waiting for a reboot, so nothing was activated and the pin commit was reverted; update again after the reboot."),
                 },
             },
             (Stage::Reboot, _) => Stage::Baseline,

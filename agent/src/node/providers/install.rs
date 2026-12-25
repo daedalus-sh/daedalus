@@ -272,7 +272,7 @@ fn spawn(shared: &Arc<Shared>, j: Journal) {
 fn word(p: LifecyclePhase) -> &'static str {
     match p {
         LifecyclePhase::Downloading => "downloading",
-        LifecyclePhase::Stopping => "stopping the server",
+        LifecyclePhase::Stopping => "stopping the model server",
         LifecyclePhase::Installing => "installing",
         LifecyclePhase::Verifying => "verifying",
         LifecyclePhase::Wiring => "wiring",
@@ -379,7 +379,7 @@ fn step(
                 crate::node::update::download_verified(&j.url, &file, j.size, &sha)
                     .map_err(|e| format!("the installer: {e:#}"))?;
             }
-            j.message = "stopping the server".into();
+            j.message = "stopping the model server".into();
             Ok(LifecyclePhase::Stopping)
         }
         LifecyclePhase::Stopping => {

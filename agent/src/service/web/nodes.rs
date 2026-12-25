@@ -855,10 +855,10 @@ pub(super) async fn read_node(id: &str, full: bool) -> Result<(Option<J>, J, boo
                 ..
             }) => (
                 None,
-                jstr("not connected, and the controller has not heard from it since it started"),
+                jstr("not connected, and your home has not heard from it since it started"),
                 true,
             ),
-            Err(e) => (None, jstr(&format!("the controller: {}", e.msg)), false),
+            Err(e) => (None, jstr(&format!("your home: {}", e.msg)), false),
         },
     )
 }
@@ -933,7 +933,7 @@ pub(super) async fn node_claude(env: &Env, value: Value) -> Reply {
         Ok(raw) => match prop(Some(&json(&raw)?), "roster") {
             Some(J::Null) => (
                 J::Null,
-                jstr("the machine has not sent a roster since the controller started"),
+                jstr("the computer has not sent a roster since your home started"),
             ),
             Some(r) => (r.clone(), J::Null),
             None => return Err(OpError::Failed),
@@ -1243,7 +1243,7 @@ fn parse_nodes_file(raw: &J) -> Option<Vec<FileNode>> {
 }
 
 const UNREADABLE: &str = "Cannot read nodes.json. Check file access before applying.";
-const NOT_YET: &str = "nodes.json does not hold the machines yet: the controller commits it after each change. Try again in a moment.";
+const NOT_YET: &str = "nodes.json does not hold the machines yet: your home commits it after each change. Try again in a moment.";
 const INVALID: &str =
     "Invalid or unsupported nodes.json. Check the file and engine version before applying.";
 

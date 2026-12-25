@@ -1238,7 +1238,7 @@ fn engine_plan_and_refusals() {
     // A repository of one's own holds commits, not releases: never guessed at.
     assert!(matches!(
         validate(engine::Facts { follow: engine::Follow::Releases, ..engine_facts() }),
-        Outcome::Failed { phase: Phase::Validating, error } if error.starts_with("this server follows releases")
+        Outcome::Failed { phase: Phase::Validating, error } if error.starts_with("this home follows releases")
     ));
     let mut over = site();
     over.engine_override = true;

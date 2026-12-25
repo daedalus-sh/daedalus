@@ -425,7 +425,7 @@ impl<S: Steps> Run<'_, S> {
             ));
         }
         let note = format!(
-            "This Apply was not undone completely: {}. Next, on the server: {}",
+            "This Apply was not undone completely: {}. Next, on the home computer: {}",
             left.join("; "),
             run.join(" && ")
         );
@@ -620,7 +620,7 @@ pub fn apply<S: Steps>(s: &mut S, env: &Env, payload: &Value, app_secrets: &[Str
         return run.unchanged("writing", "the payload carries no map of files");
     };
     if files.get("nodes.json").is_some_and(Value::is_string) {
-        run.log("apply: nodes.json in the payload is not written: the controller writes it");
+        run.log("apply: nodes.json in the payload is not written: your home writes it");
     }
     let names = managed(app_secrets);
     for f in &names {
@@ -1080,7 +1080,7 @@ mod tests {
         );
         assert_eq!(
             f.logged(),
-            ["apply: nodes.json in the payload is not written: the controller writes it"]
+            ["apply: nodes.json in the payload is not written: your home writes it"]
         );
         let mut p = payload();
         p["files"] = json!({"other.json": "x"});
@@ -1432,7 +1432,7 @@ mod tests {
             (
                 "failed",
                 "not-put-back",
-                "This Apply was not undone completely: /etc/nixos/site/site.json still holds the new content. Next, on the server: git -C /etc/nixos restore --source=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --staged --worktree -- /etc/nixos/site/site.json"
+                "This Apply was not undone completely: /etc/nixos/site/site.json still holds the new content. Next, on the home computer: git -C /etc/nixos restore --source=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa --staged --worktree -- /etc/nixos/site/site.json"
             )
         );
         assert_eq!(f.steps("restore").len(), 3, "the others are still restored");
@@ -1459,7 +1459,7 @@ mod tests {
             (
                 "failed",
                 "not-put-back",
-                "This Apply was not undone completely: commit abc1234 still carries the change. Next, on the server: git -C /etc/nixos commit -m 'Put back a failed Apply' -- /etc/nixos/site"
+                "This Apply was not undone completely: commit abc1234 still carries the change. Next, on the home computer: git -C /etc/nixos commit -m 'Put back a failed Apply' -- /etc/nixos/site"
             )
         );
         assert_eq!(f.steps("undo").len(), 1, "the system still goes back");
@@ -1475,7 +1475,7 @@ mod tests {
                 (
                     "failed",
                     "not-put-back",
-                    "This Apply was not undone completely: the running system may be part new and part old. Next, on the server: sudo nixos-rebuild switch --flake /etc/nixos#box"
+                    "This Apply was not undone completely: the running system may be part new and part old. Next, on the home computer: sudo nixos-rebuild switch --flake /etc/nixos#box"
                 )
             );
     }

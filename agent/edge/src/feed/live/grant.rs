@@ -349,7 +349,7 @@ impl Live {
             }
         };
         Some(format!(
-            "Read from GitHub anonymously, on the box's shared 60 requests an hour: {why}."
+            "Read from GitHub anonymously, on your home's shared 60 requests an hour: {why}."
         ))
     }
 
@@ -627,7 +627,7 @@ mod tests {
         let said = live.noted(row(Some(&github))).anonymous.unwrap();
         assert_eq!(
             said,
-            "Read from GitHub anonymously, on the box's shared 60 requests an hour: the feed grant has expired."
+            "Read from GitHub anonymously, on your home's shared 60 requests an hour: the feed grant has expired."
         );
         assert_eq!(live.noted(row(Some(GARAGE))).anonymous, None);
         // A tag list is GitHub's too; python.org and postgresql.org are not,

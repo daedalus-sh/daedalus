@@ -139,7 +139,7 @@ fn machines_rows(p: wire::MachinesRowsAsk) -> Result<wire::MachineRows, ApiError
     use wire::MachineRowsTable as T;
     let unavailable = |m: &str| ApiError::new(ErrorCode::Unavailable, m.to_owned());
     let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
-        .ok_or_else(|| unavailable("the controller keeps no store"))?;
+        .ok_or_else(|| unavailable("your home keeps no store"))?;
     let failed =
         |e: anyhow::Error| ApiError::new(ErrorCode::Internal, format!("`machines.rows`: {e:#}"));
     let store = Store::open(std::path::Path::new(&file)).map_err(failed)?;
@@ -273,7 +273,7 @@ impl Api {
     pub fn approve_machine(&self, id: &str, key: &[u8; 32], session: &[u8; 32]) -> Result<bool> {
         self.shared
             .nodes()
-            .ok_or_else(|| anyhow::anyhow!("this controller takes no machines"))?
+            .ok_or_else(|| anyhow::anyhow!("your home takes no machines"))?
             .approve(id, key, session)
     }
 
@@ -282,7 +282,7 @@ impl Api {
         Ok(self
             .shared
             .nodes()
-            .ok_or_else(|| anyhow::anyhow!("this controller takes no machines"))?
+            .ok_or_else(|| anyhow::anyhow!("your home takes no machines"))?
             .turn_away(id, key))
     }
 
@@ -316,7 +316,7 @@ impl Api {
                 if !self.shared.settings.policy().claude_remote_control {
                     return Err(ApiError::new(
                         ErrorCode::Unavailable,
-                        "Claude remote control is off on this machine; there is nothing to restart",
+                        "Claude remote control is off on this computer; there is nothing to restart",
                     ));
                 }
                 // Queued for nobody, a restart would fire whenever a
@@ -324,7 +324,7 @@ impl Api {
                 if self.shared.claude.report().is_none() {
                     return Err(ApiError::new(
                         ErrorCode::Unavailable,
-                        "no session is reporting on this machine; there is nothing to restart",
+                        "no session is reporting on this computer; there is nothing to restart",
                     ));
                 }
                 self.shared.claude.request_restart();
@@ -345,13 +345,13 @@ impl Api {
                 if !self.shared.settings.policy().claude_remote_control {
                     return Err(ApiError::new(
                         ErrorCode::Unavailable,
-                        "Claude is off on this machine; no session verb runs",
+                        "Claude is off on this computer; no session verb runs",
                     ));
                 }
                 if self.shared.claude.report().is_none() {
                     return Err(ApiError::new(
                         ErrorCode::Unavailable,
-                        "no session is reporting on this machine; there is nobody to run it",
+                        "no session is reporting on this computer; there is nobody to run it",
                     ));
                 }
                 let request = self
@@ -419,9 +419,7 @@ impl Api {
                     .controller
                     .as_ref()
                     .and_then(|c| c.session_host.as_ref())
-                    .ok_or_else(|| {
-                        ApiError::new(ErrorCode::Unsupported, "no session host on this box")
-                    })?;
+                    .ok_or_else(|| ApiError::new(ErrorCode::Unsupported, "no session host here"))?;
                 to_value(&host.status())
             }
             R::NodesWriteFile(p) => {
@@ -607,7 +605,7 @@ impl Api {
         if matches!(p.verb.as_str(), "apply" | "register") {
             return Err(ApiError::new(
                 ErrorCode::Unavailable,
-                "the controller publishes the site itself",
+                "your home publishes the site itself",
             ));
         }
         if matches!(
@@ -883,10 +881,7 @@ impl Api {
         };
         let table = serde_json::to_value(&p.rows).map_err(|_| bad("the rows are not JSON"))?;
         let Some(site) = &self.site else {
-            return Ok(answer(
-                O::Refused,
-                "the controller is not told where site/ is",
-            ));
+            return Ok(answer(O::Refused, "your home is not told where site/ is"));
         };
         let committed = match std::fs::read(site.join("nodes.json")) {
             Ok(bytes) => Some(bytes),
@@ -982,7 +977,7 @@ impl Api {
                 ApiError::new(
                     ErrorCode::NotFound,
                     format!(
-                        "no run {:?}: this controller never ran it, or has forgotten it",
+                        "no run {:?}: your home never ran it, or has forgotten it",
                         p.run.chars().take(64).collect::<String>()
                     ),
                 )
@@ -1105,7 +1100,7 @@ pub(super) fn desired_entries(
             if policy.session_host.is_some() {
                 return Err(ApiError::new(
                     ErrorCode::BadRequest,
-                    format!("{}: the session host is the controller's to name", n.id),
+                    format!("{}: the session host is your home's to name", n.id),
                 ));
             }
             policy.claude_workdir = policy.claude_workdir.filter(|w| !w.trim().is_empty());

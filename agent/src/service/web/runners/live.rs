@@ -120,7 +120,7 @@ impl Live<'_> {
         match self.runtime.block_on(call(request)) {
             Ok(Ok(raw)) => serde_json::from_str(raw.get()).map_err(|e| e.to_string()),
             Ok(Err(e)) => Err(e.msg),
-            Err(_) => Err("the controller could not be asked".into()),
+            Err(_) => Err("your home could not be asked".into()),
         }
     }
 
@@ -255,7 +255,7 @@ impl World for Live<'_> {
         match refreshed {
             Ok((_, failed)) => failed,
             Err(e) => vec![(
-                "the server".into(),
+                "the home computer".into(),
                 format!("the release was not moved: {e:#}"),
             )],
         }

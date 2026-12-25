@@ -806,16 +806,16 @@ fn assign_plan(seen: &Seen, a: &AssignIn, alias: &str) -> Result<(Target, Value)
     }
     if !read.provider.offered {
         return Err(if a.machine == "box" {
-            "The server's own speech model is not offered. Turn it on under Devices › What each does first."
+            "The home computer's own speech model is not offered. Turn it on under Computers › What each does first."
         } else {
-            "Models are off on that computer. Turn them on under Devices › What each does first."
+            "Models are off on that computer. Turn them on under Computers › What each does first."
         });
     }
     if a.machine != "box" && refuses(allow_of(seen.nodes.get(&a.machine)), &["providers"]) {
         return Err("That machine's own settings refuse to host models.");
     }
     if a.machine == "box" && a.model != "whisper" {
-        return Err("This box's subgen serves one model.");
+        return Err("This home's subgen serves one model.");
     }
     let entry = entry_with(
         seen,
@@ -878,7 +878,7 @@ async fn record(actor: &str, mut bind: NodesBind) -> Result<Recorded, OpError> {
     bind.floor = live.map_or(0, |b| b.revision as u64);
     let Some(site) = site_dir() else {
         return Ok(Recorded::Failed(
-            "The controller is not told where site/ is.".into(),
+            "Your home is not told where site/ is.".into(),
         ));
     };
     let next = bind.expected.max(bind.floor) + 1;
@@ -898,7 +898,7 @@ async fn record(actor: &str, mut bind: NodesBind) -> Result<Recorded, OpError> {
         }))
         .await?;
         let Ok(raw) = answer else {
-            return Ok(Recorded::Failed("The controller refused the write.".into()));
+            return Ok(Recorded::Failed("Your home refused the write.".into()));
         };
         let v: Value = serde_json::from_str(raw.get()).map_err(|_| OpError::Failed)?;
         match v["outcome"].as_str() {

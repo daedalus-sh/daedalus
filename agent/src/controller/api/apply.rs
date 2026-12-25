@@ -198,9 +198,8 @@ fn head(checkout: &Path) -> Option<String> {
 
 fn open_store() -> Result<Store, ApiError> {
     let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
-        .ok_or_else(|| unavailable("the controller is not told where its store is"))?;
-    Store::open(Path::new(&file))
-        .map_err(|_| unavailable("the controller's store cannot be opened"))
+        .ok_or_else(|| unavailable("your home is not told where its store is"))?;
+    Store::open(Path::new(&file)).map_err(|_| unavailable("your home's store cannot be opened"))
 }
 
 /// The site draft, as a document, and its epoch.
@@ -413,7 +412,7 @@ impl Api {
     fn site_dir(&self) -> Result<&Path, ApiError> {
         self.site
             .as_deref()
-            .ok_or_else(|| unavailable("the controller is not told where site/ is"))
+            .ok_or_else(|| unavailable("your home is not told where site/ is"))
     }
 
     fn gather(&self, store: &Store) -> Result<Gathered, ApiError> {

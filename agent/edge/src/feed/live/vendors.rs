@@ -406,7 +406,7 @@ impl Live {
                 return Some(none(
                     Some("apple"),
                     None,
-                    Some("Apple ships this firmware inside macOS; the machine\u{2019}s own Software Update is the list, on Updates."),
+                    Some("Apple ships this firmware inside macOS; the computer\u{2019}s own Software Update is the list, on Updates."),
                 ))
             }
             Some("msi") => {}

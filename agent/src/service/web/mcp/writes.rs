@@ -182,10 +182,7 @@ fn started(verb: &str, raw: &serde_json::value::RawValue) -> Start {
         detail: String,
     }
     let Ok(a) = serde_json::from_str::<Answer>(raw.get()) else {
-        return Err((
-            "unavailable",
-            "the controller's answer is unreadable".into(),
-        ));
+        return Err(("unavailable", "your home's answer is unreadable".into()));
     };
     match a.outcome {
         None => Ok(a.run),
@@ -732,7 +729,7 @@ pub(in crate::service::web) async fn enqueue(
         )
     } else {
         return Ok(Flow::Threw(format!(
-            "{container} has no pin on Server › Updates."
+            "{container} has no pin on Computers › Updates."
         )));
     };
     let (tag, lockstep, ceremony, major, updatable) = row;
@@ -983,13 +980,11 @@ pub(super) fn version<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a> {
         let confirm = text(get(&args, "confirm")).ok_or(OpError::Invalid)?;
         let actor = writer("version.update", write)?;
         if js_trim(&confirm) != game {
-            return Ok(Outcome::refuse(format!("type the game's name in confirm (\"{game}\"): the update restarts the server, kicking whoever is on it, and a newer version converts the saved world for good")));
+            return Ok(Outcome::refuse(format!("type the game's name in confirm (\"{game}\"): the update restarts the game, kicking whoever is on it, and a newer version converts the saved world for good")));
         }
         let games = status::games(ctx).await?;
         let Some(state) = get(&games, game) else {
-            return Ok(Outcome::refuse(format!(
-                "{game} is not switched on on this box"
-            )));
+            return Ok(Outcome::refuse(format!("{game} is not switched on here")));
         };
         let moves = match get(state, "moves") {
             Some(J::Arr(m)) => m

@@ -391,7 +391,7 @@ fn stored(e: Stored, own: Option<&Ownership>, server: &str) -> Happened {
                 }
                 ("applied", Some("reboot-required")) => (
                     Went::Done,
-                    format!("Updated {what}. It takes effect when the server restarts."),
+                    format!("Updated {what}. It takes effect when the home computer restarts."),
                 ),
                 ("applied", _) => (Went::Done, format!("Updated {what}.")),
                 ("cancelled" | "restored", _) if status["state"] == "failed" => {
@@ -460,7 +460,7 @@ fn restarted(runs: &runs::RunList, booted: Option<i64>, server: &str) -> Vec<Hap
         about,
         id: None,
     };
-    let boot = booted.map(|at| row(at, "The server started.".into(), vec![]));
+    let boot = booted.map(|at| row(at, "The home computer started.".into(), vec![]));
     let died = runs
         .runs
         .iter()
@@ -700,7 +700,7 @@ mod tests {
         );
         assert_eq!(
             later.says,
-            "Updated Web. It takes effect when the server restarts."
+            "Updated Web. It takes effect when the home computer restarts."
         );
     }
 

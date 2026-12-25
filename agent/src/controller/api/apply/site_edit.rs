@@ -253,7 +253,7 @@ impl Api {
                 &json!(on),
                 actor,
             )
-            .map_err(|_| unavailable("the controller's preferences cannot be written"))
+            .map_err(|_| unavailable("your home's preferences cannot be written"))
     }
 }
 
@@ -516,7 +516,7 @@ fn refuse_unknown(
             .map(|l| format!("{l}.{domain}"))
             .collect();
         if taken.contains(&host.as_str()) && !own.contains(&host) {
-            return Err(refuse(format!("{host} is already published on this box.")));
+            return Err(refuse(format!("{host} is already published here.")));
         }
     }
     if moved("github.trustedAccounts") {
@@ -551,7 +551,7 @@ fn refuse_unknown(
         let author = &patch["commits.author"];
         if !author.as_str().is_some_and(|a| COMMIT_AUTHORS.contains(&a)) {
             return Err(refuse(format!(
-                "{} is not an identity this box can commit as",
+                "{} is not an identity this home can commit as",
                 js_string(author)
             )));
         }
@@ -666,7 +666,7 @@ mod tests {
         let p = patch(json!({"commits.author": "root"}));
         assert_eq!(
             why(refuse_unknown(&p, Some(&c), &c, None, &Fixed)),
-            "root is not an identity this box can commit as"
+            "root is not an identity this home can commit as"
         );
         let p = patch(json!({"identity.timezone": "Mars/Olympus"}));
         assert_eq!(

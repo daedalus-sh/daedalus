@@ -1,4 +1,4 @@
-//! Each write as the plan it sends the controller: the requests in order,
+//! Each write as the plan it sends your home: the requests in order,
 //! recorded from a fake API, and the tool's answer. Refusals send nothing.
 use super::super::super::machine_writes::{Grant, GRANT};
 use super::super::super::machines::{Fake, FAKE};
@@ -527,10 +527,10 @@ async fn the_queue_writes_through_the_store_and_retries_a_conflict() {
     assert_eq!(said(&out), (false, pretty(&reports::parse(item).unwrap())));
 
     for (container, why) in [
-        ("nope", "nope has no pin on Server › Updates."),
+        ("nope", "nope has no pin on Computers › Updates."),
         ("zfs", "zfs is moved by hand, not from the queue."),
         ("factorio", "factorio is moved by hand, not from the queue."),
-        ("immich-ml", "immich-ml has no pin on Server › Updates."),
+        ("immich-ml", "immich-ml has no pin on Computers › Updates."),
     ] {
         let (out, plan) = run(&b, queue_add, json!({"container":container}), true, |_| {
             held("[]", 1)
@@ -661,7 +661,7 @@ async fn a_game_update_needs_its_name_and_a_switched_on_server() {
     .await;
     assert_eq!(
         said(&out),
-        (true, "minecraft is not switched on on this box".into())
+        (true, "minecraft is not switched on here".into())
     );
 }
 

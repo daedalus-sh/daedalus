@@ -173,7 +173,7 @@ fn unavailable() -> Response<Body> {
     fail(
         StatusCode::SERVICE_UNAVAILABLE,
         "unavailable",
-        "Sign-in is unavailable on this controller right now. Try again shortly.",
+        "Sign-in is unavailable right now. Try again shortly.",
     )
 }
 fn too_many(wait: u64) -> Response<Body> {

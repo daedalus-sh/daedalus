@@ -160,7 +160,7 @@ async fn foreground_writes(sock: &Path, ledger: &mut Ledger, row: &App) -> Resul
             .await
             .unwrap()
             .get(),
-        r#"{"outcome":"refused","detail":"other/demo is not one of this box's project repos"}"#
+        r#"{"outcome":"refused","detail":"other/demo is not one of this home's project repos"}"#
     );
     let listener = UnixListener::bind(sock)?;
     let helper = std::thread::spawn(move || {
@@ -249,7 +249,7 @@ async fn mcp_deploy() -> Result<()> {
     );
     assert_eq!(
         invoke("invalid", "write", "browser", "demo").await,
-        error("The server could not finish this. Look at the current state before trying again.")
+        error("Your home could not finish this. Look at the current state before trying again.")
     );
     assert_eq!(
         invoke("absent", "write", actor, "other").await,
@@ -437,7 +437,7 @@ async fn mcp_writes(ledger: &Ledger) -> Result<()> {
     );
     assert_eq!(
         write("app.update", patch(json!({"description":"replay"})), "edit").await?,
-        "The server could not finish this. Look at the current state before trying again."
+        "Your home could not finish this. Look at the current state before trying again."
     );
     assert_eq!(ledger.owned_apps()?[0].description, "via MCP");
     Ok(())

@@ -23,7 +23,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 /// `structuralWhy`: a module's own sentence, or the one for a module with none.
-const STRUCTURAL: &str = "the server cannot do without it";
+const STRUCTURAL: &str = "your home cannot do without it";
 
 /// A hostname's override: `{ label, public }`, each null for the host's word.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -494,7 +494,7 @@ fn hostname_error(
     }
     let Some(label) = h.strip_suffix(&format!(".{domain}")) else {
         return Some(format!(
-            "It must end in .{domain}, the only domain this server answers at."
+            "It must end in .{domain}, the only domain this home answers at."
         ));
     };
     if label.is_empty() {

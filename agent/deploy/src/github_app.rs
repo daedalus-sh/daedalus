@@ -701,7 +701,7 @@ pub fn start(
     };
     if let (Some(existing), false) = (&site.app, input.replace) {
         return Ok(Err(format!(
-            "This box already has a GitHub App, {}.",
+            "This home already has a GitHub App, {}.",
             existing.slug
         )));
     }

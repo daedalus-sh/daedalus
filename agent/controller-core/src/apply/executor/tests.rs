@@ -302,7 +302,7 @@ fn refusals_are_the_apps() {
         )
         .err(),
         Some(Refusal::Unavailable(
-            "nodes.json does not hold the machines yet: the controller commits it after each change. Try again in a moment.".into()
+            "nodes.json does not hold the machines yet: your home commits it after each change. Try again in a moment.".into()
         ))
     );
 }

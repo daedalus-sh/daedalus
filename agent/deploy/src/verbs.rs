@@ -99,7 +99,7 @@ pub fn secret_request_error(name: &str, key: &str, writable: &[String]) -> Optio
     }
     if name != "daedalus" && !writable.iter().any(|w| w == name) {
         return Some(format!(
-            "{name} is not in the applied registry, so this box has no secrets file for it yet. Apply first."
+            "{name} is not in the applied registry, so this home has no secrets file for it yet. Apply first."
         ));
     }
     None
@@ -264,7 +264,7 @@ pub fn workspace_clone(
         .any(|r| r == want);
     if !offered {
         return Err(RootAnswer::refused(format!(
-            "{repo} is not one of this box's project repos"
+            "{repo} is not one of this home's project repos"
         )));
     }
     Ok(RootCall {

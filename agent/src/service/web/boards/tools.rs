@@ -37,7 +37,7 @@ async fn called(request: ApiRequest) -> Called {
         Err(_) => Called::Failed,
     }
 }
-const NO_ANSWER: &str = "the controller could not answer this request";
+const NO_ANSWER: &str = "your home could not answer this request";
 
 /// `readControllerClaude`: the report, or the state and why there is none.
 async fn read_claude() -> (Option<J>, &'static str, J) {
@@ -48,32 +48,30 @@ async fn read_claude() -> (Option<J>, &'static str, J) {
                     (
                         None,
                         "no-report",
-                        s("the controller runs Remote Control, and no report from it is fresh"),
+                        s("your home runs Remote Control, and no report from it is fresh"),
                     )
                 } else {
                     (
                         None,
                         "not-run",
-                        s("Remote Control is off in the controller\u{2019}s policy"),
+                        s("Remote Control is off in your home\u{2019}s policy"),
                     )
                 }
             }
             Some(report) => (Some(report.clone()), "", NULL),
         },
-        Called::Code(code, _) if code == "unsupported" => (
-            None,
-            "not-run",
-            s("Remote Control not run by the controller"),
-        ),
+        Called::Code(code, _) if code == "unsupported" => {
+            (None, "not-run", s("Daedalus does not run Remote Control"))
+        }
         Called::Code(_, message) => (
             None,
             "unreachable",
-            s(&format!("the controller did not answer: {message}")),
+            s(&format!("your home did not answer: {message}")),
         ),
         Called::Failed => (
             None,
             "unreachable",
-            s(&format!("the controller did not answer: {NO_ANSWER}")),
+            s(&format!("your home did not answer: {NO_ANSWER}")),
         ),
     }
 }
@@ -84,7 +82,7 @@ async fn read_roster() -> (Option<J>, J) {
         Called::Answer(r) => match field(&r, "roster") {
             Some(J::Null) | None => (
                 None,
-                s("the controller\u{2019}s Claude session has not reported a roster yet"),
+                s("your home\u{2019}s Claude session has not reported a roster yet"),
             ),
             Some(roster) => (Some(roster.clone()), NULL),
         },

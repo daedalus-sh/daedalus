@@ -41,11 +41,11 @@ impl OpError {
     /// others may come from a handler that had begun.
     pub(super) fn reason(self) -> &'static str {
         match self {
-            Self::Invalid => "The server did not accept this request, so nothing was done. Reload the page and try again.",
-            Self::Refused => "The server refused this. Reload the page and look at the current state before trying again.",
+            Self::Invalid => "Your home did not accept this request, so nothing was done. Reload the page and try again.",
+            Self::Refused => "Your home refused this. Reload the page and look at the current state before trying again.",
             Self::Missing => "That is no longer there. Reload the page.",
-            Self::Unavailable => "The server cannot do that right now. Look at the current state, then try again in a minute.",
-            Self::Failed => "The server could not finish this. Look at the current state before trying again.",
+            Self::Unavailable => "Your home cannot do that right now. Look at the current state, then try again in a minute.",
+            Self::Failed => "Your home could not finish this. Look at the current state before trying again.",
         }
     }
 }

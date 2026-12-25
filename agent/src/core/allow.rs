@@ -138,7 +138,7 @@ impl Entry {
             Entry::Apps => "Apps from your server, in containers. Off removes them and keeps \
                             their folders."
                 .into(),
-            Entry::Awake => "The server may keep it from going to sleep.".into(),
+            Entry::Awake => "Your home may keep it from going to sleep.".into(),
             Entry::Updates => "The server may say which version it runs. Off, it still updates \
                                itself."
                 .into(),
@@ -148,7 +148,7 @@ impl Entry {
             Entry::RemoteControl => "Claude runs on it, driven from claude.ai or a phone.".into(),
             Entry::Runners => "Builds of your repositories run on it.".into(),
             Entry::Providers => "Its models answer your other devices.".into(),
-            Entry::Santree => "Terminals and projects, between it and the server.".into(),
+            Entry::Santree => "Terminals and projects, between it and your home.".into(),
             Entry::Screenshots => "The window of a game it reads, while you play.".into(),
             Entry::Integration(_) => "What the game says of itself, while you play.".into(),
         }

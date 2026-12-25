@@ -136,7 +136,7 @@ fn place(held: &Held, facts: Option<&HostFacts>, now: i64) -> Place {
         }
         (PlaceCopied::Old, _) => "Nothing copies it now: its newest copy is old.".into(),
         (PlaceCopied::No, _) => "Not copied.".into(),
-        (PlaceCopied::Unknown, _) => "This server did not say when it was copied.".into(),
+        (PlaceCopied::Unknown, _) => "This home did not say when it was copied.".into(),
     };
     Place {
         what: held.what,
@@ -183,7 +183,7 @@ fn service(owner: Owner, held: &[Held], facts: Option<&HostFacts>, now: i64) -> 
         }
         Copied::None => "Nothing it keeps is copied.".into(),
         Copied::Nothing => "It keeps no data of its own here.".into(),
-        Copied::Unknown => "This server did not say when it was copied.".into(),
+        Copied::Unknown => "This home did not say when it was copied.".into(),
     };
     ServiceCopies {
         owner,

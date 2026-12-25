@@ -378,7 +378,7 @@ fn asset_test(hello: &Hello, v: &str) -> Result<NameTest, String> {
     if distro.contains("fedora") {
         let major = hello.facts.os_version.split('.').next().unwrap_or_default();
         if major.is_empty() || !major.bytes().all(|c| c.is_ascii_digit()) {
-            return Err("the machine names no Fedora release".into());
+            return Err("the computer names no Fedora release".into());
         }
         let name = format!("lemonade-server-{v}-fc{major}.{rpm}.rpm");
         return Ok(Box::new(move |n| n == name));
@@ -428,9 +428,9 @@ fn install(
     let mut matches = release.assets.iter().filter(|a| test(a.name));
     let a = matches
         .next()
-        .ok_or_else(|| format!("{tag} has no installer for this machine"))?;
+        .ok_or_else(|| format!("{tag} has no installer for this computer"))?;
     if matches.next().is_some() {
-        return Err("multiple installers match this machine".into());
+        return Err("multiple installers match this computer".into());
     }
     if a.url != format!("{LEMONADE_RELEASES}{tag}/{}", a.name) {
         return Err(format!(
@@ -472,7 +472,7 @@ impl Machine<'_> {
         let hello = self
             .hello
             .filter(|h| h.node_id == self.id)
-            .ok_or("the machine has not connected since the controller started")?;
+            .ok_or("the computer has not connected since your home started")?;
         if !hello.capabilities.contains(&Capability::ProvidersLifecycle) {
             return Err("its agent predates install and power; update the agent first".into());
         }

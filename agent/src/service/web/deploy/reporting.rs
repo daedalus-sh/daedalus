@@ -429,7 +429,7 @@ fn process(db: &mut Ledger, m: &mut Memo, id: &str) -> Result<()> {
     let host = identity["identity"]["hostname"]
         .as_str()
         .filter(|s| !s.is_empty())
-        .unwrap_or("the box");
+        .unwrap_or("the home computer");
     let plane = if !site.control_plane.is_empty() && !site.base_domain.is_empty() {
         Some(format!("{}.{}", site.control_plane, site.base_domain))
     } else {

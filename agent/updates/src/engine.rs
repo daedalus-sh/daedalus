@@ -199,7 +199,7 @@ impl EngineUpdate {
         self.reference = node.reference.clone().unwrap_or_else(|| "main".into());
         match node.kind.as_str() {
             "git" if facts.follow == Follow::Releases => {
-                return Err(format!("this server follows releases, and its '{INPUT}' input is a git repository ({}): point the input at github:, or set fleet.daedalus.follow = \"main\" to build what that repository holds", node.url))
+                return Err(format!("this home follows releases, and its '{INPUT}' input is a git repository ({}): point the input at github:, or set fleet.daedalus.follow = \"main\" to build what that repository holds", node.url))
             }
             "git" => {
                 let Some(clone) = node.url.strip_prefix("file://") else {

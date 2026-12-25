@@ -265,15 +265,15 @@ fn santree_is_granted_to_the_key_the_page_saw() {
     };
     assert_eq!(
         reason(plan(d("SHA256:abc"), &View::default()).unwrap()),
-        "This machine is not approved."
+        "This computer is not approved."
     );
     assert_eq!(
         reason(plan(d("SHA256:other"), &with(row(), true)).unwrap()),
-        "This machine has another key now; reload the page."
+        "This computer has another key now; reload the page."
     );
     assert_eq!(
         reason(plan(d("SHA256:abc"), &with(row(), false)).unwrap()),
-        "This box runs no session host, so santree has nowhere to go."
+        "This home runs no session host, so santree has nowhere to go."
     );
     let on = plan(
         d("SHA256:abc"),

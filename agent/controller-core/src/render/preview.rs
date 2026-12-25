@@ -217,7 +217,7 @@ pub struct Preview {
 }
 
 const UNREADABLE: &str = "Cannot read nodes.json. Check file access before applying.";
-const PENDING: &str = "nodes.json does not hold the machines yet: the controller commits it after each change. Try again in a moment.";
+const PENDING: &str = "nodes.json does not hold the machines yet: your home commits it after each change. Try again in a moment.";
 const INVALID: &str =
     "Invalid or unsupported nodes.json. Check the file and engine version before applying.";
 

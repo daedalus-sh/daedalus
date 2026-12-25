@@ -87,7 +87,7 @@ pub(super) fn handle(
             if !shared.role.claude_update {
                 return Err(ApiError::new(
                     ErrorCode::Unsupported,
-                    "Claude Code is updated by nix on this machine",
+                    "Claude Code is updated by nix on this computer",
                 ));
             }
             shared.claude.request_update();
@@ -138,7 +138,7 @@ pub(super) fn handle(
             if !crate::integrations::machine::wanted(shared, &p.window) {
                 return Err(crate::ipc::rpc::ApiError::new(
                     crate::ipc::rpc::ErrorCode::Refused,
-                    "the box turned this window's reader off on this machine",
+                    "your home turned this window's reader off on this computer",
                 ));
             }
             shared.screen.post(*p).map_err(bad)?;
@@ -158,7 +158,7 @@ pub(super) fn allow_set(
     if !shared.role.link {
         return Err(ApiError::new(
             ErrorCode::Unsupported,
-            "this computer is the server itself",
+            "this computer keeps the home itself",
         ));
     }
     changes(peer)?;
@@ -181,7 +181,7 @@ pub(super) fn link_reload(shared: &Shared, config: &Path) -> Result<Value, ApiEr
     if !shared.role.link {
         return Err(ApiError::new(
             ErrorCode::Unsupported,
-            "the controller has no link to reload",
+            "your home has no link to reload",
         ));
     }
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -234,7 +234,7 @@ fn node_updates(shared: &Shared, peer: Option<&Peer>) -> Result<(), ApiError> {
     if !shared.role.link {
         return Err(ApiError::new(
             ErrorCode::Unsupported,
-            "the controller is updated with its system",
+            "your home is updated with its system",
         ));
     }
     changes(peer)
@@ -243,7 +243,7 @@ fn node_updates(shared: &Shared, peer: Option<&Peer>) -> Result<(), ApiError> {
 /// Apps run in containers on a node whose OS the agent runs them on.
 fn containers_here(shared: &Shared) -> Result<(), ApiError> {
     let why = if !shared.role.link {
-        "the controller runs its apps with its system"
+        "your home runs its apps with its system"
     } else if !crate::os::containers::SUPPORTED {
         "this agent runs apps on Linux only"
     } else {
@@ -263,7 +263,7 @@ fn containers_ask(
     if peer != Some(&Peer::Uid(0)) {
         return Err(ApiError::new(
             ErrorCode::Forbidden,
-            "only root may change what this machine runs (sudo)",
+            "only root may change what this computer runs (sudo)",
         ));
     }
     let id = shared
@@ -318,7 +318,7 @@ pub(super) fn settings_set(
     if !shared.role.link {
         return Err(ApiError::new(
             ErrorCode::Unsupported,
-            "the controller's settings are the box's own",
+            "the settings are kept by your home itself",
         ));
     }
     changes(peer)?;
@@ -344,7 +344,7 @@ pub(super) fn settings_set(
             })?;
         let node = shared
             .node_id()
-            .ok_or_else(|| ApiError::new(ErrorCode::Unavailable, "this machine has no key yet"))?;
+            .ok_or_else(|| ApiError::new(ErrorCode::Unavailable, "this computer has no key yet"))?;
         confirm = Some(crate::node::settings::confirm_url(&app, &node));
     }
     let answer = match shared.settings.ask(p.key, p.value, shared.link.linked())? {
@@ -401,7 +401,7 @@ fn enroll(shared: &Shared, peer: Option<&Peer>, req: LocalRequest) -> Result<Val
 fn enroll(_: &Shared, _: Option<&Peer>, _: LocalRequest) -> Result<Value, ApiError> {
     Err(ApiError::new(
         ErrorCode::Unsupported,
-        "not on Windows: this machine reaches the box at home only",
+        "not on Windows: this computer reaches it at home only",
     ))
 }
 

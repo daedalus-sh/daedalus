@@ -154,11 +154,11 @@ fn reading(kind: &str, answer: Result<&J, &str>, now: f64) -> Result<Reading, Op
         })
     };
     let a = match answer {
-        Err(message) => return silent(format!("the controller did not answer: {message}"), None),
+        Err(message) => return silent(format!("your home did not answer: {message}"), None),
         Ok(a) => a,
     };
     let list = match prop(Some(a), "providers") {
-        Some(J::Null) => return silent("no report from this machine yet".into(), None),
+        Some(J::Null) => return silent("no report from this computer yet".into(), None),
         Some(J::Arr(list)) => list,
         _ => return Err(OpError::Failed),
     };
@@ -173,11 +173,11 @@ fn reading(kind: &str, answer: Result<&J, &str>, now: f64) -> Result<Reading, Op
         .iter()
         .find(|p| text(prop(Some(p), "kind")).as_deref() == Some(kind))
     else {
-        return silent("the agent finds none on this machine".into(), None);
+        return silent("the agent finds none on this computer".into(), None);
     };
     if prop(Some(a), "connected") != Some(&J::Bool(true)) {
         return silent(
-            "the machine is not connected; this is its last report".into(),
+            "the computer is not connected; this is its last report".into(),
             Some(r),
         );
     }
@@ -264,7 +264,7 @@ pub(in crate::service::web) async fn provider_models(_env: &Env, value: Value) -
     let Some(row) = row.filter(|_| provider) else {
         return reply(&obj(vec![
             ("reachable", J::Bool(false)),
-            ("error", jstr("no provider on this machine")),
+            ("error", jstr("no provider on this computer")),
             ("version", J::Null),
             ("models", J::Arr(vec![])),
         ]));

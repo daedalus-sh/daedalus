@@ -185,7 +185,7 @@ impl Gate {
                     return Ok(fail(
                         StatusCode::NOT_FOUND,
                         "no-console",
-                        "This box does not print codes on a console. Run `sudo daedalus-access-console` on it instead.",
+                        "This home does not print codes on a screen. Run `sudo daedalus-access-console` on it instead.",
                     ));
                 };
                 let at = now();
@@ -196,7 +196,7 @@ impl Gate {
                         let mut res = fail(
                             StatusCode::TOO_MANY_REQUESTS,
                             "waiting",
-                            &format!("A code was printed a moment ago. Look at the box's screen, or ask again in {wait} s."),
+                            &format!("A code was printed a moment ago. Look at the home computer's screen, or ask again in {wait} s."),
                         );
                         res.headers_mut()
                             .insert(header::RETRY_AFTER, HeaderValue::from(wait));

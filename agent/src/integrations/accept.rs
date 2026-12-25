@@ -52,9 +52,9 @@ pub fn accept(
     now: Instant,
     m: IntegrationMessage,
 ) -> Result<ApiEvent, String> {
-    let i = super::find(&m.integration).ok_or("an integration this controller does not know")?;
+    let i = super::find(&m.integration).ok_or("an integration your home does not know")?;
     if !policy.is_some_and(|p| p.integrations.iter().any(|id| id == i.id)) {
-        return Err(format!("{} is off for this machine", i.id));
+        return Err(format!("{} is off for this computer", i.id));
     }
     if !rate.take(now) {
         return Err("too many messages".into());
@@ -112,7 +112,7 @@ mod tests {
         assert!(take(Some(&asked(&[ID])), message(ID, 1, body())).is_ok());
         for off in [None, Some(&asked(&[])), Some(&asked(&["other"]))] {
             let why = take(off, message(ID, 1, body())).unwrap_err();
-            assert_eq!(why, "sample is off for this machine");
+            assert_eq!(why, "sample is off for this computer");
         }
         // Whatever the policy says, an id with no folder is unknown.
         assert!(take(Some(&asked(&["x"])), message("x", 1, body())).is_err());

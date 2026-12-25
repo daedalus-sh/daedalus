@@ -38,7 +38,7 @@ impl Publishing<'_> {
         let domain = self.base_domain;
         let Some(label) = h.strip_suffix(&format!(".{domain}")) else {
             return Some(format!(
-                "It must end in .{domain}, the only domain this server answers at."
+                "It must end in .{domain}, the only domain this home answers at."
             ));
         };
         if label.is_empty() {

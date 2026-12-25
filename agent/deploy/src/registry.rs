@@ -620,7 +620,7 @@ pub struct BuildSettingsPatch {
 }
 
 pub fn box_build_refusal(app: &str) -> Option<String> {
-    app.contains('-').then(|| format!("{app} cannot build on this box: the builder names each app's caches <app>-…, so an app name containing '-' could share another app's. Rename the app to build it here."))
+    app.contains('-').then(|| format!("{app} cannot build on the home computer: the builder names each app's caches <app>-…, so an app name containing '-' could share another app's. Rename the app to build it here."))
 }
 
 /// lib/build-settings.ts `envEntryError`.

@@ -334,7 +334,7 @@ fn every_tab_answers_nodes_fields() {
         };
         assert!(
             !ASKS_THE_CONTROLLER.contains(&key.as_str()),
-            "{key} answered without the controller: check it against its recording"
+            "{key} answered without your home: check it against its recording"
         );
         let mut fields: Vec<String> = match field(&answer, "data") {
             Some(J::Obj(kv)) => kv
@@ -440,7 +440,7 @@ fn a_node_reading_follows_nodes_cases() {
     assert_eq!(
         silent(Err("refused".into())),
         (
-            r#""the controller did not answer: refused""#.into(),
+            r#""your home did not answer: refused""#.into(),
             "false".into(),
             "null".into(),
             0,
@@ -449,12 +449,12 @@ fn a_node_reading_follows_nodes_cases() {
     );
     assert_eq!(
         silent(Ok(answer(true, "null", "null"))).0,
-        r#""no report from this machine yet""#
+        r#""no report from this computer yet""#
     );
     assert_eq!(
         silent(Ok(answer(true, "null", "[]"))),
         (
-            r#""the agent finds none on this machine""#.into(),
+            r#""the agent finds none on this computer""#.into(),
             "true".into(),
             "null".into(),
             0,
@@ -469,7 +469,7 @@ fn a_node_reading_follows_nodes_cases() {
             &format!("[{LEMONADE}]")
         ))),
         (
-            r#""the machine is not connected; this is its last report""#.into(),
+            r#""the computer is not connected; this is its last report""#.into(),
             "true".into(),
             r#"{"running":true,"version":"9.1.0"}"#.into(),
             2,

@@ -240,7 +240,7 @@ pub(in crate::service::web) async fn direct(input: Input) -> Result<Value, &'sta
     }
     .ok_or(DENIED)?;
     if path == Path::new("disabled") {
-        return Err("Logging is disabled on this controller.");
+        return Err("Logging is switched off.");
     }
     let actor = timeout(Duration::from_secs(3), own())
         .await

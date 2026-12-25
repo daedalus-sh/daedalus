@@ -41268,7 +41268,7 @@
    "behind": null,
    "checkedAt": null,
    "note": null,
-   "error": "Apple ships this firmware inside macOS; the machine’s own Software Update is the list, on Updates."
+   "error": "Apple ships this firmware inside macOS; the computer’s own Software Update is the list, on Updates."
   }
  },
  {
@@ -41589,7 +41589,7 @@
   ],
   "value": {
    "ok": false,
-   "reason": "v2026.51.5 has no installer for this machine"
+   "reason": "v2026.51.5 has no installer for this computer"
   }
  },
  {

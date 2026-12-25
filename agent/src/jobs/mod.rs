@@ -298,7 +298,7 @@ pub struct Tools {
 impl Tools {
     pub fn locate() -> Result<Self, String> {
         let find = |t: &str, why: &str| {
-            crate::exec::locate(t).ok_or_else(|| format!("no `{t}` on this machine ({why})"))
+            crate::exec::locate(t).ok_or_else(|| format!("no `{t}` on this computer ({why})"))
         };
         Ok(Self {
             sh: find("sh", "the session's command line")?,

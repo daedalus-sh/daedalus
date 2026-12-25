@@ -173,7 +173,7 @@ fn pre_admission(tls: &mut Tls, deadline: Instant) -> Option<(u64, Hello)> {
             ..ApiError::new(
                 ErrorCode::Version,
                 format!(
-                    "this controller speaks link protocol {PROTO}, not {v}; it is daedalus-agent {}",
+                    "your home speaks link protocol {PROTO}, not {v}; it is daedalus-agent {}",
                     crate::VERSION
                 ),
             )

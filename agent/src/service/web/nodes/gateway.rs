@@ -119,7 +119,7 @@ fn now_ms() -> i64 {
 async fn sync_once() -> Summary {
     let now = now_ms();
     let Some(mut gw) = Http::from_env() else {
-        return Summary::failed(now, "no gateway on this box".into());
+        return Summary::failed(now, "no gateway here".into());
     };
     let mut out = computers(gw.clone(), now).await;
     // The sources outside need no computer to answer.
@@ -225,7 +225,7 @@ pub(super) async fn inputs(export: Option<&Path>, now: f64) -> Result<Inputs, St
     }
     let (tv, box_policy) = box_providers::box_policy(export)
         .await
-        .map_err(failed("the box's provider policy"))?;
+        .map_err(failed("your home's provider policy"))?;
     let nodes: Vec<NodeRec> = rows().await.map_err(failed("the machines"))?;
     let domain = lan_domain(export).await;
     let mut reads = vec![];
@@ -257,9 +257,9 @@ pub(super) async fn inputs(export: Option<&Path>, now: f64) -> Result<Inputs, St
         // One `nodes.providers` per machine.
         let answer = match call(ApiRequest::NodesProviders(NodeId { id: n.id.clone() })).await {
             Ok(Ok(raw)) => Ok(serde_json::from_str::<Value>(raw.get())
-                .map_err(|_| "the controller's answer could not be read".to_owned())?),
+                .map_err(|_| "your home's answer could not be read".to_owned())?),
             Ok(Err(e)) => Err(e.msg),
-            Err(_) => Err("the controller could not be asked".to_owned()),
+            Err(_) => Err("your home could not be asked".to_owned()),
         };
         let received = answer
             .as_ref()

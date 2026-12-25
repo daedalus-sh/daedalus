@@ -66,7 +66,7 @@ pub fn build_now(
     }
     if !app.build_on_box {
         return Ok(Err(format!(
-            "Box builds are off for {name}. Turn on Build on this box in its settings."
+            "Box builds are off for {name}. Turn on Build at home in its settings."
         )));
     }
     if app.name != name {
