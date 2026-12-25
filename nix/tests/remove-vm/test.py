@@ -17,12 +17,17 @@ SYSTEM = re.compile(
     r" /var/(log|cache|tmp)(/|$)| /var/lib/(systemd|private|dbus|dpkg|apt)(/|$)"
     r"| /etc/(resolv\.conf|machine-id|\.pwd\.lock|\.updated|mtab)$| /root/\.bash_history$")
 
+# A home that never answers: its key, as a person pastes it.
+HOME = ":".join(["0101"] * 16)
+
+machines = []
+
 
 def computer(name, of):
     at = f"{os.getcwd()}/{name}.qcow2"
     subprocess.run([f"{QEMU}/qemu-img", "create", "-q", "-F", "qcow2", "-b", of, "-f", "qcow2", at], check=True)
     m = create_machine(
-        f"{QEMU}/qemu-system-x86_64 -enable-kvm -cpu host -m 1536 -smp 2 -no-reboot"
+        f"{QEMU}/qemu-system-x86_64 -enable-kvm -cpu host -m 2048 -smp 2 -no-reboot"
         f" -kernel {KERNEL} -initrd {INITRD}"
         " -append 'root=/dev/vda rw console=ttyS0 net.ifnames=0 quiet'"
         f" -drive file={at},if=virtio,format=qcow2,cache=writethrough"
@@ -32,7 +37,15 @@ def computer(name, of):
         name=name,
     )
     m.at = at
+    machines.append(m)
     return m
+
+
+def off():
+    """The driver waits for ever for a computer it did not start by itself."""
+    for m in machines:
+        if m.booted:
+            m.crash()
 
 
 def up(m):
@@ -120,8 +133,12 @@ with subtest("a clean Debian, looked at twice, is the same"):
     same(clean, "again", "it changes by itself")
 
 with subtest("installed, with an app that runs"):
-    install(clean)
-    apps(clean)
+    try:
+        install(clean)
+        apps(clean)
+    except Exception:
+        off()
+        raise
     rows = clean.succeed(f"cat {ROWS}")
     look(clean, "installed")
     assert rows and differ(clean, "before", "installed")
@@ -199,6 +216,19 @@ def case_broken():
     m.shutdown()
 
 
+def case_away():
+    print("the home is off: it says that the home still lists this computer")
+    m = computer("away", installed)
+    up(m)
+    m.succeed(f"daedalus-agent pair --key {HOME} --at 10.0.2.77:7788 2>&1")
+    assert "If your home cannot be reached" in m.succeed("daedalus-agent uninstall everything 2>&1 || true")
+    said = m.succeed(remove("everything"))
+    print(said)
+    assert "It lists this computer until you remove it there" in said
+    same(m, "after", "after the home was off")
+    m.shutdown()
+
+
 def case_readonly():
     print("a disk that cannot be written loses nothing, and says so")
     m = computer("readonly", installed)
@@ -243,7 +273,7 @@ CUTS = [
 # Two at a time: each has a computer of its own.
 with subtest("everything else, each on its own copy of that computer"), ThreadPoolExecutor(2) as two:
     cases = {c.__name__: two.submit(c) for c in
-             [case_everything, case_keep, case_app, case_link, case_broken, case_readonly]}
+             [case_everything, case_keep, case_app, case_link, case_broken, case_away, case_readonly]}
     cases |= {f"cut {at}": two.submit(cut, f"cut{n}", at) for n, at in enumerate(CUTS)}
     for name, case in cases.items():
         if case.exception():
@@ -252,4 +282,5 @@ with subtest("everything else, each on its own copy of that computer"), ThreadPo
         else:
             print("DONE", name)
 
+off()
 assert not found, "\n\n".join(found)

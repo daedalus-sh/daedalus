@@ -107,7 +107,7 @@ fn window() -> Result<(), String> {
         std::time::Duration::from_secs(20),
         crate::exec::Text::Lossy,
     );
-    everybodys(&launchd_label("daedalus-claude-rc"))?;
+    everybodys(&launchd_label(&crate::core::paths::claude_unit_name()))?;
     everybodys(&launchd_label("claude-session-"))
 }
 

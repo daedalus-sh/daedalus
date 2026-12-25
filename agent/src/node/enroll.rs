@@ -156,16 +156,21 @@ fn install(
     ))
 }
 
+/// What a home that was not told goes on doing.
+pub const STILL_LISTED: &str =
+    "It lists this computer until you remove it there, in Computers.";
+
 /// `link.leave`: tell the controller, then forget the box (module
 /// doc). Logged out already is no error.
 pub fn leave(shared: &Shared, files: &Files) -> Result<String, ApiError> {
-    let approved = shared.link.linked();
-    if approved {
+    let paired = crate::node::pair::paired_at(&files.config).unwrap_or(false);
+    let mut told = false;
+    if shared.link.linked() {
         let answer = shared.link.request_leave().recv_timeout(LEAVE_WAIT);
         // Not taken in time: withdrawn, so a later link does not send it.
         shared.link.take_leave();
         match answer {
-            Ok(Ok(())) => {}
+            Ok(Ok(())) => told = true,
             // The box answered, and nobody there heard it: logging out now
             // would leave the box holding this machine and its tunnel.
             Ok(Err(why)) => {
@@ -180,7 +185,11 @@ pub fn leave(shared: &Shared, files: &Files) -> Result<String, ApiError> {
     }
     forget_box(shared, files, "logged out from this computer")
         .map_err(|e| internal(format!("{e:#}")))?;
-    Ok("logged out: this computer no longer reaches your home".into())
+    Ok(if told || !paired {
+        "logged out: this computer no longer reaches your home".into()
+    } else {
+        format!("Your home was not told. {STILL_LISTED}")
+    })
 }
 
 /// Forget the box (module doc): the pin and address first —

@@ -620,7 +620,8 @@ fn tell_home() -> String {
     match call_within::<String>(&LocalRequest::LinkLeave, DEADLINE) {
         Ok(said) => said,
         Err(e) => format!(
-            "Your home was not told ({e}). It lists this computer until you remove it there, in Computers."
+            "Your home was not told ({e}). {}",
+            crate::node::enroll::STILL_LISTED
         ),
     }
 }
