@@ -100,17 +100,12 @@ impl<H: Host> PushReads for Request<'_, H> {
 }
 
 impl<H: Host> Reads for Request<'_, H> {
-    fn runner_account(&mut self, id: i64) -> Option<String> {
-        let site = self.site.as_ref()?;
-        let app = site.app.as_ref()?;
-        if app.owner_id == id {
-            return Some(app.owner.clone());
-        }
-        site.trusted_accounts
-            .iter()
-            .rev()
-            .find(|a| a.id == id)
-            .map(|a| a.login.clone())
+    fn runner_account(&mut self, id: i64) -> bool {
+        let Some(site) = self.site.as_ref() else {
+            return false;
+        };
+        site.app.as_ref().is_some_and(|app| app.owner_id == id)
+            || site.trusted_accounts.iter().any(|a| a.id == id)
     }
     fn record_runner_job(&mut self, job: &RunnerJob) -> rusqlite::Result<()> {
         self.job = Some(job.clone());

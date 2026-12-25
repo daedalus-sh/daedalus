@@ -10,7 +10,7 @@
 //! What goes out is fixed: GET, `api.github.com`, the one path
 //! `daedalus_queries::runners::Ask::path` allows
 //! (`/repos/<account>/<name>/actions/runs/<id>`), with the token of the
-//! account named in it; HTTPS only, no proxy, no redirect, four seconds, a
+//! account whose number it holds; HTTPS only, no proxy, no redirect, four seconds, a
 //! capped body. Only the controller may ask, one JSON line a connection, and
 //! three fields of the run come back.
 use daedalus_queries::runners::{facts, Answer, Ask, BODY, FRAME, GITHUB, REPLY};
@@ -37,14 +37,9 @@ fn plain(t: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b"_-.".contains(&b))
 }
 
-fn login(entry: &serde_json::Value) -> Option<&str> {
-    entry["account"]["login"]
-        .as_str()
-        .or_else(|| entry["account"].as_str())
-}
-
-/// The token for `account` in the verb's two files, if one is ok.
-fn token(dir: &Path, account: &str) -> Option<String> {
+/// The current name and the token of account number `owner` in the verb's two
+/// files, if one is ok.
+fn token(dir: &Path, owner: u64) -> Option<(String, String)> {
     let read = |f: &str| -> Option<serde_json::Value> {
         let mut text = String::new();
         std::fs::File::open(dir.join(f))
@@ -54,10 +49,10 @@ fn token(dir: &Path, account: &str) -> Option<String> {
             .ok()?;
         serde_json::from_str(&text).ok()
     };
-    let usable = |e: &serde_json::Value| -> Option<String> {
-        let ok = e["state"] == "ok" && login(e).is_some_and(|l| l.eq_ignore_ascii_case(account));
-        let t = e["token"].as_str()?;
-        (ok && plain(t)).then(|| t.to_owned())
+    let usable = |e: &serde_json::Value| -> Option<(String, String)> {
+        let ok = e["state"] == "ok" && e["account"]["id"].as_u64() == Some(owner);
+        let (login, t) = (e["account"]["login"].as_str()?, e["token"].as_str()?);
+        (ok && plain(t)).then(|| (login.to_owned(), t.to_owned()))
     };
     if let Some(t) = read("installation.json").as_ref().and_then(usable) {
         return Some(t);
@@ -78,7 +73,7 @@ pub(super) fn daemon() -> io::Result<()> {
         dir: Path::new("/run/binding"),
     });
     let base = format!("https://{GITHUB}");
-    super::listener::listen(SOCKET, 4, Duration::from_secs(8), move |client| {
+    super::listener::listen(SOCKET, 4, Duration::from_secs(9), move |client| {
         let binding = binding.clone();
         let base = base.clone();
         async move { serve(client, binding, base, true).await }
@@ -127,13 +122,23 @@ fn failed(reason: &str) -> Answer {
 }
 
 fn answer(ask: &Ask, dir: &Path, base: &str, https_only: bool) -> Answer {
-    let Some(path) = ask.path() else {
-        return failed("not a run this reader reads");
-    };
-    let Some(token) = token(dir, &ask.account) else {
+    let Some((login, token)) = token(dir, ask.owner) else {
         return Answer::NoToken {
             account: ask.account.clone(),
         };
+    };
+    // The name in the delivery, then the one in the hourly token file: after a
+    // rename one of them is the old one, whichever came first.
+    let first = read(ask, &ask.account, &token, base, https_only);
+    if matches!(first, Answer::Failed { .. }) && !login.eq_ignore_ascii_case(&ask.account) {
+        return read(ask, &login, &token, base, https_only);
+    }
+    first
+}
+
+fn read(ask: &Ask, login: &str, token: &str, base: &str, https_only: bool) -> Answer {
+    let Some(path) = ask.path(login) else {
+        return failed("not a run this reader reads");
     };
     let response = ureq::AgentBuilder::new()
         .https_only(https_only)
@@ -163,7 +168,7 @@ fn answer(ask: &Ask, dir: &Path, base: &str, https_only: bool) -> Answer {
         return failed("GitHub's answer was cut");
     }
     match serde_json::from_slice(&body) {
-        Ok(v) => facts(&v),
+        Ok(v) => facts(&v, ask.owner),
         Err(_) => failed("GitHub's answer was no JSON"),
     }
 }
@@ -186,21 +191,22 @@ mod tests {
     }
 
     #[test]
-    fn the_token_is_the_named_accounts() {
+    fn the_token_is_the_numbered_accounts() {
         let d = dir(
             "tokens",
             json!({"state": "ok", "account": {"login": "Owner", "id": 1}, "token": "ghs_owner"}),
             json!({"version": 1, "installations": [
-                {"state": "untrusted", "account": {"login": "stranger"}, "token": "ghs_x"},
-                {"state": "ok", "account": {"login": "friend"}, "token": "ghs_friend"},
-                {"state": "ok", "account": {"login": "odd"}, "token": "ghs bad"},
+                {"state": "untrusted", "account": {"login": "stranger", "id": 2}, "token": "ghs_x"},
+                {"state": "ok", "account": {"login": "new-friend", "id": 3}, "token": "ghs_friend"},
+                {"state": "ok", "account": {"login": "odd", "id": 4}, "token": "ghs bad"},
             ]}),
         );
-        assert_eq!(token(&d, "owner").as_deref(), Some("ghs_owner"));
-        assert_eq!(token(&d, "friend").as_deref(), Some("ghs_friend"));
-        assert_eq!(token(&d, "stranger"), None);
-        assert_eq!(token(&d, "odd"), None);
-        assert_eq!(token(&d, "nobody"), None);
+        let some = |l: &str, t: &str| Some((l.to_owned(), t.to_owned()));
+        assert_eq!(token(&d, 1), some("Owner", "ghs_owner"));
+        assert_eq!(token(&d, 3), some("new-friend", "ghs_friend"));
+        for none in [2, 4, 5] {
+            assert_eq!(token(&d, none), None, "{none}");
+        }
         std::fs::remove_dir_all(d).unwrap();
     }
 
@@ -237,14 +243,14 @@ mod tests {
     fn a_run_is_read_with_the_accounts_token_and_cut_to_three_fields() {
         let d = dir(
             "read",
-            json!({"state": "ok", "account": {"login": "o"}, "token": "ghs_t"}),
+            json!({"state": "ok", "account": {"login": "o", "id": 1}, "token": "ghs_t"}),
             json!({"installations": []}),
         );
         let (base, t) = github(
             "200 OK",
-            r#"{"event":"push","repository":{"id":3},"head_repository":{"id":3},"head_commit":{"message":"x"}}"#,
+            r#"{"event":"push","repository":{"id":3,"owner":{"id":1}},"head_repository":{"id":3},"head_commit":{"message":"x"}}"#,
         );
-        let ask = Ask::run("o/r", 9).unwrap();
+        let ask = Ask::run(1, "o/r", 9).unwrap();
         assert_eq!(
             answer(&ask, &d, &base, false),
             Answer::Run {
@@ -265,7 +271,7 @@ mod tests {
         t.join().unwrap();
         assert_eq!(
             answer(
-                &Ask::run("x/r", 9).unwrap(),
+                &Ask::run(8, "x/r", 9).unwrap(),
                 &d,
                 "http://127.0.0.1:9",
                 false
@@ -274,6 +280,52 @@ mod tests {
                 account: "x".into()
             }
         );
+        std::fs::remove_dir_all(d).unwrap();
+    }
+
+    /// A rename: the job was queued under the old name, the token file holds the
+    /// new one. And the old name, taken by somebody else, is refused.
+    #[test]
+    fn a_renamed_account_is_read_under_its_new_name() {
+        let d = dir(
+            "renamed",
+            json!({"state": "ok", "account": {"login": "new", "id": 1}, "token": "ghs_t"}),
+            json!({"installations": []}),
+        );
+        let ask = Ask::run(1, "old/r", 9).unwrap();
+        let l = TcpListener::bind("127.0.0.1:0").unwrap();
+        let base = format!("http://{}", l.local_addr().unwrap());
+        let t = std::thread::spawn(move || {
+            let stranger = r#"{"event":"push","repository":{"id":4,"owner":{"id":2}},"head_repository":{"id":4}}"#;
+            let ours = r#"{"event":"push","repository":{"id":3,"owner":{"id":1}},"head_repository":{"id":3}}"#;
+            [stranger, ours].map(|body| {
+                let (mut s, _) = l.accept().unwrap();
+                let mut head = String::new();
+                let mut r = StdReader::new(s.try_clone().unwrap());
+                r.read_line(&mut head).unwrap();
+                let mut line = String::new();
+                while r.read_line(&mut line).unwrap() > 2 {
+                    line.clear();
+                }
+                write!(
+                    s,
+                    "HTTP/1.1 200 OK\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+                head
+            })
+        });
+        assert!(matches!(
+            answer(&ask, &d, &base, false),
+            Answer::Run {
+                repository_id: 3,
+                ..
+            }
+        ));
+        let [first, second] = t.join().unwrap();
+        assert!(first.starts_with("GET /repos/old/r/"), "{first}");
+        assert!(second.starts_with("GET /repos/new/r/"), "{second}");
         std::fs::remove_dir_all(d).unwrap();
     }
 }

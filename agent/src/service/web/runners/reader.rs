@@ -12,14 +12,14 @@ use daedalus_queries::runners::{Answer, Ask};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::time::Duration;
 
-/// The reader's own four seconds, and slack.
-const WAIT: Duration = Duration::from_secs(6);
+/// The reader's two tries of four seconds, and slack.
+const WAIT: Duration = Duration::from_secs(10);
 
-pub(super) fn judge(repo: &str, run: i64) -> Judged {
+pub(super) fn judge(owner: i64, repo: &str, run: i64) -> Judged {
     let Some(socket) = std::env::var_os("DAEDALUS_RUNNER_READER").filter(|v| !v.is_empty()) else {
         return Judged::NoAnswer;
     };
-    let Some(ask) = Ask::run(repo, run) else {
+    let Some(ask) = Ask::run(owner, repo, run) else {
         return Judged::NoAnswer;
     };
     let answer = (|| -> Option<Answer> {

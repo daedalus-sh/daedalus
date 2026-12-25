@@ -29,15 +29,16 @@
 #
 # The payload, a JSON object:
 #
-#   {"op":"jit","repo":"<name>","run":<run id>,"name":"<runner>","labels":["self-hosted",…]}
-#   {"op":"remove","repo":"<name>","runner":<id>}
+#   {"op":"jit","owner":<account id>,"repo":"<name>","run":<run id>,"name":"<runner>","labels":["self-hosted",…]}
+#   {"op":"remove","owner":<account id>,"repo":"<name>","runner":<id>}
 #
-# `repo` is `<account>/<name>`. The account is the App's owner or one the
+# `owner` is GitHub's number for the account: the App's owner or one the
 # operator trusts (site.json `github.trustedAccounts`, here as
-# $TRUSTED_ACCOUNTS, `<login>:<id>` each): any other is refused, and the
-# installation is found by the id this box holds for that name, never by
-# anything the request says. Every value is held to its shape here, so none
-# can become a path, an option or JSON of its own.
+# $TRUSTED_ACCOUNT_IDS). Any other is refused. The request carries no account
+# name: a name can change hands, so the one in the addresses below is what
+# GitHub calls the installation with that number right now. Every value is
+# held to its shape here, so none can become a path, an option or JSON of its
+# own.
 #
 # `jit` publishes $OUT_DIR/<run id>.json (0400, the operator's; the directory
 # is root's alone to write, tmpfiles): {version, name, repo, runnerId,
@@ -55,45 +56,26 @@ RUN="$(run_id)" || exit 1
 PAYLOAD="$(run_payload)" || exit 1
 
 OP="$(jq -r '.op // "" | strings' <<<"$PAYLOAD")"
-FULL="$(jq -r '.repo // "" | strings' <<<"$PAYLOAD")"
+ACCOUNT_ID="$(jq -r '.owner // "" | numbers | tostring' <<<"$PAYLOAD")"
+REPO="$(jq -r '.repo // "" | strings' <<<"$PAYLOAD")"
 
 case "$RUN" in
 *[!A-Za-z0-9_-]* | "") refuse "refusing run id '$RUN'" ;;
 esac
-case "$FULL" in
-*/*/* | */ | /*) refuse "refusing repository '$FULL'" ;;
-*/*) ;;
-*) refuse "refusing repository '$FULL': it names no account" ;;
-esac
-ACCOUNT="${FULL%%/*}"
-REPO="${FULL#*/}"
-case "$ACCOUNT" in
-*[!A-Za-z0-9-]* | "" | -*) refuse "refusing account name '$ACCOUNT'" ;;
-esac
-[ "${#ACCOUNT}" -le 39 ] || refuse "refusing an account name of ${#ACCOUNT} characters"
 # A repository name: GitHub's alphabet, never starting with `.` or `-`.
 case "$REPO" in
 *[!A-Za-z0-9._-]* | "" | -* | .*) refuse "refusing repository name '$REPO'" ;;
 esac
 [ "${#REPO}" -le 100 ] || refuse "refusing a repository name of ${#REPO} characters"
 
-# Whose installation: the owner's, or a trusted account's. GitHub's names
-# do not tell case apart.
-ACCOUNT_ID=""
-if [ "${ACCOUNT,,}" = "${OWNER,,}" ]; then
-  ACCOUNT_ID="$OWNER_ID"
-  ACCOUNT="$OWNER"
-else
-  for t in "${TRUSTED_ACCOUNTS[@]}"; do
-    login="${t%%:*}"
-    if [ "${login,,}" = "${ACCOUNT,,}" ]; then
-      ACCOUNT_ID="${t##*:}"
-      ACCOUNT="$login"
-      break
-    fi
-  done
-fi
-[[ "$ACCOUNT_ID" =~ ^[0-9]+$ ]] || refuse "$ACCOUNT is not the App's owner nor an account this box trusts"
+# Whose installation: the owner's, or a trusted account's.
+[[ "$ACCOUNT_ID" =~ ^[0-9]{1,16}$ ]] || refuse "the request names no account"
+trusted=""
+for id in "$OWNER_ID" "${TRUSTED_ACCOUNT_IDS[@]}"; do
+  [ "$id" != "$ACCOUNT_ID" ] || trusted=1
+done
+[ -n "$trusted" ] || refuse "account $ACCOUNT_ID is not the App's owner nor an account this box trusts"
+ACCOUNT="account $ACCOUNT_ID"
 
 gh_init
 
@@ -114,6 +96,7 @@ mint_admin() {
   2) refuse "$GH_REASON" ;;
   *) refuse "GitHub could not be asked: $GH_ERROR" ;;
   esac
+  ACCOUNT="$GH_LOGIN"
   jq -cn --arg repo "$REPO" \
     '{permissions: {administration: "write", actions: "read", metadata: "read"}, repositories: [$repo]}' >"$GH_TMP/want.json"
   if ! gh_mint "$GH_TMP/want.json"; then
@@ -161,8 +144,9 @@ jit)
     drop_token
     refuse "GitHub did not show run $WORKFLOW_RUN of $ACCOUNT/$REPO (HTTP $GH_STATUS)"
   fi
-  if ! jq -e '
+  if ! jq -e --argjson owner "$ACCOUNT_ID" '
       (.event | IN("push", "workflow_dispatch", "schedule", "release"))
+      and .repository.owner.id == $owner
       and (.repository.id | type) == "number"
       and .head_repository.id == .repository.id
     ' "$GH_TMP/body" >/dev/null 2>&1; then

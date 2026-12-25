@@ -188,6 +188,7 @@ fn type_job(p: &Map<String, Value>) -> Option<Value> {
     let j = p.get("workflow_job")?.as_object()?;
     let mut job = json!({
         "ownerId":safe_int(repo.get("owner")?.get("id")?)?,
+        "owner":repo.get("owner")?.get("login")?.as_str()?,
         "repository":repo.get("name")?.as_str()?,
         "id":safe_int(j.get("id")?)?,
         "run_id":safe_int(j.get("run_id")?)?,

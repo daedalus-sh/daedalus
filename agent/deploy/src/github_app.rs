@@ -1350,7 +1350,8 @@ pub trait TrustHost {
     fn user(&mut self, login: &str) -> Done<(u16, Option<Value>)>;
 }
 
-fn login_ok(l: &str) -> bool {
+/// A GitHub login: letters, digits and hyphens, at most 39.
+pub fn login_ok(l: &str) -> bool {
     let b = l.as_bytes();
     !b.is_empty()
         && b.len() <= 39

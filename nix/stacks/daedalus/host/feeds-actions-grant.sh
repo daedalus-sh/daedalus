@@ -164,6 +164,9 @@ fi
 
 # ── what the tabs watch ───────────────────────────────────────────────────
 
+# The owner by number: GitHub's current name replaces the last known one.
+# When GitHub does not say, each account below says why.
+gh_installation || true
 watched_args=(--token-dir "$TOKEN_DIR" --owner "$OWNER" --apps "$APPS")
 if [ -n "$VERCEL_TOKEN_FILE" ] && [ -r "$VERCEL_TOKEN_FILE" ]; then
   watched_args+=(--vercel-token "$VERCEL_TOKEN_FILE")
@@ -200,11 +203,11 @@ add_refused() {
 }
 # One account failed: keep its previous grant while it is worth serving.
 account_failed() {
-  local login="$1" reason="$2"
+  local login="$1" reason="$2" id="$3"
   echo "actions grant for $login: $reason" >&2
   add_refused "$login" "$reason"
-  if [ -s "$GH_TMP/prev.json" ] && jq -e --arg a "$login" --argjson floor "$FLOOR" \
-    'first(.grants[]? | select((.account | ascii_downcase) == ($a | ascii_downcase) and .expiresAt > $floor))' \
+  if [ -s "$GH_TMP/prev.json" ] && jq -e --arg a "$login" --argjson id "$id" --argjson floor "$FLOOR" \
+    'first(.grants[]? | select(.accountId == $id and .expiresAt > $floor)) | .account = $a' \
     "$GH_TMP/prev.json" >"$GH_TMP/kept-grant.json" 2>/dev/null; then
     add_grant "$GH_TMP/kept-grant.json"
   fi
@@ -223,33 +226,35 @@ mint_for() {
   case "$rc" in
   0) ;;
   2)
-    account_failed "$login" "$GH_REASON"
+    account_failed "$login" "$GH_REASON" "$id"
     return 0
     ;;
   *)
-    account_failed "$login" "$GH_ERROR"
+    account_failed "$login" "$GH_ERROR" "$id"
     return 0
     ;;
   esac
+  # What GitHub calls it now: the name may have moved since the hourly token.
+  login="$GH_LOGIN"
 
   # The installation's repositories, through a metadata-only token revoked
   # as soon as the list is read.
   printf '%s' '{"permissions":{"metadata":"read"}}' >"$GH_TMP/probe-request.json"
   if ! gh_mint "$GH_TMP/probe-request.json"; then
-    account_failed "$login" "$GH_ERROR"
+    account_failed "$login" "$GH_ERROR" "$id"
     return 0
   fi
   mv -f -- "$GH_TMP/token.json" "$GH_TMP/probe.json"
   if ! jq -j .token "$GH_TMP/probe.json" | gh_write_config "$GH_TMP/probe.curlrc"; then
     gh_revoke "$GH_TMP/probe.json" || true
-    account_failed "$login" "GitHub minted a token this host will not use"
+    account_failed "$login" "GitHub minted a token this host will not use" "$id"
     return 0
   fi
   echo '[]' >"$GH_TMP/listed.json"
   for ((page = 1; page <= MAX_PAGES; page++)); do
     if ! gh_api GET "/installation/repositories?per_page=100&page=$page" "$GH_TMP/probe.curlrc" || [ "$GH_STATUS" != 200 ]; then
       gh_revoke "$GH_TMP/probe.json" || echo "could not revoke the listing token; it expires on its own" >&2
-      account_failed "$login" "listing the installation's repositories: ${GH_ERROR:-$(gh_message)}"
+      account_failed "$login" "listing the installation's repositories: ${GH_ERROR:-$(gh_message)}" "$id"
       return 0
     fi
     jq -c --slurpfile b "$GH_TMP/body" '. + [$b[0].repositories[]? | select((.id | type) == "number") | {id, fullName: .full_name}]' \
@@ -269,7 +274,7 @@ mint_for() {
 
   printf '%s' "$WANTED" >"$GH_TMP/wanted.json"
   if ! gh_narrow "$GH_TMP/wanted.json" "$GH_TMP/installation.json" "$GH_TMP/narrowed.json" "$GH_TMP/missing.json"; then
-    account_failed "$login" "could not narrow the permissions to the installation's grant"
+    account_failed "$login" "could not narrow the permissions to the installation's grant" "$id"
     return 0
   fi
   if ! jq -e '.permissions.actions == "read"' "$GH_TMP/narrowed.json" >/dev/null 2>&1; then
@@ -279,7 +284,7 @@ mint_for() {
   jq -c --slurpfile r "$GH_TMP/repos.json" '{repository_ids: [$r[0][].id], permissions}' \
     "$GH_TMP/narrowed.json" >"$GH_TMP/request.json"
   if ! gh_mint "$GH_TMP/request.json"; then
-    account_failed "$login" "$GH_ERROR"
+    account_failed "$login" "$GH_ERROR" "$id"
     return 0
   fi
 
@@ -295,7 +300,7 @@ mint_for() {
       and ((.expires_at // "" | try fromdateiso8601 catch 0) > $floor)
     ' "$GH_TMP/token.json" >/dev/null 2>&1; then
     gh_revoke "$GH_TMP/token.json" || echo "could not revoke the refused token; it expires on its own" >&2
-    account_failed "$login" "GitHub minted a grant broader than actions and metadata, read, on the watched repositories"
+    account_failed "$login" "GitHub minted a grant broader than actions and metadata, read, on the watched repositories" "$id"
     return 0
   fi
   # And what the token itself reaches: those repositories, no other.
@@ -307,7 +312,7 @@ mint_for() {
       and ([.repositories[]?.id] | sort) == ($q[0].repository_ids | sort)
     ' "$GH_TMP/body" >/dev/null 2>&1; then
     gh_revoke "$GH_TMP/token.json" || echo "could not revoke the refused token; it expires on its own" >&2
-    account_failed "$login" "could not confirm the grant reaches the watched repositories alone"
+    account_failed "$login" "could not confirm the grant reaches the watched repositories alone" "$id"
     return 0
   fi
 

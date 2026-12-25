@@ -295,7 +295,10 @@ pub enum EventKind {
 pub fn event_kind(event: &str) -> EventKind {
     match event {
         "ping" => EventKind::Ping,
-        "installation" | "installation_repositories" | "repository" => EventKind::Installation,
+        // `installation_target`: an account the App is on took another name.
+        "installation" | "installation_repositories" | "installation_target" | "repository" => {
+            EventKind::Installation
+        }
         "push" => EventKind::Push,
         "workflow_job" => EventKind::Job,
         _ => EventKind::Other,

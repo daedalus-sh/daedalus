@@ -183,11 +183,11 @@ add_refused() {
   mv -f -- "$GH_TMP/refused.next" "$GH_TMP/refused.json"
 }
 account_failed() {
-  local login="$1" reason="$2"
+  local login="$1" reason="$2" id="$3"
   echo "deploy grant for $login: $reason" >&2
   add_refused "$login" "$reason"
-  if [ -s "$GH_TMP/prev.json" ] && jq -e --arg a "$login" --argjson floor "$FLOOR" \
-    'first(.grants[]? | select((.account | ascii_downcase) == ($a | ascii_downcase) and .expiresAt > $floor))' \
+  if [ -s "$GH_TMP/prev.json" ] && jq -e --arg a "$login" --argjson id "$id" --argjson floor "$FLOOR" \
+    'first(.grants[]? | select(.accountId == $id and .expiresAt > $floor)) | .account = $a' \
     "$GH_TMP/prev.json" >"$GH_TMP/kept-grant.json" 2>/dev/null; then
     add_grant "$GH_TMP/kept-grant.json"
   fi
@@ -204,18 +204,20 @@ mint_for() {
   case "$rc" in
   0) ;;
   2)
-    account_failed "$login" "$GH_REASON"
+    account_failed "$login" "$GH_REASON" "$id"
     return 0
     ;;
   *)
-    account_failed "$login" "$GH_ERROR"
+    account_failed "$login" "$GH_ERROR" "$id"
     return 0
     ;;
   esac
+  # What GitHub calls it now: the name may have moved since the hourly token.
+  login="$GH_LOGIN"
 
   printf '%s' "$WANTED" >"$GH_TMP/wanted.json"
   if ! gh_narrow "$GH_TMP/wanted.json" "$GH_TMP/installation.json" "$GH_TMP/request.json" "$GH_TMP/missing.json"; then
-    account_failed "$login" "could not narrow the permissions to the installation's grant"
+    account_failed "$login" "could not narrow the permissions to the installation's grant" "$id"
     return 0
   fi
   if ! jq -e '.permissions.metadata == "read"' "$GH_TMP/request.json" >/dev/null 2>&1; then
@@ -223,7 +225,7 @@ mint_for() {
     return 0
   fi
   if ! gh_mint "$GH_TMP/request.json"; then
-    account_failed "$login" "$GH_ERROR"
+    account_failed "$login" "$GH_ERROR" "$id"
     return 0
   fi
 
@@ -238,7 +240,7 @@ mint_for() {
       and ((.expires_at // "" | try fromdateiso8601 catch 0) > $floor)
     ' "$GH_TMP/token.json" >/dev/null 2>&1; then
     gh_revoke "$GH_TMP/token.json" || echo "could not revoke the refused token; it expires on its own" >&2
-    account_failed "$login" "GitHub minted a grant broader than metadata, contents, pages and deployments, read"
+    account_failed "$login" "GitHub minted a grant broader than metadata, contents, pages and deployments, read" "$id"
     return 0
   fi
 

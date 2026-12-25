@@ -4,6 +4,7 @@ use super::*;
 use std::collections::BTreeMap;
 
 const NOW: f64 = 1_800_000_000_000.0;
+const OWNER: i64 = 5;
 
 #[derive(Default)]
 struct Fake {
@@ -60,7 +61,7 @@ impl World for Fake {
     fn report(&mut self, node: &str) -> Option<Value> {
         self.reports.get(node).cloned()
     }
-    fn judge(&mut self, repo: &str, run: i64) -> Judged {
+    fn judge(&mut self, _owner: i64, repo: &str, run: i64) -> Judged {
         self.calls.push(format!("judge {repo} {run}"));
         match self.judged.get(&run) {
             Some(f) => Judged::Facts(f.clone()),
@@ -69,6 +70,7 @@ impl World for Fake {
     }
     fn register(
         &mut self,
+        _owner: i64,
         repo: &str,
         run: i64,
         name: &str,
@@ -81,7 +83,7 @@ impl World for Fake {
             None => Ok((900 + i64::from(self.serial), "jit".into())),
         }
     }
-    fn remove(&mut self, repo: &str, github_id: i64) -> Result<(), String> {
+    fn remove(&mut self, _owner: i64, repo: &str, github_id: i64) -> Result<(), String> {
         self.calls.push(format!("remove {repo} {github_id}"));
         if self.refuse_remove {
             Err("GitHub refused".into())
@@ -117,7 +119,7 @@ fn job(
     trusted: Option<bool>,
 ) -> Map<String, Value> {
     let Value::Object(o) = json!({
-        "id": id, "repo": repo, "run_id": run, "name": format!("job {id}"), "workflow": "ci",
+        "id": id, "owner_id": OWNER, "repo": repo, "run_id": run, "name": format!("job {id}"), "workflow": "ci",
         "labels": ["self-hosted", "macOS", "ARM64"], "status": status, "conclusion": null,
         "runner_name": null, "trusted": trusted, "trust_note": null, "html_url": null,
         "queued_at": stamp(queued), "started_at": null, "completed_at": null,
@@ -137,7 +139,7 @@ fn runner(
     job: Option<i64>,
 ) -> Map<String, Value> {
     let Value::Object(o) = json!({
-        "name": name, "node_id": node, "repo": repo, "labels": ["self-hosted", "macOS", "ARM64", "mac"],
+        "name": name, "node_id": node, "owner_id": OWNER, "repo": repo, "labels": ["self-hosted", "macOS", "ARM64", "mac"],
         "github_id": 77, "state": state, "job_id": job, "outcome": null, "version": "2.330.0",
         "created_at": stamp(created), "ended_at": null,
     }) else {
@@ -224,7 +226,7 @@ fn plan_uses_an_idle_runner_first_then_machines_in_order() {
     let b = Job::of(job(2, "o/a", 10, "queued", NOW, Some(true))).unwrap();
     let c = Job::of(job(3, "o/b", 11, "queued", NOW, Some(true))).unwrap();
     let labels = machine_labels("macos", "arm64", "mac");
-    let idle = vec![("O/A".to_owned(), labels.clone())];
+    let idle = vec![(place(OWNER, "O/A"), labels.clone())];
     let machines = [
         Candidate {
             node: "full".into(),
@@ -511,7 +513,7 @@ fn a_blocked_or_missing_machine_is_a_note() {
 #[test]
 fn a_delivery_is_read_as_node_reads_it() {
     let good = json!({
-        "id": 1, "repo": "o/a", "run_id": 2, "name": "build", "workflow": null,
+        "id": 1, "owner_id": 5, "repo": "o/a", "run_id": 2, "name": "build", "workflow": null,
         "labels": ["self-hosted"], "status": "in_progress", "conclusion": null,
         "runner_name": "dae-mac-1", "html_url": "https://evil.example/x",
         "queued_at": "2026-12-17T10:00:00Z", "started_at": "2026-12-17T10:01:00Z",
@@ -524,6 +526,7 @@ fn a_delivery_is_read_as_node_reads_it() {
         ("status", json!("waiting")),
         ("repo", json!("o")),
         ("id", json!(0)),
+        ("owner_id", json!(null)),
         ("labels", json!(vec!["x"; 17])),
         ("queued_at", json!("yesterday")),
         ("name", json!(null)),
@@ -572,4 +575,55 @@ fn a_runner_no_row_tracks_is_stopped_and_fills_its_slot() {
     );
     pass(&mut w, &mut Slot::default()).unwrap();
     assert_eq!(w.calls, ["pins"], "it finishes the job it has");
+}
+
+/// 2026-12-24: the account was renamed while the Mac waited for its jobs.
+#[test]
+fn a_renamed_account_keeps_its_runners_and_a_stranger_gets_none() {
+    let mut w = world();
+    w.jobs
+        .insert(1, job(1, "new/a", 10, "queued", NOW, Some(true)));
+    w.runners.insert(
+        "idle".into(),
+        runner("idle", "m1", "old/a", "up", NOW - 1000.0, None),
+    );
+    pass(&mut w, &mut Slot::default()).unwrap();
+    assert_eq!(w.calls, ["pins"], "the runner under the old name takes it");
+
+    // The old name, held by another account: not its repository.
+    let stranger = place(OWNER + 1, "old/a");
+    assert_ne!(stranger, place(OWNER, "old/a"));
+    assert_eq!(place(OWNER, "new/A"), place(OWNER, "old/a"));
+
+    // The next delivery of the job brings the current name.
+    let held = job(1, "old/a", 10, "queued", NOW, Some(true));
+    let sent = json!({
+        "id": 1, "owner_id": OWNER, "repo": "new/a", "run_id": 10, "name": "job 1",
+        "labels": ["self-hosted"], "status": "in_progress", "queued_at": "2026-12-17T10:00:00Z",
+    });
+    let puts = job_update(&sent, |t| {
+        Ok(match t {
+            Table::RunnerJobs => vec![held.clone()],
+            _ => vec![],
+        })
+    })
+    .unwrap();
+    assert!(matches!(&puts[..], [Put::Row(_, r)] if r["repo"] == "new/a"));
+}
+
+/// Rows from before the number was kept: history, and never a call to GitHub.
+#[test]
+fn a_row_without_a_number_is_only_history() {
+    let mut w = world();
+    let mut old = job(1, "o/a", 10, "queued", NOW, None);
+    old.remove("owner_id");
+    w.jobs.insert(1, old);
+    let mut left = runner("left", "gone", "o/a", "up", NOW, None);
+    left.remove("owner_id");
+    w.runners.insert("left".into(), left);
+    let mut slot = Slot::default();
+    pass(&mut w, &mut slot).unwrap();
+    assert_eq!(w.calls, ["pins"]);
+    assert!(slot.notes.is_empty(), "{:?}", slot.notes);
+    assert_eq!(w.runners["left"]["state"], json!("ended"));
 }

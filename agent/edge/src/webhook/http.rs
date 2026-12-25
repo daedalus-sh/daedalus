@@ -333,6 +333,7 @@ mod tests {
             let payload: Value = serde_json::from_slice(&msg).unwrap();
             assert!(payload["delivery"].get("job").is_none());
             assert_eq!(payload["job"]["ownerId"], 88);
+            assert_eq!(payload["job"]["owner"], "acme");
             assert!(payload["job"].get("extra").is_none());
             assert_eq!(payload["bodySha256"].as_array().unwrap().len(), 32);
             let data = serde_json::to_vec(&json!({"status":200,"body":{"status":"noted","job":4}}))
@@ -340,7 +341,7 @@ mod tests {
             s.write_u32(data.len() as u32).await.unwrap();
             s.write_all(&data).await.unwrap();
         });
-        let data=serde_json::to_vec(&json!({"repository":{"name":"widget","owner":{"id":88}},"action":"queued","workflow_job":{
+        let data=serde_json::to_vec(&json!({"repository":{"name":"widget","owner":{"id":88,"login":"acme"}},"action":"queued","workflow_job":{
             "id":4,"run_id":31,"name":"build","status":"queued","labels":["self-hosted"],"created_at":"2026-12-01T00:00:00Z","extra":1}})).unwrap();
         let mut tampered = post(&data, "workflow_job");
         *tampered.last_mut().unwrap() = b' ';

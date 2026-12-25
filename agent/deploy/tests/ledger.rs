@@ -738,12 +738,8 @@ mod webhook_acceptance {
         }
     }
     impl Reads for Source {
-        fn runner_account(&mut self, id: i64) -> Option<String> {
-            match id {
-                77 => Some("owner".into()),
-                88 => Some("trusted".into()),
-                _ => None,
-            }
+        fn runner_account(&mut self, id: i64) -> bool {
+            matches!(id, 77 | 88)
         }
         fn record_runner_job(&mut self, job: &RunnerJob) -> Result<()> {
             if self.fail {
@@ -831,6 +827,7 @@ mod webhook_acceptance {
         for (kind, changed) in [
             ("installation", true),
             ("installation_repositories", true),
+            ("installation_target", true),
             ("repository", true),
             ("ping", false),
             ("other", false),
@@ -848,7 +845,7 @@ mod webhook_acceptance {
     fn job() -> Envelope {
         let mut e = event("workflow_job");
         e.delivery.action = Some("queued".into());
-        e.job=Some(serde_json::from_value(json!({"ownerId":88,"repository":"widget","name":"x".repeat(220),"id":34,"run_id":80,"status":"queued",
+        e.job=Some(serde_json::from_value(json!({"ownerId":88,"owner":"trusted","repository":"widget","name":"x".repeat(220),"id":34,"run_id":80,"status":"queued",
         "created_at":"2026-11-19T11:00:00-03:00","started_at":"invalid","html_url":"https://example.org/","runner_name":"x".repeat(68),"labels":["Self-Hosted"]})).unwrap());
         e
     }
@@ -859,6 +856,7 @@ mod webhook_acceptance {
             ("no-app-identity", 0),
             ("bad-payload", 1),
             ("owner-mismatch", 2),
+            ("bad-payload", 6),
             ("not-self-hosted", 3),
             ("waiting", 4),
             ("waiting", 5),
@@ -873,6 +871,7 @@ mod webhook_acceptance {
                 2 => j.owner_id = 99,
                 3 => j.labels.clear(),
                 4 => j.status = "waiting".into(),
+                6 => j.owner = "a/..".into(),
                 _ => j.created_at.clear(),
             }
             let a = accept(&e, &mut s, &mut ledger, &mut never, T0).unwrap();

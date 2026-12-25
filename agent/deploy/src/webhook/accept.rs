@@ -36,6 +36,7 @@ impl Envelope {
 pub struct JobPayload {
     #[serde(rename = "ownerId")]
     pub owner_id: i64,
+    pub owner: String,
     pub repository: String,
     pub id: i64,
     pub run_id: i64,
@@ -55,6 +56,8 @@ pub struct JobPayload {
 #[derive(Clone, Serialize)]
 pub struct RunnerJob {
     pub id: i64,
+    /// GitHub's number for the account; `repo` holds its name that day.
+    pub owner_id: i64,
     pub repo: String,
     pub run_id: i64,
     pub name: String,
@@ -70,9 +73,9 @@ pub struct RunnerJob {
 }
 
 pub trait Reads: PushReads {
-    /// Committed trusted accounts keyed by id, overridden by the App owner.
-    /// The login in a delivery never grants access.
-    fn runner_account(&mut self, id: i64) -> Option<String>;
+    /// The App owner or a committed trusted account, by number. The name in
+    /// a delivery never grants access.
+    fn runner_account(&mut self, id: i64) -> bool;
     /// Must use the fenced machines writer. A crash before delivery commit
     /// retries this monotonic write, just like Node.
     fn record_runner_job(&mut self, job: &RunnerJob) -> Result<()>;
@@ -102,9 +105,12 @@ fn job_plan(job: Option<&JobPayload>, reads: &mut impl Reads) -> Result<Plan> {
     let Some(j) = job else {
         return Ok(ignored("bad-payload"));
     };
-    let Some(account) = reads.runner_account(j.owner_id) else {
+    if !reads.runner_account(j.owner_id) {
         return Ok(ignored("owner-mismatch"));
-    };
+    }
+    if !crate::github_app::login_ok(&j.owner) {
+        return Ok(ignored("bad-payload"));
+    }
     if !j
         .labels
         .iter()
@@ -119,7 +125,8 @@ fn job_plan(job: Option<&JobPayload>, reads: &mut impl Reads) -> Result<Plan> {
     };
     reads.record_runner_job(&RunnerJob {
         id: j.id,
-        repo: format!("{account}/{}", j.repository),
+        owner_id: j.owner_id,
+        repo: format!("{}/{}", j.owner, j.repository),
         run_id: j.run_id,
         name: clip(&j.name, 200),
         workflow: j.workflow_name.as_deref().map(|s| clip(s, 200)),

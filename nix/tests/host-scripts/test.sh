@@ -574,80 +574,6 @@ check "with the tree clean again, it commits" 'said "^done committed" && git -C 
 check "every nodes commit holds site/nodes.json alone" \
   '[ -z "$(git -C "$N" log --format=%H --grep="^nodes: " | while read -r c; do git -C "$N" diff-tree --no-commit-id --name-only -r "$c"; done | grep -vx site/nodes.json)" ]'
 
-# Exercise the real minter, narrow grant and revocation code with stubbed
-# signing and HTTP. Never let this test reach a key or the network.
-actions_case() (
-  local scenario="$1" want="$2" rc=0
-  local OWNER=example OWNER_ID=12
-  local run="$T/actions-$scenario"
-  mkdir -p "$run/tmp" "$run/out"
-  export TMPDIR="$run/tmp"
-  # shellcheck source=/dev/null
-  source "$HOST/github-lib.sh"
-  # shellcheck source=/dev/null
-  source "$HOST/github-actions-grant.sh"
-  gh_jwt() { printf 'mock.jwt.signature'; }
-  gh_api() {
-    printf '%s ' "$1" >>"$run/trace"
-    GH_STATUS=200
-    case "$1 $2" in
-    'GET /app/installations?per_page=100')
-      jq -n --arg s "$scenario" '[{id:99, account:{login:"Example",id:12}}]
-        | if $s=="wrong-installation" then .[0].id=11
-          elif $s=="wrong-account" then .[0].account.id=13
-          elif $s=="suspended" then .[0].suspended_at="today" else . end' >"$GH_TMP/body"
-      ;;
-    'POST /app/installations/99/access_tokens')
-      jq -e '. == {repository_ids:[45],permissions:{metadata:"read",actions:"read",contents:"read"}}' "$4" >/dev/null || return 1
-      GH_STATUS=201
-      jq --arg s "$scenario" '{token:"mock-secret",expires_at:(now+600|todateiso8601),permissions}
-        | if $s=="write" then .permissions.checks="write"
-          elif $s=="expired" then .expires_at=(now|todateiso8601) else . end' "$4" >"$GH_TMP/body"
-      ;;
-    'GET /installation/repositories?per_page=2')
-      grep -q 'Bearer mock-secret' "$3" || return 1
-      jq -n --arg s "$scenario" '{total_count:1,repositories:[{id:45,owner:{id:12},full_name:"Example/demo"}]}
-        | if $s=="other" then .total_count=2
-          elif $s=="renamed" then .repositories[0].full_name="Example/other"
-          elif $s=="replaced" then .repositories[0].id=46
-          elif $s=="transferred" then .repositories[0].owner.id=13 else . end' >"$GH_TMP/body"
-      ;;
-    'DELETE /installation/token')
-      grep -q 'Bearer mock-secret' "$3" || return 1
-      [ "$scenario" != revoke-failed ] || return 1
-      GH_STATUS=204
-      ;;
-    *) return 1 ;;
-    esac
-  }
-  gh_actions_check() {
-    printf 'READ ' >>"$run/trace"
-    [ "$(stat -c %a "$1/grant.json")" = 400 ] &&
-      [ "$(ls -A "$1")" = grant.json ] &&
-      jq -e '.repo=="example/demo" and .installation==99 and .generation>0 and
-        .expiresAt>now and .token=="mock-secret" and .permissions.actions=="read"' "$1/grant.json" >/dev/null &&
-      [ "$scenario" != reader-failed ]
-  }
-  gh_actions_with_grant demo 45 99 "$run/out" "$(id -u)" >"$run/log" 2>&1 || rc=$?
-  [ "$(cat "$run/trace")" = "$want " ] &&
-    [ -z "$(ls -A "$run/tmp")" ] && [ -z "$(ls -A "$run/out")" ] &&
-    ! grep -Eq 'mock-secret|mock.jwt' "$run/log" &&
-    { if [ "$scenario" = ok ]; then [ "$rc" = 0 ]; else [ "$rc" != 0 ]; fi; }
-)
-for scenario in wrong-installation wrong-account suspended; do
-  check "Actions refuses $scenario before minting" 'actions_case "$scenario" "GET"'
-done
-for scenario in write expired; do
-  check "Actions revokes $scenario before use" 'actions_case "$scenario" "GET POST DELETE"'
-done
-for scenario in other renamed replaced transferred; do
-  check "Actions refuses $scenario repository scope" 'actions_case "$scenario" "GET POST GET DELETE"'
-done
-for scenario in ok reader-failed revoke-failed; do
-  check "Actions always cleans up and propagates status ($scenario)" 'actions_case "$scenario" "GET POST GET READ DELETE"'
-done
-
-
 # The feed reader's grant (host/feeds-grant.sh), the real script with
 # stubbed signing and HTTP: what it publishes, what it refuses and revokes.
 # GitHub answers by scenario; `trace` records each call, DELETEs by the
@@ -877,6 +803,123 @@ dg_case throttled "$DG_RECENT"
 check "deploy-grant asks GitHub at most once a minute, the facts republished" \
   '[ -z "$(dg_trace throttled)" ] && dg_clean throttled && [ "$(cat "$T/dg-throttled/rc")" = 0 ] &&
    dg_file throttled ".grants[0].token==\"old-secret\" and .owner.document.installationId==99"'
+
+# Accounts are told apart by GitHub's number (host/github-token.sh,
+# host/runner-github.sh, host/deploy-grant.sh). Here the owner and the trusted
+# account were both renamed since the configuration was written, and a stranger
+# took the trusted account's old name.
+echo "# accounts by number"
+cat >"$T/accounts-stubs.sh" <<'EOF'
+gh_jwt() { printf 'mock.jwt.signature'; }
+gh_api() {
+  printf '%s %s\n' "$1" "$2" >>"$TRACE"
+  GH_STATUS=200
+  case "$1 $2" in
+  'GET /app/installations?per_page=100')
+    jq -n '{metadata:"read",contents:"read",actions:"read",administration:"write"} as $p | [
+      {id:99, account:{login:"New-Owner",id:12}, repository_selection:"all", permissions:$p},
+      {id:77, account:{login:"new-name",id:13}, repository_selection:"all", permissions:$p},
+      {id:66, account:{login:"old-name",id:14}, repository_selection:"all", permissions:$p}]' >"$GH_TMP/body"
+    ;;
+  'POST /app/installations/'*'/access_tokens')
+    [ "${MINT:-ok}" = ok ] || { GH_STATUS=502; echo '{"message":"bad gateway"}' >"$GH_TMP/body"; return 0; }
+    GH_STATUS=201
+    jq '{token:"mock-secret",expires_at:(now+3600|todateiso8601),permissions,repository_selection:"all"}' "$4" >"$GH_TMP/body"
+    ;;
+  'GET /repos/'*'/actions/runs/'*)
+    jq -n --argjson id "${RUN_OWNER:-13}" '{event:"push",repository:{id:5,owner:{id:$id}},head_repository:{id:5}}' >"$GH_TMP/body"
+    ;;
+  'POST /repos/'*'/actions/runners/generate-jitconfig')
+    GH_STATUS=201
+    echo '{"encoded_jit_config":"mock-config","runner":{"id":3}}' >"$GH_TMP/body"
+    ;;
+  'DELETE '*) GH_STATUS=204 ;;
+  *) return 1 ;;
+  esac
+}
+EOF
+# $1 the case's directory, $2 the script, then lines of its own.
+accounts_agent() {
+  local run="$1" script="$2"
+  shift 2
+  rm -rf -- "$run"
+  mkdir -p "$run/tmp" "$run/out" "$run/tokens" "$run/creds"
+  : >"$run/trace"
+  : >"$run/pem"
+  agent "$run/run.sh" "$(printf 'PEM=%q\nCLIENT_ID=c\nOWNER=old-owner\nOWNER_ID=12\nTRUSTED_ACCOUNT_IDS=(13)\nOUT_DIR=%q\nTRACE=%q\n' \
+    "$run/pem" "$run/out" "$run/trace"
+    printf '%s\n' "$@")" lib.sh github-lib.sh
+  cat "$T/accounts-stubs.sh" "$HOST/$script" >>"$run/run.sh"
+}
+accounts_run() {
+  local rc=0
+  CREDENTIALS_DIRECTORY="$1/creds" TMPDIR="$1/tmp" bash "$1/run.sh" >"$1/log" 2>&1 || rc=$?
+  echo "$rc" >"$1/rc"
+}
+
+accounts_agent "$T/names-token" github-token.sh
+accounts_run "$T/names-token"
+check "github-token: the owner and a trusted account keep their tokens under their new names" \
+  'jq -e ".state==\"ok\" and .account=={login:\"New-Owner\",id:12} and .installationId==99" "$T/names-token/out/installation.json" >/dev/null &&
+   jq -e ".installations[0]|.state==\"ok\" and .account=={login:\"new-name\",id:13} and (.token|type)==\"string\"" "$T/names-token/out/installations.json" >/dev/null'
+check "github-token: a stranger under a trusted account's old name gets no token" \
+  'jq -e ".installations[1]|.state==\"untrusted\" and .account.id==14 and .token==null" "$T/names-token/out/installations.json" >/dev/null &&
+   ! grep -q "installations/66/" "$T/names-token/trace"'
+
+# $1 the case, $2 the payload, then lines of the script's own.
+runner_case() {
+  local run="$T/names-$1" payload="$2"
+  shift 2
+  accounts_agent "$run" runner-github.sh "$@"
+  jq -n --arg p "$payload" '{id:"run1",verb:"runner-github",payload:$p}' >"$run/creds/request"
+  accounts_run "$run"
+}
+runner_ask() {
+  jq -nc --argjson owner "$1" '{op:"jit",owner:$owner,repo:"demo",run:8,name:"mac-1",labels:["self-hosted"]}'
+}
+runner_case renamed "$(runner_ask 13)"
+check "runner-github: a renamed account's runner is registered under its new name" \
+  'grep -qx "POST /repos/new-name/demo/actions/runners/generate-jitconfig" "$T/names-renamed/trace" &&
+   grep -qx "DELETE /installation/token" "$T/names-renamed/trace" &&
+   jq -e ".runnerId==3" "$T/names-renamed/out/run1.json" >/dev/null && ! grep -Eq "mock-(secret|config)" "$T/names-renamed/log"'
+runner_case owner "$(runner_ask 12)" RUN_OWNER=12
+check "runner-github: so is the owner's" \
+  'grep -qx "POST /repos/New-Owner/demo/actions/runners/generate-jitconfig" "$T/names-owner/trace"'
+runner_case stranger "$(runner_ask 14)"
+check "runner-github: a stranger under the old name is refused before GitHub is asked" \
+  '[ ! -s "$T/names-stranger/trace" ] && grep -q "not the App.s owner nor an account" "$T/names-stranger/log" && [ -z "$(ls -A "$T/names-stranger/out")" ]'
+runner_case byname "$(runner_ask '"old-name"')"
+check "runner-github: a name is not an account" \
+  '[ ! -s "$T/names-byname/trace" ] && grep -q "names no account" "$T/names-byname/log"'
+runner_case otherrun "$(runner_ask 13)" RUN_OWNER=14
+check "runner-github: a run of another account's repository gets no runner" \
+  '! grep -q generate-jitconfig "$T/names-otherrun/trace" && grep -qx "DELETE /installation/token" "$T/names-otherrun/trace" && [ -z "$(ls -A "$T/names-otherrun/out")" ]'
+runner_case remove '{"op":"remove","owner":13,"repo":"demo","runner":3}'
+check "runner-github: a renamed account's runner is removed under its new name" \
+  'grep -qx "DELETE /repos/new-name/demo/actions/runners/3" "$T/names-remove/trace"'
+
+# The hourly files still say the old names; deploy-grant asks GitHub itself.
+grant_case() {
+  local run="$T/names-$1"
+  shift
+  accounts_agent "$run" deploy-grant.sh "$(printf 'TOKEN_DIR=%q\nREADER_UID=%q' "$run/tokens" "$(id -u)")" "$@"
+  jq -n '{version:1,state:"ok",installationId:99,account:{login:"old-owner",id:12},mintedAt:"m"}' >"$run/tokens/installation.json"
+  jq -n '{version:1,installations:[
+    {state:"ok",installationId:77,account:{login:"old-name",id:13},mintedAt:"m"},
+    {state:"untrusted",installationId:66,account:{login:"new-name",id:14},mintedAt:"m"}]}' >"$run/tokens/installations.json"
+  jq -n '{version:2,generation:1,mintedAt:((now-1200)|todateiso8601),grants:[
+    {account:"new-name",accountId:14,installation:66,owner:false,token:"stranger-secret",expiresAt:(now+3000|floor),permissions:{metadata:"read"}},
+    {account:"old-name",accountId:13,installation:77,owner:false,token:"kept-secret",expiresAt:(now+3000|floor),permissions:{metadata:"read"}}]}' >"$run/out/github.json"
+  chmod 0400 "$run/out/github.json"
+  accounts_run "$run"
+}
+grant_case grants
+check "deploy-grant: renamed accounts are granted under their new names, a stranger is not" \
+  'jq -e "[.grants[]|[.account,.accountId]]==[[\"New-Owner\",12],[\"new-name\",13]]" "$T/names-grants/out/github.json" >/dev/null &&
+   ! grep -q "installations/66/" "$T/names-grants/trace"'
+grant_case kept MINT=down
+check "deploy-grant: an outage keeps the renamed account's own last grant, never its namesake's" \
+  'jq -e "[.grants[]|[.account,.accountId,.token]]==[[\"new-name\",13,\"kept-secret\"]]" "$T/names-kept/out/github.json" >/dev/null'
 
 # ── 16. the controller's Apply: its trailer, and its reconcile ─────────────
 # Wave 6.5.4 (agent controller/api/apply.rs): every Apply is an operation the

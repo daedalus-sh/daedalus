@@ -117,11 +117,11 @@ fn push() -> Envelope {
         body_sha256: [4; 32],
     }
 }
-fn job(id: i64) -> Envelope {
+fn job(id: i64, owner: &str) -> Envelope {
     let mut e = push();
     e.delivery.push = None;
     e.delivery.event = "workflow_job".into();
-    e.job=Some(serde_json::from_value(json!({"ownerId":id,"repository":"widget","name":"test","id":23,"run_id":11,"status":"queued",
+    e.job=Some(serde_json::from_value(json!({"ownerId":id,"owner":owner,"repository":"widget","name":"test","id":23,"run_id":11,"status":"queued",
         "created_at":"2026-12-01T00:00:00Z","labels":["self-hosted"]})).unwrap());
     e
 }
@@ -264,21 +264,44 @@ fn forged_link_and_stale_selection_do_not_queue() -> Result<()> {
 
 #[test]
 fn a_job_rolls_back_with_its_delivery_and_is_recorded_once() -> Result<()> {
-    for (id, login) in [(88, "trusted"), (77, "owner")] {
+    // Trusted as "trusted" and "owner", renamed since: the number holds.
+    for (id, login) in [
+        (88, "trusted"),
+        (88, "renamed"),
+        (77, "owner"),
+        (77, "Moved"),
+    ] {
         let (_dir, path, store) = setup("jobs")?;
         let mut host = Fake::default();
         interrupt(&path)?;
-        assert!(send(&path, &job(id), &mut host).is_err());
+        assert!(send(&path, &job(id, login), &mut host).is_err());
         assert!(store.game_images(GameTable::RunnerJobs)?.is_empty());
         assert_eq!(host.runners, 0);
         open(&path)?.execute_batch("DROP TRIGGER interrupt")?;
         for _ in 0..2 {
-            assert_eq!(send(&path, &job(id), &mut host)?.outcome, "job:queued")
+            assert_eq!(
+                send(&path, &job(id, login), &mut host)?.outcome,
+                "job:queued"
+            )
         }
         assert_eq!(host.runners, 1);
         assert_eq!(store.game_images(GameTable::RunnerJobs)?.len(), 1);
         let v: Value = serde_json::from_str(&store.game_images(GameTable::RunnerJobs)?[0])?;
         assert_eq!(v["repo"], format!("{login}/widget"));
+        assert_eq!(v["owner_id"], id);
+    }
+    Ok(())
+}
+
+#[test]
+fn a_trusted_name_somebody_else_took_gets_nothing() -> Result<()> {
+    for name in ["trusted", "owner"] {
+        let (_dir, path, store) = setup("taken")?;
+        let mut host = Fake::default();
+        let answer = send(&path, &job(99, name), &mut host)?;
+        assert_eq!(answer.outcome, "ignored:owner-mismatch");
+        assert!(store.game_images(GameTable::RunnerJobs)?.is_empty());
+        assert_eq!(host.runners, 0);
     }
     Ok(())
 }

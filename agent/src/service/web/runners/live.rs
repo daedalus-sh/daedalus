@@ -109,6 +109,12 @@ pub(in crate::service) fn start() {
     }
 }
 
+/// `<account>/<name>`: the repository's own name. The verb finds the account by
+/// its number and asks GitHub what it is called.
+fn name_of(repo: &str) -> &str {
+    repo.rsplit_once('/').map_or(repo, |(_, name)| name)
+}
+
 struct Live<'a> {
     store: &'a mut Store,
     runtime: &'a tokio::runtime::Runtime,
@@ -196,18 +202,19 @@ impl World for Live<'_> {
         self.api(ApiRequest::NodesRunners(NodeId { id: node.into() }))
             .ok()
     }
-    fn judge(&mut self, repo: &str, run: i64) -> Judged {
-        super::reader::judge(repo, run)
+    fn judge(&mut self, owner: i64, repo: &str, run: i64) -> Judged {
+        super::reader::judge(owner, repo, run)
     }
     fn register(
         &mut self,
+        owner: i64,
         repo: &str,
         run: i64,
         name: &str,
         labels: &[String],
     ) -> Result<(i64, String), String> {
         let ran = self.verb(
-            &json!({"op": "jit", "repo": repo, "run": run, "name": name, "labels": labels}),
+            &json!({"op": "jit", "owner": owner, "repo": name_of(repo), "run": run, "name": name, "labels": labels}),
         )?;
         let file = self.dir.join(format!("{ran}.json"));
         let raw: Value = std::fs::read(&file)
@@ -225,9 +232,11 @@ impl World for Live<'_> {
             _ => Err("the host’s answer is not a runner config".into()),
         }
     }
-    fn remove(&mut self, repo: &str, github_id: i64) -> Result<(), String> {
-        self.verb(&json!({"op": "remove", "repo": repo, "runner": github_id}))
-            .map(drop)
+    fn remove(&mut self, owner: i64, repo: &str, github_id: i64) -> Result<(), String> {
+        self.verb(
+            &json!({"op": "remove", "owner": owner, "repo": name_of(repo), "runner": github_id}),
+        )
+        .map(drop)
     }
     fn start(&mut self, node: &str, name: &str, repo: &str, jitconfig: &str) -> Result<(), String> {
         self.api(ApiRequest::NodesRunnerStart(NodeRunnerStart {

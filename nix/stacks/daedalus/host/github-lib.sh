@@ -28,6 +28,9 @@ GH_TMP=""
 GH_STATUS=""
 GH_ERROR=""
 GH_REASON=""
+# What GitHub calls the account gh_installation found: for messages and for
+# the addresses that need a name, never for deciding who it is.
+GH_LOGIN=""
 
 gh_init() {
   set +x
@@ -148,7 +151,9 @@ gh_message() {
 # account with id $1, called $2 in messages. By id, because a login can be
 # renamed and a new account can take the old name.
 #
-#   0  found; the installation object is in $GH_TMP/installation.json
+#   0  found; the installation object is in $GH_TMP/installation.json, the
+#      account's current name in GH_LOGIN, and in OWNER too when it is the
+#      owner's: a rename needs no rebuild
 #   2  not installed there, or suspended; GH_REASON says which, naming the
 #      accounts the App IS installed on so a wrong-account install reads as
 #      one
@@ -178,6 +183,14 @@ gh_installation() {
   if jq -e '.suspended_at != null' "$GH_TMP/installation.json" >/dev/null 2>&1; then
     GH_REASON="the App's installation on $name is suspended"
     return 2
+  fi
+  GH_LOGIN="$(jq -r '.account.login // ""' "$GH_TMP/installation.json")"
+  if ! [[ "$GH_LOGIN" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}$ ]]; then
+    GH_ERROR="GitHub named account $account with something that is not a name"
+    return 1
+  fi
+  if [ "$account" = "$OWNER_ID" ]; then
+    OWNER="$GH_LOGIN"
   fi
 }
 

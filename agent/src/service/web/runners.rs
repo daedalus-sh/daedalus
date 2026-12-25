@@ -26,7 +26,7 @@ use anyhow::{Context, Result};
 use daedalus_store::history::{Change, Table};
 use daedalus_store::Store;
 use serde_json::{json, Map, Value};
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 pub(crate) mod live;
 mod reader;
@@ -147,21 +147,32 @@ struct Candidate {
 
 struct Assignment {
     job: i64,
+    owner: i64,
     repo: String,
     node: String,
     labels: Vec<String>,
 }
 
+/// A repository wherever its account's name went: GitHub's number for the
+/// account, and the repository's own name.
+type Place = (i64, String);
+
+fn place(owner: i64, repo: &str) -> Place {
+    let name = repo.rsplit_once('/').map_or(repo, |(_, name)| name);
+    (owner, name.to_lowercase())
+}
+
 /// `plan`: oldest job first; a job an idle runner of its repository covers
 /// starts nothing, and machines are taken in order, each to its free slots.
-fn plan(queue: &[&Job], idle: &[(String, Vec<String>)], machines: &[Candidate]) -> Vec<Assignment> {
-    let mut spare: Vec<(String, Vec<String>)> = idle.to_vec();
+fn plan(queue: &[&Job], idle: &[(Place, Vec<String>)], machines: &[Candidate]) -> Vec<Assignment> {
+    let mut spare: Vec<(Place, Vec<String>)> = idle.to_vec();
     let mut free: HashMap<&str, i64> = machines.iter().map(|m| (m.node.as_str(), m.free)).collect();
     let mut out = vec![];
     for job in queue {
-        if let Some(i) = spare.iter().position(|(repo, labels)| {
-            repo.to_lowercase() == job.repo.to_lowercase() && labels_cover(labels, &job.labels)
-        }) {
+        if let Some(i) = spare
+            .iter()
+            .position(|(at, labels)| *at == job.place() && labels_cover(labels, &job.labels))
+        {
             spare.remove(i);
             continue;
         }
@@ -174,6 +185,7 @@ fn plan(queue: &[&Job], idle: &[(String, Vec<String>)], machines: &[Candidate]) 
         *free.entry(m.node.as_str()).or_default() -= 1;
         out.push(Assignment {
             job: job.id,
+            owner: job.owner,
             repo: job.repo.clone(),
             node: m.node.clone(),
             labels: m.labels.clone(),
@@ -188,6 +200,9 @@ fn plan(queue: &[&Job], idle: &[(String, Vec<String>)], machines: &[Candidate]) 
 #[derive(Clone, Debug)]
 pub(super) struct Job {
     id: i64,
+    /// GitHub's number for the account. 0 on a row from before it was kept:
+    /// history, never acted on.
+    owner: i64,
     repo: String,
     run_id: i64,
     name: String,
@@ -204,6 +219,8 @@ pub(super) struct Job {
 pub(super) struct Runner {
     name: String,
     node: String,
+    /// As [`Job::owner`].
+    owner: i64,
     repo: String,
     labels: Vec<String>,
     github_id: i64,
@@ -226,14 +243,21 @@ fn labels_of(o: &Map<String, Value>) -> Vec<String> {
         })
         .unwrap_or_default()
 }
+fn owner_of(o: &Map<String, Value>) -> i64 {
+    o.get("owner_id").and_then(Value::as_i64).unwrap_or(0)
+}
 fn ms(o: &Map<String, Value>, k: &str) -> f64 {
     s(o, k).and_then(|t| date_parse(&t)).unwrap_or(f64::NAN)
 }
 
 impl Job {
+    fn place(&self) -> Place {
+        place(self.owner, &self.repo)
+    }
     fn of(image: Map<String, Value>) -> Option<Self> {
         Some(Self {
             id: image.get("id")?.as_i64()?,
+            owner: owner_of(&image),
             repo: s(&image, "repo")?,
             run_id: image.get("run_id")?.as_i64()?,
             name: s(&image, "name")?,
@@ -248,10 +272,14 @@ impl Job {
 }
 
 impl Runner {
+    fn place(&self) -> Place {
+        place(self.owner, &self.repo)
+    }
     fn of(image: Map<String, Value>) -> Option<Self> {
         Some(Self {
             name: s(&image, "name")?,
             node: s(&image, "node_id")?,
+            owner: owner_of(&image),
             repo: s(&image, "repo")?,
             labels: labels_of(&image),
             github_id: image.get("github_id")?.as_i64()?,
@@ -337,6 +365,7 @@ fn rank(status: &str) -> u8 {
 /// A delivery, as Node's webhook read it (`readJob`) and hands it by column.
 struct Delivery {
     id: i64,
+    owner: i64,
     repo: String,
     run_id: i64,
     name: String,
@@ -401,6 +430,7 @@ fn delivery(o: &Map<String, Value>) -> Result<Delivery> {
     };
     Ok(Delivery {
         id: id("id")?,
+        owner: id("owner_id")?,
         repo,
         run_id: id("run_id")?,
         name: text("name", 200)?.context("a name")?,
@@ -457,6 +487,7 @@ fn job_update(
         None => {
             let mut row = Map::new();
             row.insert("id".into(), json!(d.id));
+            row.insert("owner_id".into(), json!(d.owner));
             row.insert("repo".into(), json!(d.repo));
             row.insert("run_id".into(), json!(d.run_id));
             row.insert("name".into(), json!(d.name));
@@ -477,6 +508,8 @@ fn job_update(
         Some(mut row) => {
             let now = s(&row, "status").map_or(0, |st| rank(&st));
             if now <= rank(&d.status) {
+                row.insert("owner_id".into(), json!(d.owner));
+                row.insert("repo".into(), json!(d.repo));
                 row.insert("status".into(), json!(d.status));
                 row.insert("conclusion".into(), opt(&d.conclusion));
                 row.insert("runner_name".into(), opt(&d.runner_name));
@@ -533,15 +566,16 @@ pub(super) trait World {
     /// `nodes.runners` for one machine; None when the controller could not
     /// be asked.
     fn report(&mut self, node: &str) -> Option<Value>;
-    fn judge(&mut self, repo: &str, run: i64) -> Judged;
+    fn judge(&mut self, owner: i64, repo: &str, run: i64) -> Judged;
     fn register(
         &mut self,
+        owner: i64,
         repo: &str,
         run: i64,
         name: &str,
         labels: &[String],
     ) -> Result<(i64, String), String>;
-    fn remove(&mut self, repo: &str, github_id: i64) -> Result<(), String>;
+    fn remove(&mut self, owner: i64, repo: &str, github_id: i64) -> Result<(), String>;
     fn start(&mut self, node: &str, name: &str, repo: &str, jitconfig: &str) -> Result<(), String>;
     fn stop(&mut self, node: &str, name: &str) -> Result<(), String>;
     /// `refreshRunnerPins`: the machines it could not move, and why.
@@ -554,7 +588,7 @@ pub(super) trait World {
 #[derive(Default)]
 pub(super) struct Slot {
     release_at: f64,
-    held: HashMap<String, f64>,
+    held: HashMap<Place, f64>,
     pub(super) notes: Vec<String>,
     pub(super) at: Option<String>,
 }
@@ -620,10 +654,10 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
         .filter(|r| r.state == "starting" || r.state == "up")
         .collect();
     live.sort_by(|a, b| a.created_ms.total_cmp(&b.created_ms));
-    let held: BTreeSet<String> = queued
+    let held: BTreeMap<Place, String> = queued
         .iter()
         .filter(|j| j.trusted != Some(true))
-        .map(|j| j.repo.to_lowercase())
+        .map(|j| (j.place(), j.repo.to_lowercase()))
         .collect();
     for j in &queued {
         if j.trusted == Some(false) {
@@ -634,7 +668,7 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
             notes.push(format!("{} · {}: no runner, {why}", j.repo, j.name));
         }
     }
-    for r in &held {
+    for r in held.values() {
         notes.push(format!("{r}: no runner starts while that job waits"));
     }
     if queued.is_empty() && live.is_empty() {
@@ -719,8 +753,8 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
         };
         // A runner that took a job removed itself; one that did not is still
         // listed on the repository: the row stays until removal succeeds.
-        if r.job_id.is_none() {
-            if let Err(reason) = w.remove(&r.repo, r.github_id) {
+        if r.job_id.is_none() && r.owner != 0 {
+            if let Err(reason) = w.remove(r.owner, &r.repo, r.github_id) {
                 notes.push(format!(
                     "{} is still registered on {}: {reason}",
                     r.name, r.repo
@@ -768,7 +802,7 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
     let queue: Vec<&Job> = queued
         .iter()
         .filter(|j| {
-            !held.contains(&j.repo.to_lowercase())
+            !held.contains_key(&j.place())
                 && !still.iter().any(|r| r.job_id == Some(j.id))
                 && wants_self_hosted(&j.labels)
                 && j.labels.iter().all(|l| is_label(l))
@@ -781,10 +815,10 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
         if r.job_id.is_some() {
             continue;
         }
-        let wanted = queue.iter().any(|j| {
-            j.repo.to_lowercase() == r.repo.to_lowercase() && labels_cover(&r.labels, &j.labels)
-        });
-        if held.contains(&r.repo.to_lowercase()) || (!wanted && now - r.created_ms > IDLE_MAX_MS) {
+        let wanted = queue
+            .iter()
+            .any(|j| j.place() == r.place() && labels_cover(&r.labels, &j.labels));
+        if held.contains_key(&r.place()) || (!wanted && now - r.created_ms > IDLE_MAX_MS) {
             if let Err(e) = w.stop(&r.node, &r.name) {
                 notes.push(format!("{} could not be stopped: {e}", r.name));
             }
@@ -795,9 +829,9 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
     }
 
     // ── start what the queue needs ───────────────────────────────────────
-    let idle: Vec<(String, Vec<String>)> = waiting
+    let idle: Vec<(Place, Vec<String>)> = waiting
         .iter()
-        .map(|r| (r.repo.clone(), r.labels.clone()))
+        .map(|r| (r.place(), r.labels.clone()))
         .collect();
     let mut candidates = vec![];
     for seen in &machines {
@@ -830,10 +864,11 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
     let ready: Vec<&Job> = queue
         .iter()
         .copied()
-        .filter(|j| s.held.get(&j.repo.to_lowercase()).copied().unwrap_or(0.0) <= now)
+        .filter(|j| s.held.get(&j.place()).copied().unwrap_or(0.0) <= now)
         .collect();
     for a in plan(&ready, &idle, &candidates) {
-        if s.held.get(&a.repo.to_lowercase()).copied().unwrap_or(0.0) > now {
+        let at = place(a.owner, &a.repo);
+        if s.held.get(&at).copied().unwrap_or(0.0) > now {
             continue;
         }
         let Some(seen) = find(&a.node) else { continue };
@@ -841,10 +876,10 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
         let Some(run) = queued.iter().find(|j| j.id == a.job).map(|j| j.run_id) else {
             continue;
         };
-        let (github_id, jitconfig) = match w.register(&a.repo, run, &name, &a.labels) {
+        let (github_id, jitconfig) = match w.register(a.owner, &a.repo, run, &name, &a.labels) {
             Ok(r) => r,
             Err(reason) => {
-                s.held.insert(a.repo.to_lowercase(), now + REFUSED_HOLD_MS);
+                s.held.insert(at, now + REFUSED_HOLD_MS);
                 notes.push(format!("{}: {reason}", a.repo));
                 continue;
             }
@@ -857,6 +892,7 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
         let mut row = Map::new();
         row.insert("name".into(), json!(name));
         row.insert("node_id".into(), json!(a.node));
+        row.insert("owner_id".into(), json!(a.owner));
         row.insert("repo".into(), json!(a.repo));
         row.insert("labels".into(), json!(a.labels));
         row.insert("github_id".into(), json!(github_id));
@@ -898,7 +934,10 @@ pub(super) fn pass(w: &mut dyn World, s: &mut Slot) -> Result<()> {
 
 /// `queuedJobs`: the queue, oldest first.
 fn queued_jobs(jobs: Vec<Job>) -> Vec<Job> {
-    let mut q: Vec<Job> = jobs.into_iter().filter(|j| j.status == "queued").collect();
+    let mut q: Vec<Job> = jobs
+        .into_iter()
+        .filter(|j| j.status == "queued" && j.owner != 0)
+        .collect();
     q.sort_by(|a, b| a.queued_ms.total_cmp(&b.queued_ms).then(a.id.cmp(&b.id)));
     q
 }
@@ -915,7 +954,7 @@ fn judge_new(w: &mut dyn World, notes: &mut Vec<String>) -> Result<()> {
         if !seen.insert(j.run_id) {
             continue;
         }
-        let facts = match w.judge(&j.repo, j.run_id) {
+        let facts = match w.judge(j.owner, &j.repo, j.run_id) {
             Judged::Facts(f) => f,
             Judged::NoToken(account) => {
                 notes.push(format!(

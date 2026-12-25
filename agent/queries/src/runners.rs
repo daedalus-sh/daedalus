@@ -3,9 +3,12 @@
 //! of the sealed `daedalus-runner-reader` container
 //! (`agent/edge/src/runners.rs`). It is Node's `judgeNew` read: `GET
 //! /repos/<account>/<name>/actions/runs/<id>` with the GitHub App's
-//! installation token for that account, the one the host's `github-token`
+//! installation token for the account with that number, the one the host's `github-token`
 //! verb mints (the owner's) or one of the trusted accounts' it mints beside
 //! it. Nothing else is sent, and only three fields of the answer come back.
+//!
+//! The account's number decides, its name only finds the address: a name can
+//! change hands, so an answer about another account's repository is refused.
 //!
 //! The request crosses the socket as one JSON line of at most [`FRAME`]
 //! bytes, the answer as one of at most [`REPLY`].
@@ -23,6 +26,9 @@ pub const BODY: usize = 1024 * 1024;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Ask {
+    /// GitHub's number for the account.
+    pub owner: u64,
+    /// Its name when the job was delivered.
     pub account: String,
     pub name: String,
     pub run: u64,
@@ -47,11 +53,12 @@ pub enum Answer {
 }
 
 impl Ask {
-    /// The read for `<account>/<name>` and a run, if it is one the reader
-    /// may send.
-    pub fn run(repo: &str, run: i64) -> Option<Ask> {
+    /// The read for `<account>/<name>` of account number `owner` and a run,
+    /// if it is one the reader may send.
+    pub fn run(owner: i64, repo: &str, run: i64) -> Option<Ask> {
         let (account, name) = repo.split_once('/')?;
         let ask = Ask {
+            owner: u64::try_from(owner).ok()?,
             account: account.to_owned(),
             name: name.to_owned(),
             run: u64::try_from(run).ok()?,
@@ -61,24 +68,22 @@ impl Ask {
 
     /// Whether the reader may send this read at all.
     pub fn allowed(&self) -> bool {
-        account(&self.account)
+        self.owner > 0
+            && account(&self.account)
             && repository(&self.name)
             && (1..=9_007_199_254_740_991).contains(&self.run)
     }
 
-    /// The path sent; None when the read is not allowed.
-    pub fn path(&self) -> Option<String> {
-        self.allowed().then(|| {
-            format!(
-                "/repos/{}/{}/actions/runs/{}",
-                self.account, self.name, self.run
-            )
-        })
+    /// The path sent for the account under one of its names; None when the
+    /// read is not allowed.
+    pub fn path(&self, login: &str) -> Option<String> {
+        (self.allowed() && account(login))
+            .then(|| format!("/repos/{login}/{}/actions/runs/{}", self.name, self.run))
     }
 }
 
 /// A GitHub login: letters, digits and single hyphens, at most 39.
-fn account(s: &str) -> bool {
+pub fn account(s: &str) -> bool {
     (1..=39).contains(&s.len())
         && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
         && !s.starts_with('-')
@@ -95,8 +100,13 @@ fn repository(s: &str) -> bool {
 }
 
 /// The three fields of a run's JSON the pass reads (`judgeNew`), or why
-/// there are none.
-pub fn facts(body: &serde_json::Value) -> Answer {
+/// there are none. `owner` is the number the repository's account must have.
+pub fn facts(body: &serde_json::Value, owner: u64) -> Answer {
+    if body["repository"]["owner"]["id"].as_u64() != Some(owner) {
+        return Answer::Failed {
+            reason: "the repository is not the trusted account's".into(),
+        };
+    }
     let event = body.get("event").and_then(serde_json::Value::as_str);
     let repository = body
         .get("repository")
@@ -124,39 +134,35 @@ mod tests {
 
     #[test]
     fn only_a_run_of_a_plain_repository_is_read() {
-        let ask = Ask::run("uru-sh/daedalus", 42).unwrap();
+        let ask = Ask::run(7, "acme/widget", 42).unwrap();
         assert_eq!(
-            ask.path().as_deref(),
-            Some("/repos/uru-sh/daedalus/actions/runs/42")
+            ask.path("acme-new").as_deref(),
+            Some("/repos/acme-new/widget/actions/runs/42")
         );
+        assert_eq!(ask.path("a/b"), None);
+        assert_eq!(Ask::run(0, "acme/widget", 42), None);
         for bad in [
-            "uru-sh",
-            "uru-sh/..",
-            "a/b/c",
-            "-x/y",
-            "x/y?z=1",
-            "x/y%2e",
-            "x/y\\z",
-            "/y",
+            "acme", "acme/..", "a/b/c", "-x/y", "x/y?z=1", "x/y%2e", "x/y\\z", "/y",
         ] {
-            assert_eq!(Ask::run(bad, 1), None, "{bad}");
+            assert_eq!(Ask::run(7, bad, 1), None, "{bad}");
         }
-        assert_eq!(Ask::run("a/b", 0), None);
-        assert_eq!(Ask::run("a/b", -1), None);
-        let wire: Ask = serde_json::from_str(r#"{"account":"a","name":"b","run":3}"#).unwrap();
+        assert_eq!(Ask::run(7, "a/b", 0), None);
+        assert_eq!(Ask::run(7, "a/b", -1), None);
+        let wire: Ask =
+            serde_json::from_str(r#"{"owner":7,"account":"a","name":"b","run":3}"#).unwrap();
         assert!(wire.allowed());
-        assert!(
-            serde_json::from_str::<Ask>(r#"{"account":"a","name":"b","run":3,"path":"/x"}"#)
-                .is_err()
-        );
+        assert!(serde_json::from_str::<Ask>(
+            r#"{"owner":7,"account":"a","name":"b","run":3,"path":"/x"}"#
+        )
+        .is_err());
     }
 
     #[test]
     fn three_fields_come_back() {
-        let body = json!({"event": "push", "repository": {"id": 7, "name": "x"},
+        let body = json!({"event": "push", "repository": {"id": 7, "name": "x", "owner": {"id": 5}},
             "head_repository": {"id": 7}, "head_commit": {"message": "secret"}});
         assert_eq!(
-            facts(&body),
+            facts(&body, 5),
             Answer::Run {
                 event: "push".into(),
                 repository_id: 7,
@@ -165,7 +171,8 @@ mod tests {
         );
         assert_eq!(
             facts(
-                &json!({"event": "pull_request", "repository": {"id": 7}, "head_repository": null})
+                &json!({"event": "pull_request", "repository": {"id": 7, "owner": {"id": 5}}, "head_repository": null}),
+                5
             ),
             Answer::Run {
                 event: "pull_request".into(),
@@ -174,9 +181,11 @@ mod tests {
             }
         );
         assert!(matches!(
-            facts(&json!({"message": "Not Found"})),
+            facts(&json!({"message": "Not Found"}), 5),
             Answer::Failed { .. }
         ));
+        // The same name, held by somebody else since.
+        assert!(matches!(facts(&body, 6), Answer::Failed { .. }));
         let line = serde_json::to_string(&Answer::NoToken {
             account: "a".into(),
         })
