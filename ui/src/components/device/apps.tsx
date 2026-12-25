@@ -8,18 +8,24 @@ import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
 import { Code, Details, Lines, Setting } from './kit'
 import { PlacedHere } from './placed'
+import { KeptData, RemoveApp } from './remove'
 import type { View } from './view'
 
 /** The apps this computer runs, each with who can open it and where; on the computer itself, also the
  * ones of the others that open here. From the home, also those a person put there. */
 export function Apps({ v }: { v: View }) {
   const front = v.d.status?.front ?? null
-  const { placed, load } = usePlaced(v.here === null)
+  const containers = v.d.status?.containers ?? null
+  const { here } = v
+  const { placed, load } = usePlaced(here === null)
   const mine = placed.filter((p) => p.computer === v.d.node.id)
-  const own = front?.apps.filter((a) => a.computer === null) ?? []
+  const all = front?.apps ?? []
+  const own = all.filter((a) => a.computer === null)
   const put = (id: string) => mine.find((p) => p.app === id && p.now === 'runs')
   const waiting = mine.filter((p) => put(p.app) === undefined || own.every((a) => a.id !== p.app))
-  const others = v.here === null ? [] : (front?.apps.filter((a) => a.computer !== null) ?? [])
+  const others = here === null ? [] : all.filter((a) => a.computer !== null)
+  // One with no page to open is an app all the same.
+  const closed = (containers?.apps ?? []).filter((a) => !own.some((m) => m.id === a.id))
   return (
     <>
       {waiting.map((p) => (
@@ -32,10 +38,16 @@ export function Apps({ v }: { v: View }) {
             key={a.id}
             a={a}
             v={v}
-            problem={v.here === null ? null : (front?.problem ?? null)}
+            problem={here === null ? null : (front?.problem ?? null)}
             placed={put(a.id)}
             onChanged={load}
           />
+        ))}
+      {here !== null &&
+        closed.map((a) => (
+          <Details key={a.id} title={a.name} place="device/work#App" note="App without a page">
+            <RemoveApp here={here} app={a} runs />
+          </Details>
         ))}
       {others.length > 0 && (
         <Details title="Apps on your other computers" place="device/work#Other apps">
@@ -49,6 +61,7 @@ export function Apps({ v }: { v: View }) {
           />
         </Details>
       )}
+      {here !== null && <KeptData here={here} kept={containers?.kept ?? []} />}
     </>
   )
 }
@@ -155,6 +168,7 @@ function App({
         )}
       </Setting>
       {placed !== undefined && <Choices p={placed} onChanged={onChanged} />}
+      {here !== null && v.d.status?.containers != null && <RemoveApp here={here} app={a} runs />}
       <AskFirst asked={asking} onClose={() => setAsking(null)} />
     </Details>
   )

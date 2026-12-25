@@ -122,6 +122,10 @@ pub trait Machine {
             path.replace('\'', "'\\''")
         )
     }
+    /// Where another disk is connected at or in `path`, if one is.
+    fn mounted_in(&mut self, _path: &str) -> Option<String> {
+        None
+    }
     /// The end of what a container wrote.
     fn wrote(&mut self, container: &str) -> Result<String, String>;
     /// Whole or not at all, over what was there.
@@ -148,6 +152,9 @@ pub trait Machine {
     /// Note that the value that is there was made here.
     fn note_made(&mut self, app: &str, name: &str) -> Result<(), String>;
     fn secret_path(&self, app: &str, name: &str) -> String;
+    /// The apps that have secrets here, and all of one app's gone.
+    fn with_secrets(&mut self) -> Vec<String>;
+    fn forget_secrets(&mut self, app: &str) -> Result<(), String>;
     /// Whether a container's port is also one of the 127.0.0.1 it runs beside:
     /// inside a Mac's small Linux, where no person's program is. On Linux the
     /// front goes into the app's own network, and nothing leads there else.
@@ -257,7 +264,7 @@ impl<M: Machine> Containers<M> {
         self.m.podman(&words(args), None, QUICK)
     }
 
-    fn save(&mut self) -> Result<(), String> {
+    pub(super) fn save(&mut self) -> Result<(), String> {
         if self.state != self.saved {
             self.m
                 .save(&self.state)
@@ -960,7 +967,7 @@ impl<M: Machine> Containers<M> {
     /// Remove what was made here and no plan kept names: containers and
     /// networks beside `keep`, then files, images and ports nothing would
     /// go back to. Folders stay.
-    fn prune(&mut self, keep: &Plan) -> Result<(), String> {
+    pub(super) fn prune(&mut self, keep: &Plan) -> Result<(), String> {
         let runs: BTreeSet<String> = keep
             .apps
             .iter()
@@ -1123,6 +1130,7 @@ impl<M: Machine> Containers<M> {
     /// Finish what an interruption left: a plan half applied is taken back.
     /// True when there was one.
     pub fn recover(&mut self) -> Result<bool, String> {
+        self.finish_removing()?;
         let interrupted = self.state.next.is_some();
         if interrupted {
             self.back(false)?;
@@ -1141,7 +1149,9 @@ impl<M: Machine> Containers<M> {
 
     /// Nothing runs and nothing is half done.
     pub fn idle(&self) -> bool {
-        self.state.next.is_none() && (self.state.current.as_ref()).is_none_or(|p| p.apps.is_empty())
+        self.state.next.is_none()
+            && self.state.removing.is_none()
+            && (self.state.current.as_ref()).is_none_or(|p| p.apps.is_empty())
     }
 
     /// The record of everything here was removed with it.
@@ -1252,6 +1262,7 @@ impl<M: Machine> Containers<M> {
     /// Everything made here gone, but the folders, what is kept of them and
     /// the secrets.
     pub fn off(&mut self) -> Result<(), String> {
+        self.finish_removing()?;
         let machine = match self.machine() {
             Some(m) => m.to_string(),
             // Checked and never applied: its images alone.

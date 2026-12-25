@@ -310,7 +310,7 @@ notes=$(address notes)
 rows=$(kept) || fail "a row that was answered is gone"
 say "off and on again: rows $rows"
 job=$(plutil -extract label raw "$linux/machine.json")
-a containers remove
+a containers remove-all --sure
 [ ! -e "$linux" ] && [ ! -e "$work/d/containers" ] || fail "files stay"
 if launchctl print "gui/$(id -u)/$job" >/dev/null 2>&1; then fail "the job stays"; fi
 if pgrep -f "$work/bin/$service-linux" >/dev/null; then fail "a program stays"; fi

@@ -1,5 +1,6 @@
 // The desktop app (agent/app). The page holds no key: it names an action, and
 // the app's own side adds who this device is and sends it.
+import type { RemovalPreview } from '../../host/controller/generated'
 import type { ShownCode, ThisComputer } from './computer.ts'
 import { keptBy, read, type Said, until } from './said.ts'
 import type { Client } from './types.ts'
@@ -68,6 +69,7 @@ export function desktop(): Client | null {
       report: () => invoke('report'),
       inventory: () => invoke('inventory'),
       ask: (what) => invoke<string | null>('ask_computer', { what }),
+      removal: () => invoke<RemovalPreview>('removal'),
       code: (show) => invoke<ShownCode>('code', { show }),
       join: (text, tunnel) => invoke<string | null>('join', { text, tunnel }),
     },

@@ -532,9 +532,8 @@ and only then exchanges it into `/Library/Application Support/daedalus-agent/`,
 which launchd runs from: the service as a LaunchDaemon, the app
 as a LaunchAgent, both under the app's name in System Settings › Login
 Items. It records the user it serves (`installer.json`), which a later
-install changes only with `--replace-operator`. "Uninstall Daedalus
-Agent…" logs the Mac out and removes the jobs and both copies of the app;
-the data directory stays.
+install changes only with `--replace-operator`. Taking it off
+again is the same on every system (below).
 
 The same app comes from Homebrew, as a cask in the tap
 [santiagotoscanini/tap](https://github.com/santiagotoscanini/homebrew-tap),
@@ -561,9 +560,17 @@ configured through nix instead) it puts the static service in
 writes the service's unit (root, `Restart=always`), the session's user
 unit — enabled for the user who ran `sudo`, with lingering on, so Claude
 runs with nobody logged in — and the app's XDG autostart entry.
-`uninstall` removes them, stops the Claude server and turns lingering off
-again if `install` turned it on; binaries, config and identity stay. The
-apps it ran go, their folders stay.
+Taking Daedalus off a computer is `daedalus-agent uninstall`, or "Leave" in the
+app's own settings. It works with no service running. Without a choice it only
+says what would go, how big it is and where; `keep-data` leaves what the apps
+keep and, on a home, the home's own data, which a later install finds again;
+`everything` leaves nothing. What goes is one list for each system
+(`src/remove/list.rs`), and a test fails when the code makes something that is
+not on it (`src/remove/made.rs`). What a person put in a folder of ours, or
+picked for an app, is never touched. Cut short, it goes on to the end when it
+is asked again. `nix build .#vmtest-remove` compares a whole clean Debian before
+and after; `macos/before-after.sh` and `before-after.ps1` do it by hand on a
+Mac and on Windows.
 
 Re-running either script replaces the binaries and keeps the config,
 except the two keys `--at` and `--key` (`-At`, `-Key`)
@@ -851,7 +858,9 @@ daedalus-agent pair --key FINGERPRINT [--at HOST:PORT]
 daedalus-agent join CODE            join the home that shows this code (administrator / sudo)
 daedalus-agent code                 show the home's code, for another computer or a phone to join by
 daedalus-agent tunnel               (macOS, Linux) once approved: a tunnel of its own to the box
-daedalus-agent uninstall [--app]    stop and remove them; macOS --app: log out and remove the app too
+daedalus-agent uninstall            say what would go and what would stay
+daedalus-agent uninstall keep-data|everything --sure
+                                    take Daedalus off this computer (administrator / sudo)
 daedalus-agent run                  the service's entry point (the SCM, launchd, systemd — and nix for the controller)
 daedalus-agent serve                the same in the foreground, in a terminal
 daedalus-agent session              the Claude session without the app: the Linux user unit

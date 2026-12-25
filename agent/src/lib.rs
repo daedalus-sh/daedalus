@@ -68,6 +68,7 @@ pub mod orders;
 pub mod os;
 pub mod private;
 pub mod procfs;
+pub mod remove;
 pub mod time;
 pub mod util;
 pub mod who;

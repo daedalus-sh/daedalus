@@ -64,8 +64,8 @@ use names::Found;
 pub use page::Why;
 /// The apps' names, gone from this Mac.
 #[cfg(target_os = "macos")]
-pub fn names_off() {
-    hosts::say(&[]);
+pub fn names_off() -> Result<(), String> {
+    hosts::none()
 }
 
 #[cfg(test)]

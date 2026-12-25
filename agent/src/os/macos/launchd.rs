@@ -56,6 +56,7 @@ const MIN_MACOS: u64 = 13;
 /// launchd's KeepAlive restarts the menu bar app, and `run` kickstarts it
 /// at every start; the service does not watch it besides.
 pub const WATCHES_TRAY: bool = false;
+pub use super::leaving::Leaving;
 
 /// `daedalus-agent run` under launchd: the agent until SIGTERM or SIGINT.
 pub fn run_service() -> Result<()> {
@@ -74,7 +75,7 @@ pub fn run_service() -> Result<()> {
     crate::service::agent_main(stop, false)
 }
 
-fn is_root() -> bool {
+pub(super) fn is_root() -> bool {
     // SAFETY: no arguments.
     unsafe { libc::geteuid() == 0 }
 }
@@ -169,6 +170,7 @@ pub fn install_with(cfg: &Config, opts: &Options) -> Result<()> {
     if !is_root() {
         bail!("install needs root: open Daedalus Agent.app, or run it with sudo");
     }
+    crate::remove::begin_install(None)?;
     require_macos()?;
     let source = bundle::running_app().context(
         "install runs from Daedalus Agent.app (open the app, or use install.sh): \
@@ -348,100 +350,6 @@ fn link_cli() {
     }
 }
 
-/// Whether the terminal's link is ours: it names something in the bundle's
-/// home.
-fn cli_link_is_ours() -> bool {
-    std::fs::read_link(CLI_LINK).is_ok_and(|t| t.starts_with(bundle::home()))
-}
-
-/// `os::svc::uninstall`: stop and remove both jobs and the operator's
-/// record; the bundle, config and identity stay (`uninstall_app` removes
-/// the bundle too).
-pub fn uninstall() -> Result<()> {
-    if !is_root() {
-        bail!("uninstall needs root: sudo daedalus-agent uninstall");
-    }
-    remove_jobs_and_record()?;
-    println!("service and menu bar app removed; the app and the data directory stay");
-    stop_user_jobs();
-    Ok(())
-}
-
-/// `daedalus-agent uninstall --app` (the menu bar's "Uninstall…", behind
-/// the administrator prompt): this Mac logged out of your home — so the box
-/// forgets its tunnel — then the service stopped and everything it put
-/// here removed but the data directory: the jobs, the operator's record,
-/// the terminal's link, the app in its place and in /Applications. The
-/// identity stays, so a re-install is the same machine. The menu bar app
-/// that asked goes last, and this process leaves its session first, so
-/// ending it does not end this.
-pub fn uninstall_app() -> Result<()> {
-    if !is_root() {
-        bail!("uninstall needs root: sudo daedalus-agent uninstall --app");
-    }
-    // SAFETY: no arguments; failing (already a group leader) is harmless.
-    unsafe {
-        libc::setsid();
-    }
-    match crate::ipc::local::call_within::<String>(
-        &crate::ipc::local::LocalRequest::LinkLeave,
-        crate::ipc::local::DEADLINE,
-    ) {
-        Ok(_) => println!("logged out of your home"),
-        Err(e) => {
-            println!(
-                "not logged out ({e}); your home can remove this Mac in Computers › Add and manage"
-            )
-        }
-    }
-    remove_jobs_and_record()?;
-    if cli_link_is_ours() {
-        let _ = std::fs::remove_file(CLI_LINK);
-    }
-    let slot = bundle::slot();
-    for p in [slot.live.clone(), slot.work.clone()] {
-        crate::node::update::remove(&p)?;
-    }
-    let dragged = Path::new(bundle::APPLICATIONS_COPY);
-    if bundle::info(dragged).is_ok_and(|i| i.id == bundle::BUNDLE_ID) {
-        crate::node::update::remove(dragged)?;
-    }
-    println!(
-        "Daedalus Agent removed; its data stays in {}",
-        bundle::home().display()
-    );
-    stop_user_jobs();
-    Ok(())
-}
-
-/// The daemon stopped, both plists and the operator's record removed.
-fn remove_jobs_and_record() -> Result<()> {
-    let _ = launchctl(&["bootout", &format!("system/{DAEMON_LABEL}")]);
-    // By the program beside this one, so before the app goes.
-    if let Err(e) = crate::node::containers::uninstall() {
-        println!("the apps it ran are not all removed: {e}");
-    }
-    for p in [daemon_plist(), tray_plist()] {
-        if p.exists() {
-            std::fs::remove_file(&p).with_context(|| format!("removing {}", p.display()))?;
-        }
-    }
-    crate::node::front::names_off();
-    let _ = std::fs::remove_file(installer_record());
-    Ok(())
-}
-
-/// The console user's jobs: Claude remote control — a job of the user's own
-/// (os/macos/jobs.rs) that outlives the menu bar app; sessions it resumed
-/// run on until they end or the user logs out — then the menu bar app.
-fn stop_user_jobs() {
-    if let Some(uid) = console_uid().filter(|u| *u != 0) {
-        let rc = crate::jobs::launchd_label(&paths::claude_unit_name());
-        let _ = launchctl(&["bootout", &format!("gui/{uid}/{rc}")]);
-        let _ = launchctl(&["bootout", &format!("gui/{uid}/{TRAY_LABEL}")]);
-    }
-}
-
 /// What the user's processes must be able to read. Root made the tree
 /// under whatever umask `sudo sh` had — 077 on some Macs — and the tray
 /// runs as the user: it has to traverse the data directory to the bundle
@@ -473,7 +381,7 @@ pub fn converge_permissions() {
 /// `launchctl` with a deadline: `kickstart` on a job in "spawn scheduled"
 /// blocks forever (0.5.2 leaked one hung root child per daemon start), and
 /// nothing here is worth waiting on for more than a few seconds.
-fn launchctl_timeout(args: &[&str], secs: u64) -> Result<String> {
+pub(super) fn launchctl_timeout(args: &[&str], secs: u64) -> Result<String> {
     let mut cmd = Command::new("/bin/launchctl");
     cmd.args(args);
     crate::exec::stdout_or(

@@ -55,6 +55,10 @@ Each uses its own rootless Podman instance.
 - `nix build --no-link -L .#vmtest-put-app` puts Memos, with its database and its
   secret, on another computer: a real home, a real agent and the real images. It is
   opened by name, taken off and deleted, with the power cut on both sides.
+- `nix build --no-link -L .#vmtest-remove` puts Daedalus on a clean Debian and takes it
+  off again, and compares the whole computer before and after: files, jobs, accounts,
+  programs, mounts, firewall and network. With an app that runs, with the data kept and
+  found again, with a planted link, a broken service, a read-only disk and the power cut.
 - `nix build --no-link -L .#vmtest-front` runs an app that left the proxy: the control
   plane's user gets to it, and no other user, no other app's container.
 - `nix build --no-link -L .#vmtest-observe` checks routed IPv4 accounting, traffic

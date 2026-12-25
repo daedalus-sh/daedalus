@@ -18,6 +18,9 @@ export type Here = {
   /** The agent's own share of one core, in percent, service and app together. */
   cpu: number | null
   ask: (what: Ask) => void
+  /** Asked for its answer alone, which is not said anywhere else. */
+  tell: Computer['ask']
+  removal: Computer['removal']
   join: (text: string, tunnel: boolean) => Promise<boolean>
   busy: boolean
 }
@@ -116,6 +119,8 @@ export function useComputer(computer: Computer): {
       cpu,
       busy,
       ask: (what) => void doing(computer.ask(what)),
+      tell: (what) => computer.ask(what),
+      removal: () => computer.removal(),
       join: (text, tunnel) => doing(computer.join(text, tunnel)),
     },
     said,

@@ -167,7 +167,7 @@ pub use imp::TRAY_OWNS_SESSION;
 pub mod svc {
     pub use super::imp::svc::{
         install, interactive_user, launch_tray_or_session, restart_desktop_side, run_service,
-        uninstall, WATCHES_TRAY,
+        Leaving, WATCHES_TRAY,
     };
 }
 
@@ -178,6 +178,6 @@ pub mod svc {
 pub mod mac {
     pub use super::imp::bundle;
     pub use super::imp::launchd::{
-        account_of_uid, daemon_plist, install_with, start_tray, uninstall_app, Options, TRAY_LABEL,
+        account_of_uid, daemon_plist, install_with, start_tray, Options, TRAY_LABEL,
     };
 }

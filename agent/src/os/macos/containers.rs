@@ -20,7 +20,8 @@ use crate::net::Sock;
 use crate::node::containers::calls::Call;
 use crate::node::containers::{
     answers, dir, forget_secrets, load, made, mint_secret, note_made, places, save, save_places,
-    secret, secret_path, switched_on, Look, Machine, Ready, State, BASE, FILES, PRIVATE,
+    secret, secret_path, switched_on, with_secrets, Look, Machine, Ready, State, BASE, FILES,
+    PRIVATE,
 };
 use crate::os::unix::look_at;
 use crate::util::Shutdown;
@@ -135,6 +136,26 @@ impl Podman {
             self.ask::<()>(&Call::Rest, LOOK * 5)?;
         }
         self.linux.keep_data()
+    }
+
+    /// Whether what runs can be asked to end.
+    pub fn answers(&self) -> bool {
+        self.linux.running()
+    }
+
+    /// Daedalus leaves this Mac (remove/). The files are its list's; with
+    /// `keep` the disk is made small first.
+    pub fn depart(&mut self, keep: bool) -> Result<(), String> {
+        if keep && self.linux.running() {
+            if let Err(e) = self.ask::<()>(&Call::Rest, LOOK * 5) {
+                tracing::warn!(error = %e, "containers: the disk was not made smaller");
+            }
+        }
+        self.linux.end()?;
+        if keep && self.linux.there() {
+            self.linux.keep_data()?;
+        }
+        Ok(())
     }
 
     /// Everything of the apps on this Mac, what they kept too.
@@ -332,6 +353,14 @@ impl Machine for Podman {
 
     fn secret_path(&self, app: &str, name: &str) -> String {
         secret_path(app, name)
+    }
+
+    fn with_secrets(&mut self) -> Vec<String> {
+        with_secrets()
+    }
+
+    fn forget_secrets(&mut self, app: &str) -> Result<(), String> {
+        forget_secrets(app)
     }
 
     fn publishes(&self) -> bool {

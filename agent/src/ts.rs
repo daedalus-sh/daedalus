@@ -64,6 +64,7 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     ApplyPreviewed::export_all(cfg)?;
     ApplyRan::export_all(cfg)?;
     crate::ipc::rpc::ApiError::export_all(cfg)?;
+    crate::remove::Preview::export_all(cfg)?;
     // What a page is answered (service/web/).
     crate::service::web::activity::ActivityAsk::export_all(cfg)?;
     crate::service::web::activity::Activity::export_all(cfg)?;

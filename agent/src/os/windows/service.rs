@@ -241,53 +241,17 @@ pub fn install(cfg: &Config) -> Result<()> {
     Ok(())
 }
 
-/// `daedalus-agent uninstall`: stop, delete, drop the tray's Run key (and
-/// the running tray). The data directory (config,
-/// state, identity, logs) is left for the operator.
-pub fn uninstall() -> Result<()> {
-    let manager = ServiceManager::local_computer(None::<&str>, ServiceManagerAccess::CONNECT)
-        .context("opening the Service Control Manager — run this from an administrator shell")?;
-    let service = match manager.open_service(
-        SERVICE_NAME,
-        ServiceAccess::QUERY_STATUS | ServiceAccess::STOP | ServiceAccess::DELETE,
-    ) {
-        Ok(s) => s,
-        Err(_) => {
-            println!("service {SERVICE_NAME} is not registered");
-            return Ok(());
-        }
-    };
-    if service.query_status()?.current_state != ServiceState::Stopped {
-        let _ = service.stop();
-        for _ in 0..40 {
-            if service.query_status()?.current_state == ServiceState::Stopped {
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(250));
-        }
-    }
-    service.delete().context("deleting the service")?;
-    println!("service {SERVICE_NAME} removed");
-    tray_unregister();
-    start_menu_remove();
-    // Claude runs detached from the tray (jobs.rs), so it outlives both: its
-    // Remote Control and the sessions' holders are ended by their records.
-    super::jobs::stop_every_users_jobs();
-    println!("data left in {}", paths::data_dir().display());
-    Ok(())
-}
-
 // ── the tray ───────────────────────────────────────────────────────────────
 //
 // Registered for every user under HKLM's Run key, so it appears at each
 // logon; started right away through Explorer, which launches it as the
 // desktop's user rather than as the administrator running `install`.
 
-const RUN_KEY: &str = r"HKLM\Software\Microsoft\Windows\CurrentVersion\Run";
-const RUN_VALUE: &str = daedalus_names::TRAY;
+pub(super) const RUN_KEY: &str = r"HKLM\Software\Microsoft\Windows\CurrentVersion\Run";
+pub(super) const RUN_VALUE: &str = daedalus_names::TRAY;
 
 /// One of Windows' own tools (`system_tool`), with a deadline (exec.rs).
-fn system_command(tool: &str, args: &[&str]) -> Result<String> {
+pub(super) fn system_command(tool: &str, args: &[&str]) -> Result<String> {
     let path = super::system_tool(tool)
         .with_context(|| format!("no system directory to run {tool} from"))?;
     let mut cmd = std::process::Command::new(path);
@@ -310,11 +274,6 @@ fn tray_register(tray: &std::path::Path) -> Result<()> {
 /// Every tray ended, whoever runs it.
 fn kill_trays() {
     let _ = system_command("taskkill.exe", &["/IM", TRAY_EXE, "/F"]);
-}
-
-fn tray_unregister() {
-    let _ = system_command("reg.exe", &["delete", RUN_KEY, "/v", RUN_VALUE, "/f"]);
-    kill_trays();
 }
 
 fn tray_start(tray: &std::path::Path) {
@@ -367,6 +326,7 @@ pub fn restart_desktop_side() {
     }
 }
 /// The service restarts a tray that stopped reporting.
+pub use super::leaving::Leaving;
 pub const WATCHES_TRAY: bool = true;
 
 /// Start the tray as the user at the console, in their session, with their
@@ -531,8 +491,4 @@ fn start_menu_ensure(tray: &std::path::Path) {
     if let Err(e) = crate::exec::stdout_or(cmd, Duration::from_secs(30), crate::exec::Text::Lossy) {
         tracing::warn!(error = %e, "the Start menu entry was not made");
     }
-}
-
-fn start_menu_remove() {
-    let _ = std::fs::remove_file(start_menu_entry());
 }

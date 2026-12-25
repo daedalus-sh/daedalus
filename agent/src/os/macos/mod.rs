@@ -26,6 +26,7 @@ mod here;
 pub mod inventory;
 pub mod jobs;
 pub mod launchd;
+mod leaving;
 pub mod lemonade;
 mod linux;
 mod net;

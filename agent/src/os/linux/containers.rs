@@ -21,9 +21,11 @@ use super::here::fix;
 use crate::exec::{self, locate, Text};
 use crate::node::containers::{
     answers, forget_secrets, made, mint_secret, note_made, places, save, save_places, secret,
-    secret_path, switched_on, Look, Machine, Ready, State, BASE, FILES, PRIVATE,
+    secret_path, switched_on, with_secrets, Look, Machine, Ready, State, BASE, FILES, PRIVATE,
 };
 use crate::os::unix::look_at;
+use crate::remove;
+use crate::remove::wipe::{self, Why};
 use crate::telemetry::parse::linux_sys::{mountinfo, Mount};
 use crate::util::{mint_id, write_atomic, Access, Shutdown};
 
@@ -174,6 +176,28 @@ fn directory(path: &str, owner: (u32, u32), mode: u32) -> Result<(), String> {
     made().map_err(|e| format!("{path}: {e}"))
 }
 
+/// A folder of ours, gone.
+fn gone(dir: &str) -> Result<(), String> {
+    wipe::all(Path::new(dir)).map_err(|why| format!("{dir}: {}", why.words()))
+}
+
+/// Podman 4's, if it was not there before us and nobody keeps anything in it.
+fn cni_gone() {
+    if remove::is_made(Path::new(CNI)) {
+        let _ = std::fs::remove_dir(CNI);
+    }
+}
+
+/// The apps' account is not removed yet, and that is said.
+pub(super) fn account_stays() -> Result<(), Why> {
+    match account() {
+        None => Ok(()),
+        Some(_) => Err(Why::Theirs(format!(
+            "the account {USER}, which can sign in to nothing, is not removed by this version"
+        ))),
+    }
+}
+
 impl Podman {
     pub fn new(stop: Shutdown) -> Self {
         Self {
@@ -247,6 +271,7 @@ impl Podman {
                 .map_err(|e| format!("{store}: {e}"))?;
         }
         if !Path::new(CNI).exists() {
+            remove::note(Path::new(CNI)).map_err(|e| format!("{e:#}"))?;
             directory(CNI, (0, 0), 0o755)?;
         }
 
@@ -277,9 +302,67 @@ impl Podman {
         false
     }
 
-    /// What the apps kept, gone: only a Mac does this yet (10.9).
+    /// Whether what runs can be asked to end: its manager is there.
+    pub fn answers(&self) -> bool {
+        (self.account).is_some_and(|a| Path::new(&format!("/run/user/{}/bus", a.uid)).exists())
+    }
+
+    /// Nothing of the apps' user runs, or starts again. Its manager is asked
+    /// first; what does not end is ended.
+    pub fn end(&mut self) -> Result<(), String> {
+        let Some(a) = self.account else {
+            return Ok(());
+        };
+        if Path::new("/var/lib/systemd/linger").join(USER).exists() {
+            tool("loginctl", &["disable-linger", USER])?;
+        }
+        let gone = |limit: u64| {
+            let until = Instant::now() + Duration::from_secs(limit);
+            let runtime = PathBuf::from(format!("/run/user/{}", a.uid));
+            while runtime.exists() || super::runs(|p| super::uid_of_process(p) == Some(a.uid)) {
+                if Instant::now() >= until {
+                    return false;
+                }
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            true
+        };
+        if gone(20) {
+            return Ok(());
+        }
+        let slice = format!("user-{}.slice", a.uid);
+        let _ = tool("systemctl", &["kill", "--signal=KILL", &slice]);
+        let _ = tool("systemctl", &["stop", &slice]);
+        if gone(20) {
+            return Ok(());
+        }
+        Err(format!("programs of {USER} still run"))
+    }
+
+    /// What the apps kept in the Daedalus folder, gone.
     pub fn remove(&mut self) -> Result<(), String> {
-        Err("this computer does not remove what its apps kept yet".into())
+        self.end()?;
+        for dir in [HOME, FILES, HANDOVER, CACHE, APPS, BASE] {
+            gone(dir)?;
+        }
+        self.left_outside();
+        cni_gone();
+        Ok(())
+    }
+
+    /// What podman leaves outside its own folders, by whose it is.
+    pub fn left_outside(&self) {
+        let Some(a) = self.account else {
+            return;
+        };
+        for dir in ["/dev/shm", "/tmp", "/var/tmp"] {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                let theirs = std::fs::symlink_metadata(e.path());
+                if theirs.is_ok_and(|m| std::os::unix::fs::MetadataExt::uid(&m) == a.uid) {
+                    let _ = wipe::all(&e.path());
+                }
+            }
+        }
     }
 
     /// Everything made here is about to go.
@@ -290,27 +373,18 @@ impl Podman {
     /// With nothing left to run, the apps' user stops and podman's store
     /// goes. The user stays, for its folders.
     pub fn rest(&mut self) -> Result<(), String> {
-        let Some(a) = self.account else {
-            return Ok(());
-        };
-        if Path::new("/var/lib/systemd/linger").join(USER).exists() {
-            tool("loginctl", &["disable-linger", USER])?;
-        }
-        let runtime = PathBuf::from(format!("/run/user/{}", a.uid));
-        let until = Instant::now() + Duration::from_secs(20);
-        while runtime.exists() && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(200));
-        }
+        self.end()?;
         for dir in [HOME, FILES, HANDOVER] {
-            match std::fs::remove_dir_all(dir) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-                    return Err(format!("{dir}: {e}"))
-                }
-                _ => {}
-            }
+            gone(dir)?;
         }
-        // Only when nobody keeps anything in it.
-        let _ = std::fs::remove_dir(CNI);
+        cni_gone();
+        Ok(())
+    }
+
+    /// Daedalus leaves this computer (remove/): the folders are its list's.
+    pub fn depart(&mut self, _keep: bool) -> Result<(), String> {
+        self.end()?;
+        self.left_outside();
         Ok(())
     }
 
@@ -484,6 +558,12 @@ impl Machine for Podman {
         mount_of(&mounts, path).map(|m| disk_id(&m.source))
     }
 
+    fn mounted_in(&mut self, path: &str) -> Option<String> {
+        let mounts = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+        let at = crate::remove::wipe::mounted_in(&mounts, Path::new(path))?;
+        Some(at.display().to_string())
+    }
+
     fn look(&mut self, path: &str) -> Look {
         look_at(Path::new(path))
     }
@@ -581,6 +661,14 @@ impl Machine for Podman {
 
     fn secret_path(&self, app: &str, name: &str) -> String {
         secret_path(app, name)
+    }
+
+    fn with_secrets(&mut self) -> Vec<String> {
+        with_secrets()
+    }
+
+    fn forget_secrets(&mut self, app: &str) -> Result<(), String> {
+        forget_secrets(app)
     }
 
     fn answers(&mut self, at: &str, path: &str) -> bool {

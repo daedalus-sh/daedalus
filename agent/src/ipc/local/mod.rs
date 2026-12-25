@@ -44,7 +44,9 @@
 //! | `containers.switch` | `{on}`       | null; `allow.set` of `apps`                  |
 //! | `containers.plan` | `{plan, apply}` | its ID in the report's `last`; the plan checked, or run (root) |
 //! | `containers.undo` | —               | its ID; the plan before it runs again (root)   |
-//! | `containers.remove` | —             | null; apps off and all they kept gone (macOS, root) |
+//! | `containers.remove` | —             | null; apps off and all they kept gone (root) |
+//! | `containers.app` | `{app, data}`  | its ID; an app gone, `data` whether what it kept too; null only says what would go |
+//! | `removal`      | —               | what removing Daedalus here would do; nothing is done (remove/) |
 //! | `containers.place` | `{app, folder, at}` | its ID; where an app's folder is kept (root) |
 //! | `front.network`  | `{app, on}`      | null; an app of this computer is open on the home network, or not (the operator) |
 //! | `link.reload`    | —                | a sentence; the link reads config.toml again   |
@@ -127,8 +129,10 @@ methods! {
         "containers.plan" => ContainersPlan(Box<PlanParams>),
         "containers.undo" => ContainersUndo,
         "containers.remove" => ContainersRemove,
+        "containers.app" => ContainersApp(crate::node::containers::RemoveAsk),
         "containers.place" => ContainersPlace(crate::node::containers::PlaceAsk),
         "front.network" => FrontNetwork(NetworkParams),
+        "removal" => Removal,
         "link.reload" => LinkReload,
         "link.tunnel" => LinkTunnel,
         "link.leave" => LinkLeave,

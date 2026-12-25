@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "ask_computer",
     "join",
     "code",
+    "removal",
     "report",
     "inventory",
 ];

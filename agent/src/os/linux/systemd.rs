@@ -43,6 +43,8 @@ use crate::core::paths;
 use crate::exec;
 use crate::TRAY_EXE;
 
+pub use super::leaving::Leaving;
+
 /// Where `install` keeps the binaries it registers: root's, 0755, made by
 /// install (or checked to be as safe), never a directory someone else can
 /// write — the service runs what is there as root.
@@ -231,7 +233,7 @@ fn is_root() -> bool {
     unsafe { libc::geteuid() == 0 }
 }
 
-fn require_root_and_systemd(verb: &str) -> Result<()> {
+pub(super) fn require_root_and_systemd(verb: &str) -> Result<()> {
     if !is_root() {
         bail!("{verb} needs root: sudo daedalus-agent {verb}");
     }
@@ -264,7 +266,7 @@ fn run(mut cmd: Command) -> Result<String> {
         .map_err(|e| anyhow::anyhow!("{what}: {e}"))
 }
 
-fn systemctl(args: &[&str]) -> Result<String> {
+pub(super) fn systemctl(args: &[&str]) -> Result<String> {
     let mut cmd = Command::new(tool("systemctl")?);
     cmd.args(args);
     run(cmd)
@@ -272,12 +274,12 @@ fn systemctl(args: &[&str]) -> Result<String> {
 
 /// Who the session unit was enabled for.
 #[derive(Serialize, Deserialize, Debug, PartialEq, Eq)]
-struct SessionUser {
-    user: String,
-    uid: u32,
+pub(super) struct SessionUser {
+    pub user: String,
+    pub uid: u32,
     /// Lingering was off before `install` turned it on, so `uninstall`
     /// turns it off again.
-    enabled_linger: bool,
+    pub enabled_linger: bool,
 }
 
 fn session_record() -> PathBuf {
@@ -287,7 +289,7 @@ fn session_record() -> PathBuf {
 /// The user the session unit runs for, and whether their systemd manager
 /// is up (lingering starts it at boot): then a session should be reporting
 /// (update/, probation). None without an install's record.
-fn session_user() -> Option<SessionUser> {
+pub(super) fn session_user() -> Option<SessionUser> {
     let text = std::fs::read_to_string(session_record()).ok()?;
     serde_json::from_str(&text).ok()
 }
@@ -358,6 +360,12 @@ fn sudo_user() -> Option<String> {
         .filter(|u| !u.is_empty() && u != "root")
 }
 
+/// Whose home is where, from the text of /etc/passwd.
+fn home_of(passwd: &str, user: &str) -> Option<PathBuf> {
+    let line = passwd.lines().find(|l| l.split(':').next() == Some(user))?;
+    line.split(':').nth(5).map(PathBuf::from)
+}
+
 fn uid_of(user: &str) -> Result<u32> {
     let mut cmd = Command::new(tool("id")?);
     cmd.args(["-u", user]);
@@ -370,13 +378,13 @@ fn uid_of(user: &str) -> Result<u32> {
 /// The user manager's own socket: what `systemctl --user` and
 /// `systemd-run --user` talk to, with or without a D-Bus session bus
 /// (dbus-user-session is not on every minimal server).
-fn manager_socket(uid: u32) -> PathBuf {
+pub(super) fn manager_socket(uid: u32) -> PathBuf {
     PathBuf::from(format!("/run/user/{uid}/systemd/private"))
 }
 
 /// `systemctl --user …` in `user`'s own manager, through runuser with the
 /// manager's runtime directory; systemctl finds the manager's socket there.
-fn user_systemctl(user: &str, uid: u32, args: &[&str]) -> Result<String> {
+pub(super) fn user_systemctl(user: &str, uid: u32, args: &[&str]) -> Result<String> {
     let mut cmd = Command::new(tool("runuser")?);
     cmd.args(["-u", user, "--"])
         .arg(tool("env")?)
@@ -543,6 +551,10 @@ fn readable_by_the_session() {
 /// restarts the service and the session onto the new binary.
 pub fn install(cfg: &Config) -> Result<()> {
     require_root_and_systemd("install")?;
+    let sudo = sudo_user();
+    let home =
+        (sudo.as_deref()).and_then(|u| home_of(&std::fs::read_to_string("/etc/passwd").ok()?, u));
+    crate::remove::begin_install(home.as_deref())?;
     ensure_install_dir()?;
     let exe = place_binaries(&std::env::current_exe().context("locating this binary")?)?;
     let bin = Path::new(INSTALL_DIR);
@@ -560,7 +572,7 @@ pub fn install(cfg: &Config) -> Result<()> {
     // The session, for the user whose Claude it runs.
     std::fs::create_dir_all("/etc/systemd/user").context("creating /etc/systemd/user")?;
     write_public(SESSION_PATH, &session_unit(&exe)).context("writing the session's unit")?;
-    match sudo_user() {
+    match sudo {
         Some(user) => {
             let uid = uid_of(&user)?;
             let enabled_linger = linger(&user, uid)?;
@@ -601,56 +613,20 @@ pub fn install(cfg: &Config) -> Result<()> {
     Ok(())
 }
 
-/// `daedalus-agent uninstall`: stop and remove the service, the session and
-/// the app's entries, stop the Claude server, and turn lingering off if
-/// `install` turned it on. The binaries, config and identity stay.
-pub fn uninstall() -> Result<()> {
-    require_root_and_systemd("uninstall")?;
-    let record: Option<SessionUser> = std::fs::read_to_string(session_record())
-        .ok()
-        .and_then(|t| serde_json::from_str(&t).ok());
-    let who = match &record {
-        Some(r) => Some((r.user.clone(), r.uid)),
-        None => sudo_user().and_then(|u| uid_of(&u).ok().map(|uid| (u, uid))),
-    };
-    if let Some((user, uid)) = &who {
-        // A manager that is not running runs no session and no Claude unit;
-        // one that is, whether or not a D-Bus session bus exists, answers
-        // on its own socket.
-        if manager_socket(*uid).exists() {
-            let claude = format!("{}.service", paths::claude_unit_name());
-            let _ = user_systemctl(user, *uid, &["disable", "--now", SESSION_UNIT]);
-            let _ = user_systemctl(user, *uid, &["stop", &claude]);
-            let _ = user_systemctl(user, *uid, &["reset-failed", &claude]);
-            println!("session and Claude remote control stopped for {user}");
-        }
-        if record.as_ref().is_some_and(|r| r.enabled_linger) {
-            let mut cmd = Command::new(tool("loginctl")?);
-            cmd.args(["disable-linger", user]);
-            let _ = run(cmd);
-            println!("lingering turned off for {user}, as it was before install");
-        }
-    }
-    let _ = systemctl(&["disable", "--now", SERVICE_UNIT]);
-    if let Err(e) = crate::node::containers::uninstall() {
-        println!("the apps it ran are not all removed: {e}");
-    }
-    for p in [SERVICE_PATH, SESSION_PATH, AUTOSTART_PATH, LAUNCHER_PATH] {
-        if Path::new(p).exists() {
-            std::fs::remove_file(p).with_context(|| format!("removing {p}"))?;
-        }
-    }
-    let _ = std::fs::remove_file(session_record());
-    systemctl(&["daemon-reload"])?;
-    println!("service, session and app entries removed; the data directory stays");
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     const EXE: &str = "/opt/daedalus-agent/bin/daedalus-agent";
+
+    #[test]
+    fn a_home_is_the_one_of_that_name_alone() {
+        let passwd =
+            "root:x:0:0:root:/root:/bin/bash\nana:x:1000:1000:Ana,,,:/srv/ana:/bin/sh\nbroken\n";
+        assert_eq!(home_of(passwd, "ana"), Some("/srv/ana".into()));
+        assert_eq!(home_of(passwd, "an"), None);
+        assert_eq!(home_of(passwd, "broken"), None);
+    }
 
     #[test]
     fn the_service_unit_is_this_text() {

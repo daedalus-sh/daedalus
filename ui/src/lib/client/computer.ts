@@ -1,6 +1,14 @@
 // The computer an app runs on, as its own service tells it: read and changed
 // without the box. Matches agent/app/src/machine.rs.
-import type { Dashboard, LogLine, Look, SettingKey, Usage } from '../../host/controller/generated'
+import type {
+  Dashboard,
+  LogLine,
+  Look,
+  RemovalChoice,
+  RemovalPreview,
+  SettingKey,
+  Usage,
+} from '../../host/controller/generated'
 import type { Scheme } from '../theme'
 
 export type ThisComputer = {
@@ -13,6 +21,8 @@ export type ThisComputer = {
   mayChange: boolean
   /** This computer is the box. */
   controller: boolean
+  /** It is installed here, and not by the system's own configuration. */
+  removable: boolean
   app: { version: string; usage: Usage; log: LogLine[] }
   prefs: { menu_bar_icon: boolean; theme: Scheme }
   /** The box that let this app in. */
@@ -62,6 +72,10 @@ export type Ask =
   | { do: 'let_in'; tunnel: boolean }
   /** Whether the home its code led to is theirs. */
   | { do: 'answer'; mine: boolean }
+  /** Daedalus leaves this computer. */
+  | { do: 'uninstall'; choice: RemovalChoice }
+  /** One of its apps leaves it; null only says what would go. */
+  | { do: 'app_remove'; app: string; data: boolean | null }
   /** A zip, in base64: saved with the downloads. */
   | { do: 'save_report'; data: string }
   | {
@@ -74,7 +88,6 @@ export type Ask =
         | 'open_login_items'
         | 'tunnel'
         | 'log_out'
-        | 'uninstall'
         | 'forget_device'
         | 'cancel_join'
         | 'finish_join'
@@ -93,6 +106,8 @@ export type Computer = {
   ask(what: Ask): Promise<string | null>
   /** The home's code, for another computer or a phone; without `show`, only whether there can be one. */
   code(show: boolean): Promise<ShownCode>
+  /** What removing Daedalus here would do; nothing is done. */
+  removal(): Promise<RemovalPreview>
   /** The one text the box gives, to let this app or this computer in. */
   join(text: string, tunnel: boolean): Promise<string | null>
 }

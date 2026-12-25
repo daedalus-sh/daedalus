@@ -287,17 +287,13 @@ fn elevated(exe: &Path, args: &[String], prompt: &str) -> Elevated {
 
 // ── this computer's page ──────────────────────────────────────────────────
 
-/// The installed service's `uninstall --app` behind the administrator prompt;
-/// the page asked first. The data directory stays.
-pub fn uninstall() -> Result<Option<String>, String> {
-    match elevated(
-        &bundle::service_exe(&bundle::canonical()),
-        &["uninstall".into(), "--app".into()],
-        "Daedalus Agent is removing its background service, its menu bar item and the app.",
-    ) {
+/// The agent's `uninstall` behind the administrator prompt. None: nobody
+/// allowed it.
+pub fn uninstall(exe: &Path, args: &[String]) -> Result<Option<String>, String> {
+    match elevated(exe, args, "Daedalus is being removed from this Mac.") {
         Elevated::Done(said) => Ok(Some(said)),
         Elevated::Cancelled => Ok(None),
-        Elevated::Failed(e) => Err(format!("Not uninstalled: {e}")),
+        Elevated::Failed(e) => Err(e),
     }
 }
 

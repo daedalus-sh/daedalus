@@ -37,6 +37,13 @@ pub fn allow_on(entry: daedalus_agent::core::allow::Entry) -> Result<(), String>
     crate::os::run_elevated(&agent_exe()?, &args, &by_hand).map_err(|e| format!("Not changed: {e}"))
 }
 
+/// `uninstall CHOICE --sure`, the page having shown what goes. This window
+/// closes near its end; it is still open when something stops it before that.
+pub fn uninstall(choice: daedalus_agent::remove::Choice) -> Result<Option<String>, String> {
+    let args = ["uninstall", choice.word(), "--sure"].map(String::from);
+    crate::os::uninstall(&agent_exe()?, &args).map_err(|e| format!("Not removed: {e}"))
+}
+
 /// The service's binary, installed beside the app on every OS.
 pub fn agent_exe() -> Result<PathBuf, String> {
     let me = std::env::current_exe().map_err(|e| format!("locating the app: {e}"))?;
@@ -66,8 +73,7 @@ pub fn pkexec_argv(
 
 /// macOS: osascript's arguments to run the agent as root behind the
 /// administrator prompt, which says `prompt` (the app's install, `pair`,
-/// "Uninstall…"). The script is
-/// fixed; the binary, its arguments and the prompt ride `argv`, and each
+/// taking Daedalus off). The script is fixed; the binary, its arguments and the prompt ride `argv`, and each
 /// word of the command is shell-quoted by AppleScript's `quoted form of`,
 /// so nothing pasted — nor an account's name — is ever spliced
 /// into the script or the shell line. The binary comes first: an absolute

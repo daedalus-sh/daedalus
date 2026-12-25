@@ -21,8 +21,19 @@ pub struct State {
     pub ports: BTreeMap<String, u16>,
     /// Images pulled here.
     pub images: BTreeSet<String>,
+    /// An app being taken away: a cut leaves it here, and it is finished.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub removing: Option<Removing>,
     /// What became of the last thing asked.
     pub last: Option<ContainersLast>,
+}
+
+/// An app that leaves, and whether what it kept goes too.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Removing {
+    pub app: String,
+    pub data: bool,
 }
 
 /// A folder the runner made.

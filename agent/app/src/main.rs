@@ -130,7 +130,8 @@ fn run() -> Result<()> {
             join,
             code,
             report,
-            inventory
+            inventory,
+            removal
         ])
         .register_asynchronous_uri_scheme_protocol("box", |ctx, req, answer| {
             let way = ctx.app_handle().state::<App>().device.way();
@@ -371,6 +372,11 @@ async fn ask_computer(app: AppHandle, what: machine::Asked) -> Result<Option<Str
 #[tauri::command]
 async fn join(app: AppHandle, text: String, tunnel: bool) -> Result<Option<String>, String> {
     apart(move || machine::join(&app.state(), &text, tunnel)).await
+}
+
+#[tauri::command]
+async fn removal(app: AppHandle) -> Result<Value, String> {
+    apart(move || machine::removal(&app.state())).await
 }
 
 #[tauri::command]

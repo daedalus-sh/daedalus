@@ -11,6 +11,9 @@ const TO: &str = "# Daedalus: end";
 /// `text` with these names and no others of ours. Ours is what is between both
 /// marks: with the second one gone, what follows the first may be a person's.
 fn with(text: &str, names: &[String]) -> String {
+    if names.is_empty() && !text.lines().any(|l| l == FROM) {
+        return text.into();
+    }
     let mut out = String::new();
     let mut ours = false;
     let mut left = text.lines();
@@ -40,6 +43,16 @@ fn with(text: &str, names: &[String]) -> String {
         out.push_str(&format!("{TO}\n"));
     }
     out
+}
+
+/// None of ours, or why they are still there.
+#[cfg(target_os = "macos")]
+pub fn none() -> Result<(), String> {
+    say(&[]);
+    match std::fs::read_to_string("/etc/hosts") {
+        Ok(text) if with(&text, &[]) != text => Err("/etc/hosts could not be written".into()),
+        _ => Ok(()),
+    }
 }
 
 /// Nothing is written while it is right already.
@@ -79,6 +92,8 @@ mod tests {
         let one = with(&two, &names(&["photos", "x\n1.2.3.4 bank.example"]));
         assert!(!one.contains("notes") && !one.contains("bank"));
         assert_eq!(with(&one, &[]), own);
+        // A file with nothing of ours is not touched, whatever it ends with.
+        assert_eq!(with("10.0.0.1 nas", &[]), "10.0.0.1 nas");
         // Somebody took our last mark out: their lines are not taken for ours.
         let cut = format!("{}10.0.0.2 tv\n", two.replace(&format!("{TO}\n"), ""));
         let again = with(&cut, &names(&["photos"]));
