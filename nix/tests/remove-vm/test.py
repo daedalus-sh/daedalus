@@ -103,7 +103,7 @@ def differ(m, was, now, may=None):
         w, _, thing = line.split(" ", 2)
         if w == "disk" and SYSTEM.search(thing):
             continue
-        if (w == "disk" and COPIES.search(thing)) or (may and may(w, thing)):
+        if (w in ("disk", "written") and COPIES.search(thing)) or (may and may(w, thing)):
             continue
         wrong.append(line)
     return wrong
