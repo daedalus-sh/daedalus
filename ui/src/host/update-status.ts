@@ -54,9 +54,9 @@ export type UpdateOutcome = FlowOutcome<
   'refused'
 >
 
-// ── the engine and Claude Code pins ─────────────────────────────────────
+// ── the engine's pin ────────────────────────────────────────────────────
 
-type PinStatus = {
+export type EngineUpdateStatus = {
   id: string | null
   state: State
   phase: string
@@ -70,13 +70,44 @@ type PinStatus = {
   /** The lock-bump commit, short. Empty until committed, and after a revert. */
   commit: string | null
 }
-export type EngineUpdateStatus = PinStatus
-export type ClaudeCodeUpdateStatus = PinStatus
 
-/** `engine.update`'s and `claude_code.update`'s answer: the run, or why not. */
+/** `engine.update`'s and `tools.change`'s answer: the run, or why not. */
 export type PinOutcome = FlowOutcome<Record<string, never>, 'refused'>
 
-// ── versions (a game server's or T3 Code's own pins) ────────────────────
+// ── the list of tools ───────────────────────────────────────────────────
+
+export type ToolsUpdateStatus = {
+  id: string | null
+  state: State
+  phase: string
+  error: string
+  /** The change, in words. */
+  what: string
+  tools: string[]
+  commit: string | null
+  rolledBack: boolean
+  startedAt: string | null
+  finishedAt: string | null
+}
+
+/** `tools.update_copy`'s answer: the request its computer's report will name, or why not. */
+export type ToolCopyOutcome = FlowOutcome<Record<string, never>, 'refused'>
+
+/** One change to the list (agent tools/src/list.rs `Change`). */
+export type ToolsChange =
+  | { do: 'update'; tools: Record<string, string> }
+  | { do: 'back'; tool: string }
+  | {
+      do: 'add'
+      tool: string
+      computer: string
+      mode: 'install' | 'take-over'
+      /** Where the list has none yet. */
+      version?: string
+    }
+  | { do: 'remove'; tool: string; computer: string }
+
+// ── versions (a game server's own pins) ────────────────────
 
 type VersionMove = { field: string; binding: string; from: string; to: string }
 

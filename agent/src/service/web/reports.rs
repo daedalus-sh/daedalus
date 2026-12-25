@@ -419,8 +419,6 @@ pub(super) enum S {
     Settings(&'static [&'static str]),
     /// The schema field: exactly this number, or `expected <words> N, got …`.
     Version(f64, &'static str),
-    /// A decoder that never throws (T3 Code's `update`): anything passes.
-    Any,
 }
 pub(super) fn decode(shape: &S, v: Option<&J>, path: &str) -> Decoded {
     match *shape {
@@ -534,7 +532,6 @@ pub(super) fn decode(shape: &S, v: Option<&J>, path: &str) -> Decoded {
             }
             Ok(J::Obj(out))
         }
-        S::Any => Ok(v.cloned().unwrap_or(J::Null)),
         S::Version(expected, words) => match v {
             Some(J::Num(n)) if *n == expected => Ok(J::Num(expected)),
             _ => Err(fail(
@@ -1040,8 +1037,6 @@ pub(super) mod t3 {
             ),
         ),
         ("pendingPairings", ONUM),
-        // `update` never throws: a malformed one is no check, not no reading.
-        ("update", S::Optional(&S::Any, Fallback::Null)),
     ]);
 
     /// The document, decoded, or `None` (no file, unparseable, another
@@ -1178,8 +1173,6 @@ pub(super) mod t3 {
                 r#","counts":{"running":2},"devices":[{"connected":"yes"}]"#
             ))
             .starts_with("How many threads"));
-            // A malformed update is no check, and the reading stands.
-            assert!(say(&doc(r#","counts":{"running":1},"update":7"#)).starts_with("1 thread"));
             // Not the reader, stale or another schema: unknown.
             let off = String::from_utf8(doc(r#","counts":{"running":1}"#)).unwrap();
             assert!(say(off

@@ -2,7 +2,7 @@
 //
 // One file per board: remote-control-board, sign-in-board, connection-board,
 // roster/ (the session roster — board, row, tone tables), controls/ (the
-// three verbs with state machines behind them), verdicts.ts (the pure
+// two verbs with state machines behind them), verdicts.ts (the pure
 // helpers), shared.ts (what several of them spell alike), shotter.tsx.
 //
 // The import rule every file here follows. Values come from server/claude —
@@ -14,6 +14,7 @@
 // verdicts.ts beside the view, and why each host status's idle shape is
 // restated beside the control that polls it.
 
+import { Link } from '@tanstack/react-router'
 import type { ClaudeData } from '../../lib/dashboard/claude'
 import type { VersionGap } from '../../lib/dashboard/github'
 import { DASH, duration, num, text } from '../../lib/format'
@@ -26,9 +27,8 @@ import { In } from '../service/parts'
 import { ServiceHead } from '../service-head'
 import { CAPTION, EMPTY, FOOT, MONO, NOTE } from '../tokens'
 import { Button } from '../ui/button'
-import { Board, BoardGrid, Chip, Stat, StatStrip } from '../viz'
+import { BoardGrid, Chip, Stat, StatStrip } from '../viz'
 import { ConnectionBoard } from './connection-board'
-import { UpdateClaudeCodeControl } from './controls/update-claude-code'
 import { RemoteControlBoard } from './remote-control-board'
 import { RosterBoard } from './roster/board'
 import { SignInBoard } from './sign-in-board'
@@ -77,16 +77,6 @@ export function ClaudeView({ data }: { data: ClaudeData }) {
 
         <SignInBoard credentials={facts.credentials} reporting={data.reporting} />
 
-        <In part="changed">
-          <Board title="Update" span={12}>
-            <UpdateClaudeCodeControl
-              pinned={facts.cli.version}
-              latest={data.gap.latest}
-              behind={data.gap.behind.length}
-            />
-          </Board>
-        </In>
-
         <ClaudeReleases gap={data.gap} note={verdict.note} />
 
         {/* The link's history is a feed, so a table under its own heading. */}
@@ -119,20 +109,20 @@ function ClaudeHead({ data, verdict }: { data: ClaudeData; verdict: Verdict }) {
         {
           k: 'Remote Control reports',
           v: facts.remote.version,
-          note: 'printed at start by the running process, not the pin',
+          note: 'printed at start by the running process, not the one installed',
         },
         {
-          k: 'Flake holds',
+          k: 'Installed',
           v: facts.cli.version,
           note:
             facts.remote.version !== null && facts.remote.version !== facts.cli.version
-              ? 'a rebuild landed this and nothing restarted onto it'
-              : 'what nixos-rebuild built',
+              ? 'installed, and nothing restarted onto it'
+              : 'what the list of tools put there',
         },
         {
           k: 'Latest release',
           v: data.gap.latest,
-          note: 'Update Claude Code, on the Remote control board, is what moves the pin',
+          note: 'moved from Tools, for every computer at once',
         },
       ]}
       lede={
@@ -240,15 +230,9 @@ function ClaudeReleases({ gap, note }: { gap: VersionGap; note: string }) {
       foot={
         <>
           <p className={FOOT}>
-            The store binary cannot update itself — it is sealed with{' '}
-            <span className={MONO}>DISABLE_UPDATES</span>, because{' '}
-            <span className={MONO}>claude update</span> would leave it alone and build a second,
-            native install nothing reverts. <b>Update Claude Code</b> above is the supported move:
-            it pins the release manifest in the engine, signature-checked, and rebuilds onto it. The
-            weekly <span className={MONO}>flake-autoupgrade.timer</span> gets there on its own
-            whenever nixpkgs does. A rebuild restarts Daedalus, not Remote Control, which is a user
-            unit of its own, so a switch never ends a session — and so it keeps running the old
-            binary until a reboot or the restart above.
+            Its version is on the list of <Link to="/computers/tools">tools</Link>, the same on
+            every computer, so it does not update itself. A new one never ends a session: Remote
+            Control keeps the old one until the restart above.
           </p>
           {note !== '' && <p className={CAPTION}>{note}</p>}
         </>

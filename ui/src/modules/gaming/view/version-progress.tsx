@@ -38,17 +38,14 @@ export function VersionProgress({
   status: s,
   running,
   refusal,
-  phases,
 }: {
   /** The fleet.versionPins id this tab moves. */
   target: string
   status: VersionUpdateStatus
   running: boolean
   refusal: string | null
-  /** A phase said differently for this target: one whose switch restarts nothing, say. */
-  phases?: Record<string, string>
 }) {
-  const phase = (p: string) => phases?.[p] ?? PHASE[p] ?? p
+  const phase = (p: string) => PHASE[p] ?? p
   if (refusal !== null)
     return (
       <p role="alert" className={cn(NOTE, 'm-0 text-danger-ink')}>

@@ -41,6 +41,7 @@ export type {
   Playing,
   RunList,
   SessionAction,
+  ToolsPage,
   Verdict,
   WaitingList,
 } from '../host/controller/generated'
@@ -50,11 +51,13 @@ export type { ApplyPlan, PendingApply } from '../host/pending-apply'
 export type { RootAnswer } from '../host/root'
 export type { SessionHostLine } from '../host/session-host'
 export type {
-  ClaudeCodeUpdateStatus,
   EngineUpdateStatus,
   ImageUpdateStatus,
   PinOutcome,
   RebootAnswer,
+  ToolCopyOutcome,
+  ToolsChange,
+  ToolsUpdateStatus,
   UpdateOutcome,
   VersionOutcome,
   VersionUpdateStatus,

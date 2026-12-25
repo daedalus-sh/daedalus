@@ -65,7 +65,6 @@ export type Ask =
   | {
       do:
         | 'check_updates'
-        | 'update_claude'
         | 'restart_claude'
         | 'open_logs'
         | 'open_claude_log'

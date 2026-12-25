@@ -57,12 +57,7 @@ function Claude({ v }: { v: View }) {
   const r = claude?.report ?? null
   const [tone, state] = CLAUDE[c?.state ?? 'off']
   const env = r?.server.environment_id ?? null
-  const asked =
-    s?.claude_restart_requested === true
-      ? 'It was asked to restart.'
-      : s?.claude_update_requested === true
-        ? 'It was asked to update.'
-        : null
+  const asked = s?.claude_restart_requested === true ? 'It was asked to restart.' : null
   const on = c !== null && c.state !== 'off'
   const settings = deviceTo(here === null ? d.node.id : null, 'settings')
   const stale =
@@ -136,25 +131,10 @@ function Claude({ v }: { v: View }) {
           {
             k: 'Its command',
             v: <Code>{r.path}</Code>,
-            ...(r.install_method === null ? {} : { sub: `The ${r.install_method} install.` }),
           },
           ...(env === null ? [] : [{ k: 'At claude.ai', code: env }]),
           ...(r.log === null ? [] : [{ k: 'Its log', v: <Code>{r.log}</Code> }]),
           ...(r.pid === null ? [] : [{ k: 'Process', v: num(r.pid) }]),
-          ...(r.last_update === null
-            ? []
-            : [
-                {
-                  k: 'Last update',
-                  v: <Ago at={r.last_update.at} />,
-                  sub:
-                    r.last_update.from !== null &&
-                    r.last_update.to !== null &&
-                    r.last_update.from !== r.last_update.to
-                      ? `${r.last_update.from} to ${r.last_update.to}. ${r.last_update.detail}`
-                      : r.last_update.detail,
-                },
-              ]),
         ]),
   ]
   return (
@@ -203,13 +183,6 @@ function Claude({ v }: { v: View }) {
                 <>
                   <NodeCommandButton
                     id={d.node.id}
-                    command="claude_update"
-                    label="Update Claude"
-                    doing="Asking it"
-                    done="Claude is updating there."
-                  />
-                  <NodeCommandButton
-                    id={d.node.id}
                     command="claude_restart"
                     label="Restart"
                     doing="Asking it"
@@ -217,17 +190,12 @@ function Claude({ v }: { v: View }) {
                     note="Restarting ends its sessions."
                     ask={RESTARTS}
                   />
+                  <Button asChild size="sm" variant="ghost">
+                    <Link to="/computers/tools">Its version</Link>
+                  </Button>
                 </>
               ) : (
                 <>
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    disabled={here.busy}
-                    onClick={() => here.ask({ do: 'update_claude' })}
-                  >
-                    Update Claude
-                  </Button>
                   <Button
                     size="sm"
                     variant="outline"

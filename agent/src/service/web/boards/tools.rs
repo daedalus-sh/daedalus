@@ -532,7 +532,6 @@ pub(super) async fn t3code(f: &Facts) -> Load {
     };
     let now = now_ms();
     let reading = reports::t3::reading(bytes.as_deref(), now);
-    let version_status = answer(f, super::super::mcp::browser::version_status_entry).await?;
     let (committed, desired) =
         super::super::site::roster("modules.hiddenProjects", "t3code").await?;
     let status = field(&reading, "status").filter(|v| !matches!(v, J::Null));
@@ -564,7 +563,6 @@ pub(super) async fn t3code(f: &Facts) -> Load {
         ("installed", installed),
         ("reading", reading),
         ("gap", gap),
-        ("versionStatus", version_status),
         (
             "restartConfirm",
             s(&reports::t3::restart_confirm(bytes.as_deref(), now)),
