@@ -213,7 +213,9 @@ export function RemoveApp({
                     disabled={busy}
                     onClick={() =>
                       setAsking({
-                        title: runs ? `Remove ${app.name} and its data?` : `Remove the data of ${app.name}?`,
+                        title: runs
+                          ? `Remove ${app.name} and its data?`
+                          : `Remove the data of ${app.name}?`,
                         detail: `${found} Nothing brings it back.`,
                         yes: runs ? 'Remove both' : 'Remove its data',
                         go: () => go(true),
