@@ -11,7 +11,7 @@
 //! - every app the box builds, `<owner>/<name>` (the registry as applied,
 //!   which the unit is handed sorted, as `listAppNames` sorts it), but the
 //!   control plane's own reserved name;
-//! - the engine, when its owner is the site's owner or an account whose
+//! - the engine, when its account (by number) is the site's owner or one whose
 //!   installation the box trusts and holds a token for;
 //! - every off-box project naming a repository (`deploy::offbox::load`,
 //!   the same port Settings › Projects reads), GitHub Pages and Vercel.
@@ -23,7 +23,7 @@
 //! Every request goes through `curl`, its credential on stdin as a config
 //! line, never in argv. Root runs both, from the minter alone.
 use anyhow::{bail, Context, Result};
-use daedalus_deploy::github_app::{Installation, Snapshot};
+use daedalus_deploy::github_app::{Installation, Snapshot, TrustedAccount};
 use daedalus_deploy::offbox::{self, Failure, Got, OffboxHost};
 use daedalus_deploy::sweep::GhAnswer;
 use daedalus_queries::actions::tabs::{FileText, FilesDoc, RepoFiles};
@@ -36,8 +36,6 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-/// The engine's own repository.
-pub const ENGINE_REPO: &str = daedalus_names::REPO;
 const GITHUB_API: &str = "https://api.github.com";
 const GITHUB_API_VERSION: &str = "2022-11-28";
 /// ghFetch's one try.
@@ -73,11 +71,28 @@ fn slug(s: &str) -> bool {
     s.split_once('/').is_some_and(|(a, b)| part(a) && part(b))
 }
 
+/// The engine's repository under its account's current name, when the account
+/// is the owner or one the box trusts. By number: the account can be renamed.
+fn engine_repo(owner: Option<&TrustedAccount>, others: &[Installation]) -> Option<String> {
+    let engine: i64 = daedalus_names::REPO_OWNER_ID.parse().ok()?;
+    let (_, name) = daedalus_names::REPO.split_once('/')?;
+    owner
+        .into_iter()
+        .chain(
+            others
+                .iter()
+                .filter(|i| i.state == "ok")
+                .filter_map(|i| i.account.as_ref()),
+        )
+        .find(|a| a.id == engine)
+        .map(|a| format!("{}/{name}", a.login))
+}
+
 /// `knownRepos`, from what it reads.
 pub fn known(
     owner: &str,
+    engine: Option<String>,
     apps: &[String],
-    others: &[Installation],
     projects: &[Option<String>],
 ) -> Vec<Watched> {
     let mut out: Vec<Watched> = Vec::new();
@@ -93,16 +108,8 @@ pub fn known(
             add(format!("{owner}/{name}"), Kind::App);
         }
     }
-    let engine_owner = ENGINE_REPO.split('/').next().unwrap_or("").to_lowercase();
-    let owns = owner.to_lowercase() == engine_owner
-        || others.iter().any(|i| {
-            i.state == "ok"
-                && i.account
-                    .as_ref()
-                    .is_some_and(|a| a.login.to_lowercase() == engine_owner)
-        });
-    if owns {
-        add(ENGINE_REPO.into(), Kind::Engine);
+    if let Some(repo) = engine {
+        add(repo, Kind::Engine);
     }
     for repo in projects.iter().flatten() {
         if slug(repo) {
@@ -460,9 +467,10 @@ pub fn run(args: &[String]) -> Result<()> {
         vercel,
     };
     let others = host.others().1;
+    let engine = engine_repo(host.primary().data.account.as_ref(), &others);
     let list = offbox::load(&mut host);
     let projects: Vec<Option<String>> = list.sites.into_iter().map(|s| s.repo).collect();
-    let repos = known(&owner, &apps, &others, &projects);
+    let repos = known(&owner, engine, &apps, &projects);
     let out = serde_json::json!({ "version": 1, "repos": repos });
     println!("{out}");
     Ok(())
@@ -738,7 +746,6 @@ pub fn files_run(args: &[String]) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use daedalus_deploy::github_app::TrustedAccount;
 
     #[test]
     fn installation_version_belongs_to_the_envelope() {
@@ -755,12 +762,16 @@ mod tests {
     }
 
     fn inst(login: &str, state: &str) -> Installation {
+        account(login, 1, state)
+    }
+
+    fn account(login: &str, id: i64, state: &str) -> Installation {
         Installation {
             state: state.into(),
             installation_id: Some(7),
             account: Some(TrustedAccount {
                 login: login.into(),
-                id: 1,
+                id,
             }),
             ..no_installation()
         }
@@ -776,23 +787,39 @@ mod tests {
             Some("bad slug/x".into()),
             Some("santree-ai/santree".into()),
         ];
-        let got = known("owner", &apps, &[inst("uru-sh", "ok")], &projects);
+        let got = known("owner", Some("new-name/engine".into()), &apps, &projects);
         let names: Vec<_> = got.iter().map(|w| (w.full_name.as_str(), w.kind)).collect();
         assert_eq!(
             names,
             [
                 ("owner/anansi", Kind::App),
                 ("owner/iris", Kind::App),
-                (ENGINE_REPO, Kind::Engine),
+                ("new-name/engine", Kind::Engine),
                 ("santree-ai/santree", Kind::Project),
             ]
         );
-        // An untrusted installation of the engine's account does not count.
-        let got = known("owner", &[], &[inst("uru-sh", "untrusted")], &[]);
-        assert!(got.is_empty());
-        // The engine's own owner always watches it.
-        let got = known("Daedalus-SH", &[], &[], &[]);
-        assert_eq!(got[0].full_name, ENGINE_REPO);
+    }
+
+    #[test]
+    fn the_engine_is_found_by_its_accounts_number() {
+        let engine: i64 = daedalus_names::REPO_OWNER_ID.parse().unwrap();
+        let (login, name) = daedalus_names::REPO.split_once('/').unwrap();
+        let renamed = Some(format!("new-name/{name}"));
+        assert_eq!(
+            engine_repo(None, &[account("new-name", engine, "ok")]),
+            renamed
+        );
+        let owner = TrustedAccount {
+            login: "new-name".into(),
+            id: engine,
+        };
+        assert_eq!(engine_repo(Some(&owner), &[]), renamed);
+        // Somebody else under the old name, and an account nobody trusts.
+        assert_eq!(engine_repo(None, &[account(login, engine + 1, "ok")]), None);
+        assert_eq!(
+            engine_repo(None, &[account(login, engine, "untrusted")]),
+            None
+        );
     }
 
     #[test]

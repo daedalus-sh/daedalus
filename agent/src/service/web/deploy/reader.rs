@@ -210,6 +210,32 @@ fn others(file: Option<&Value>) -> Vec<Installation> {
         .unwrap_or_default()
 }
 
+/// What GitHub calls the App's owner now, from the last facts the reader gave:
+/// the host picks that installation by the account's number, so a rename needs
+/// no rebuild.
+static OWNER: std::sync::RwLock<Option<String>> = std::sync::RwLock::new(None);
+
+fn owner_login(facts: Option<&Value>) -> Option<String> {
+    let facts = facts.filter(|f| f.get("published") == Some(&Value::Bool(true)))?;
+    let login = facts.get("owner")?.get("document")?.get("account")?;
+    let login = login.get("login")?.as_str()?;
+    daedalus_deploy::github_app::login_ok(login).then(|| login.to_owned())
+}
+
+fn note_owner(facts: Option<&Value>) {
+    if let Some(login) = owner_login(facts) {
+        *OWNER.write().unwrap_or_else(|p| p.into_inner()) = Some(login);
+    }
+}
+
+/// The owner's current name; the configuration's, the last one known, until
+/// the reader has said.
+pub(in crate::service::web) fn owner_name() -> Option<String> {
+    let live = OWNER.read().unwrap_or_else(|p| p.into_inner()).clone();
+    live.or_else(|| std::env::var("DAEDALUS_DEPLOY_GITHUB_OWNER").ok())
+        .filter(|v| !v.is_empty())
+}
+
 // ── the host ───────────────────────────────────────────────────────────────
 
 /// The off-box platforms through the reader; [`Unsourced`] without one. The
@@ -236,6 +262,7 @@ impl Reader {
             if got.is_none() {
                 Unsourced::note("deploy-reader");
             }
+            note_owner(got.as_ref());
             self.facts = Some(got);
         }
         self.facts.as_ref().and_then(Option::as_ref)
@@ -640,6 +667,26 @@ fn encode_component(s: &str) -> String {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn the_owners_name_is_the_one_github_says_now() {
+        let said = |v| owner_login(Some(&v));
+        let doc = json!({"account":{"login":"new-name","id":12}});
+        assert_eq!(
+            said(json!({"published":true,"owner":{"document":doc}})).as_deref(),
+            Some("new-name")
+        );
+        assert_eq!(
+            said(json!({"published":false,"owner":{"document":doc}})),
+            None
+        );
+        assert_eq!(said(json!({"published":true,"owner":null})), None);
+        let odd = json!({"account":{"login":"a/b","id":12}});
+        assert_eq!(
+            said(json!({"published":true,"owner":{"document":odd}})),
+            None
+        );
+    }
 
     #[test]
     fn webhook_uses_only_positive_ids_from_fresh_owner_metadata() {

@@ -172,7 +172,10 @@ pub(super) fn apply_entry(_: &Context, value: Value) -> Boxed<'_> {
 pub(super) fn site_entry(_: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         super::operations::ignored(input);
-        output(&identity(|name| std::env::var(name).ok()))
+        output(&identity(|name| match name {
+            "DAEDALUS_DEPLOY_GITHUB_OWNER" => super::deploy::owner_name(),
+            _ => std::env::var(name).ok(),
+        }))
     })
 }
 

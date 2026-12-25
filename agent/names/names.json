@@ -5,6 +5,7 @@
   "tray": "daedalus-agent-tray",
   "controller": "daedalus-controller",
   "repo": "uru-sh/daedalus",
+  "repoOwnerId": "353546900",
   "site": "daedalus.toscanini.me",
   "meet": "meet.toscanini.me",
   "tap": "santiagotoscanini/tap",

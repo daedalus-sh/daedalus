@@ -333,10 +333,7 @@ pub(in crate::service::web) fn clone_workspace_entry(_: &Context, input: Value) 
         };
         owned::execute_root(move |ledger, actor| {
             // A missing binding cannot authorize the fallback owner's repositories.
-            let owner = std::env::var("DAEDALUS_DEPLOY_GITHUB_OWNER")
-                .ok()
-                .filter(|s| !s.is_empty())
-                .ok_or(OpError::Failed)?;
+            let owner = super::reader::owner_name().ok_or(OpError::Failed)?;
             let sites = repos();
             let apps = ledger.owned_apps().map_err(|_| OpError::Failed)?;
             Ok(verbs::workspace_clone(&owner, &apps, &sites, &repo, actor))

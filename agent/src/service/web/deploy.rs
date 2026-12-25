@@ -34,6 +34,7 @@ pub(super) mod served;
 mod settlement;
 pub(super) mod site_state;
 pub(crate) use apply_inputs::read as apply_inputs;
+pub(super) use reader::owner_name;
 /// The version of the picture taken of an app's page, none when there is none.
 pub(super) fn picture_of(name: &str) -> Option<String> {
     match files::deploy_shot(name).get("v") {
@@ -58,7 +59,7 @@ pub(super) fn site() -> Site {
     let bound = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
     let base_domain = bound("DAEDALUS_DEPLOY_BASE_DOMAIN").unwrap_or_else(|| "localhost".into());
     Site {
-        owner: bound("DAEDALUS_DEPLOY_GITHUB_OWNER").unwrap_or_else(|| "unknown-owner".into()),
+        owner: reader::owner_name().unwrap_or_else(|| "unknown-owner".into()),
         registry_host: bound("DAEDALUS_DEPLOY_REGISTRY_HOST")
             .unwrap_or_else(|| format!("registry.{base_domain}")),
         base_domain,
