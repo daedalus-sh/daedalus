@@ -1,8 +1,9 @@
 import { Link } from '@tanstack/react-router'
-import type { StatusDocument } from '../../host/controller/generated'
+import type { AllowSwitch, StatusDocument } from '../../host/controller/generated'
 import { deviceTo } from '../shell/open'
 import { Switch } from '../ui/switch'
-import { Group, PLACE, Setting } from './kit'
+import { checksOf, stops } from './checks'
+import { Fold, Group, Lines, PLACE, Setting } from './kit'
 import type { View } from './view'
 
 // What a computer lets the server have of it. Joining gives nothing: its owner switches each thing on,
@@ -44,12 +45,15 @@ export function Allowed({ v: { d, here } }: { v: View }) {
           own?.doing == null
             ? [x.what, ...(own?.apps ?? []).flatMap((a) => a.without)].join(' ')
             : `${own.doing}.`
+        const stop = stops(x)
+        // What is off is no failure: it says why it cannot be switched on, quietly.
+        const failed = (own === null ? null : wrong) ?? (x.on ? stop : null)
         return (
           <Setting
             key={x.entry}
             name={x.label}
-            what={what}
-            {...(own === null || wrong === null ? {} : { wrong })}
+            what={x.on || stop === null ? what : `${what} ${stop}`}
+            {...(failed === null ? {} : { wrong: failed })}
           >
             {here === null ? (
               <span className="text-body text-muted-foreground">{x.on ? 'On' : 'Off'}</span>
@@ -57,14 +61,38 @@ export function Allowed({ v: { d, here } }: { v: View }) {
               <Switch
                 aria-label={x.label}
                 checked={x.on}
-                disabled={here.busy || !here.c.mayChange}
+                disabled={here.busy || !here.c.mayChange || (!x.on && stop !== null)}
                 onCheckedChange={(on) => here.ask({ do: 'allow', entry: x.entry, on })}
               />
             )}
           </Setting>
         )
       })}
+      <Needs switches={switches} />
     </Group>
+  )
+}
+
+/** All that was looked at, with what was found. */
+function Needs({ switches }: { switches: AllowSwitch[] }) {
+  const looked = switches.filter((x) => checksOf(x).length > 0)
+  if (looked.length === 0) return null
+  return (
+    <Fold title="What they need" className="border-border border-t pt-2">
+      {looked.map((x) => (
+        <section key={x.entry} className="mt-3">
+          <h3 className="m-0 text-ui text-muted-foreground">{x.label}</h3>
+          <Lines
+            rows={checksOf(x).map((c) => ({
+              id: c.id,
+              k: c.name,
+              v: c.found ?? 'Could not be read',
+              sub: `Needs ${c.needs}`,
+            }))}
+          />
+        </section>
+      ))}
+    </Fold>
   )
 }
 
