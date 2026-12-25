@@ -146,6 +146,11 @@
             ;
           engine = self;
         };
+      partsTest = import ./nix/tests/parts-vm.nix {
+        inherit pkgs discover;
+        host = mkTestHost ./nix/tests/all-modules;
+        agent = self.packages.${system}.daedalus-agent;
+      };
     in
     {
       # `nix/` as a path, for a host that still keeps stacks of its own and
@@ -181,6 +186,9 @@
           host = mkTestHost ./nix/tests/all-modules;
           agent = self.packages.${system}.daedalus-agent;
         };
+        # An app of three parts, as NixOS runs it and as the agent does.
+        vmtest-parts-nixos = partsTest.nixos;
+        vmtest-parts-agent = partsTest.agent;
         vmtest-first-start = import ./nix/tests/first-start-vm.nix {
           inherit pkgs;
           host = mkTestHost ./nix/tests/example-host;
