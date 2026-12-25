@@ -105,6 +105,11 @@ pub fn sample() -> Dashboard {
             apps: vec![crate::node::containers::ContainerApp {
                 id: "metube".into(),
                 name: "MeTube".into(),
+                version: Some("2026.12.17".into()),
+                newer: Some(crate::node::containers::ContainerNewer {
+                    version: "2026.12.24".into(),
+                    changes_data: true,
+                }),
                 waiting: None,
                 without: Vec::new(),
                 runs: vec![crate::node::containers::ContainerRun {

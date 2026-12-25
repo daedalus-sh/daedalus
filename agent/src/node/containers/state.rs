@@ -41,6 +41,9 @@ pub struct ContainersLast {
     pub id: u32,
     pub ok: bool,
     pub said: String,
+    /// The app it was about, when it was one's update.
+    #[serde(default)]
+    pub app: Option<String>,
 }
 
 /// The plan of a machine that runs nothing.

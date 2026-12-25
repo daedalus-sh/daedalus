@@ -114,6 +114,12 @@ pub(super) fn handle(
         }
         R::ContainersPlan(p) => containers_plan(shared, peer, &p),
         R::ContainersUndo => containers_ask(shared, peer, crate::node::containers::Ask::Undo),
+        // The person's own press: the version is the list's to say, not theirs.
+        R::ContainersUpdate(p) => {
+            containers_here(shared)?;
+            changes(peer)?;
+            containers_put(shared, crate::node::containers::Ask::Update(p.app))
+        }
         R::ContainersRemove => containers_remove(shared, peer),
         R::ContainersPlace(p) => {
             containers_ask(shared, peer, crate::node::containers::Ask::Place(p))
@@ -364,6 +370,10 @@ fn containers_ask(
     ask: crate::node::containers::Ask,
 ) -> Result<Value, ApiError> {
     root_s(shared, peer)?;
+    containers_put(shared, ask)
+}
+
+fn containers_put(shared: &Shared, ask: crate::node::containers::Ask) -> Result<Value, ApiError> {
     let id = shared
         .containers
         .ask(ask)

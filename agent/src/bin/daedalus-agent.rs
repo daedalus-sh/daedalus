@@ -127,6 +127,7 @@ fn print_help() {
          tools pick NAME FILE | forget NAME\n                       which file a tool is on this computer, when it was not found\n  \
          containers on|off|status\n                       (Linux, macOS) whether this computer runs apps for your home, and which run\n  \
          containers check FILE | apply FILE | undo\n                       (Linux, macOS; root) a computer's plan: could it run, run it, go back\n  \
+         containers update APP\n                       (Linux, macOS) move an app to its newer tested version, or back if it does not start\n  \
          containers place APP FOLDER [PATH]\n                       (Linux, macOS; root) where a folder of an app is kept, and on which disk;\n                       without PATH, with Daedalus again. Nothing is moved\n  \
          containers network APP on|off\n                       (Linux, macOS) whether anyone on your home network can open an app\n  \
          containers remove\n                       (macOS, root) as off, and all the apps kept is gone too\n  \
@@ -777,7 +778,7 @@ fn allow_cmd(args: &[String]) -> Result<()> {
 /// machine (node/containers/). The service does the work; this waits for it.
 fn containers_cmd(args: &[String]) -> Result<()> {
     use daedalus_agent::core::status::StatusDocument;
-    use daedalus_agent::ipc::local::{call, NetworkParams, PlanParams, SwitchParams};
+    use daedalus_agent::ipc::local::{call, AppParams, NetworkParams, PlanParams, SwitchParams};
     use daedalus_agent::node::containers::{ContainersReport, PlaceAsk};
     config::load_for_user()?;
     let look = || -> Result<ContainersReport> {
@@ -848,6 +849,7 @@ fn containers_cmd(args: &[String]) -> Result<()> {
             })))?
         }
         ["undo"] => call(&LocalRequest::ContainersUndo)?,
+        ["update", app] => call(&LocalRequest::ContainersUpdate(AppParams { app: app.into() }))?,
         ["place", app, folder] | ["place", app, folder, _] => {
             call(&LocalRequest::ContainersPlace(PlaceAsk {
                 app: app.into(),
@@ -856,7 +858,7 @@ fn containers_cmd(args: &[String]) -> Result<()> {
             }))?
         }
         _ => bail!(
-            "usage: daedalus-agent containers on|off|status|check FILE|apply FILE|undo|remove|place APP FOLDER [PATH]|network APP on|off"
+            "usage: daedalus-agent containers on|off|status|check FILE|apply FILE|undo|update APP|remove|place APP FOLDER [PATH]|network APP on|off"
         ),
     };
     let last = |r: &ContainersReport| r.last.clone().filter(|l| l.id == id);

@@ -64,6 +64,7 @@ pub mod calls;
 mod render;
 mod runner;
 mod state;
+pub mod tested;
 
 pub use render::PORTS;
 pub use runner::{Containers, Look, Machine, Ready};
@@ -276,6 +277,8 @@ pub enum Ask {
     Check(Plan),
     Apply(Plan),
     Undo,
+    /// One app on the newer version a server has proven.
+    Update(String),
     /// A folder of an app is at this path, or in the Daedalus folder again.
     Place(PlaceAsk),
 }
@@ -310,6 +313,12 @@ pub struct ContainersReport {
 pub struct ContainerApp {
     pub id: String,
     pub name: String,
+    /// The version it runs, as its maker calls it; null when its image does not say.
+    #[serde(default)]
+    pub version: Option<String>,
+    /// A newer one that is tested and has a build for this processor.
+    #[serde(default)]
+    pub newer: Option<ContainerNewer>,
     /// What it waits for before it starts, in a person's words.
     pub waiting: Option<String>,
     /// What it runs without here, one sentence for each.
@@ -317,6 +326,15 @@ pub struct ContainerApp {
     pub without: Vec<String>,
     pub runs: Vec<ContainerRun>,
     pub addresses: Vec<ContainerAddress>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ContainerNewer {
+    pub version: String,
+    /// It may change what the app keeps, so that the version before cannot
+    /// read it any more.
+    pub changes_data: bool,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -430,6 +448,8 @@ fn report<M: Machine>(r: &mut Containers<M>, problem: Option<String>) -> Contain
         out.apps.push(ContainerApp {
             id: id.clone(),
             name: a.name.clone(),
+            version: r.tested.version(id, a),
+            newer: r.tested.newer(id, a, r.m.architecture()),
             waiting: r.waiting.get(id).cloned(),
             without: a.goes_without(),
             runs: a
@@ -589,14 +609,15 @@ fn able(r: &mut Containers<os::Podman>) -> Result<(), String> {
     r.m.ready()?;
     if r.recover()? {
         tracing::warn!("containers: a plan was interrupted; what ran before runs again");
-        let id = r.state.last.as_ref().map_or(0, |l| l.id);
+        let was = r.state.last.take();
         let said = "It was interrupted. What ran before runs again.".into();
         remember(
             r,
             ContainersLast {
-                id,
+                id: was.as_ref().map_or(0, |l| l.id),
                 ok: false,
                 said,
+                app: was.and_then(|l| l.app),
             },
         );
     }
@@ -642,13 +663,22 @@ fn remember<M: Machine>(r: &mut Containers<M>, last: ContainersLast) {
 /// not up (a check may have brought another Linux), or nothing is to run now.
 fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) -> bool {
     let hub = &shared.containers;
+    let updating = match &ask {
+        Ask::Update(id) => format!("Updating {}", r.called(id)),
+        _ => String::new(),
+    };
     let (doing, done) = match &ask {
         Ask::Check(_) => ("Checking", "This computer can run it."),
         Ask::Apply(_) => ("Starting", "It runs."),
         Ask::Undo => ("Going back", "What ran before runs again."),
+        Ask::Update(_) => (updating.as_str(), "It runs the newer version."),
         Ask::Place(_) => ("Looking at the folder", "Recorded. Nothing was moved."),
     };
     hub.doing(Some(doing));
+    let app = match &ask {
+        Ask::Update(app) => Some(app.clone()),
+        _ => None,
+    };
     // What is found of it when it does not get to the end.
     let cut = "It was interrupted before it was done.".into();
     remember(
@@ -657,12 +687,14 @@ fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) ->
             id,
             ok: false,
             said: cut,
+            app: app.clone(),
         },
     );
     // Before a Mac brings its Linux for it.
     let may = match &ask {
         Ask::Check(p) | Ask::Apply(p) => r.may_add(p),
         Ask::Undo | Ask::Place(_) => Ok(()),
+        Ask::Update(app) => r.updated(app).and_then(|p| r.may_add(&p)),
     };
     let did = may.and_then(|()| able(r)).and_then(|()| match ask {
         Ask::Check(p) => r.check(&p).and_then(|_| r.waits(&p)),
@@ -671,6 +703,7 @@ fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) ->
             .and_then(|_| r.apply())
             .map(|()| r.waiting.clone()),
         Ask::Undo => r.undo().map(|()| r.waiting.clone()),
+        Ask::Update(app) => r.update(&app).map(|()| r.waiting.clone()),
         Ask::Place(p) => r
             .place(&p.app, &p.folder, p.at.as_deref())
             .map(|()| r.waiting.clone()),
@@ -685,6 +718,7 @@ fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) ->
                 format!("{said} {app}: {why}")
             }),
         },
+        app,
     };
     remember(r, last);
     if !switched_on() {

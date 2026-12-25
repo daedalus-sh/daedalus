@@ -4,8 +4,8 @@ use daedalus_agent::core::allow::Entry;
 use daedalus_agent::core::dashboard::DashboardParams;
 use daedalus_agent::core::logring;
 use daedalus_agent::ipc::local::{
-    call, call_within, AllowParams, ApplyParams, LocalRequest, NetworkParams, SwitchParams,
-    DEADLINE,
+    call, call_within, AllowParams, AppParams, ApplyParams, LocalRequest, NetworkParams,
+    SwitchParams, DEADLINE,
 };
 use daedalus_agent::meeting::{
     join::{is_code, AnswerParams, CodeParams, Stage, View as Meet},
@@ -101,6 +101,8 @@ pub enum Asked {
     },
     /// One of its apps is open to the home network, or not.
     AppNetwork(NetworkParams),
+    /// One of its apps moves to its newer tested version.
+    AppUpdate(AppParams),
     /// Which file a tool is here; none forgets the one picked.
     PickTool {
         tool: String,
@@ -176,6 +178,7 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
             return switch(&LocalRequest::AllowSet(AllowParams { entry, on }));
         }
         Asked::AppNetwork(p) => return switch(&LocalRequest::FrontNetwork(p)),
+        Asked::AppUpdate(p) => return switch(&LocalRequest::ContainersUpdate(p)),
         // The person's own file, in the person's own process.
         Asked::PickTool { tool, file } => {
             use daedalus_agent::tools;
