@@ -48,58 +48,9 @@ let
     grafanaVars
     ;
 
-  # The first half of the `claude-code-update` verb (agent/updates claude.rs,
-  # with host/claude-run.sh carrying out its effects): moving the Claude Code
-  # pin this box's CLI is built from, in the ENGINE —
-  # `nix/platform/claude-code/manifest.zst.json`, which platform/claude-code/
-  # seals with DISABLE_UPDATES so that nothing else can move it. Run by
-  # updateScript as its child; the clone's path is read from the lock at run
-  # time, never from nix.
-  pinScript = mkAgent {
-    name = "daedalus-claude-code-pin";
-    # SC2016: the effects and replies are jq programs ($key, $e … are
-    # jq's variables, host/maintenance-run.sh), as in build-agent.nix.
-    excludeShellChecks = [ "SC2016" ];
-    runtimeInputs = [
-      pkgs.jq
-      pkgs.git
-      pkgs.curl
-      pkgs.gnupg # the release manifest's detached signature
-      pkgs.gnugrep
-      pkgs.util-linux # setpriv, flock
-      pkgs.coreutils
-      pkgs.gawk # lib.sh log_errtail
-      pkgs.openssh # git push, as the operator
-    ];
-    vars =
-      operatorHomeVars
-      // commitVars
-      // {
-        UPDATE_KIND = "claude-code";
-        MAINTENANCE_MODE = if config.fleet.daedalus.claudeCheckOnly then "check" else "update";
-        VERBS_DIR = verbsDir;
-        FLAKE = config.fleet.config.repo;
-        SITE_DIR = config.fleet.site.path;
-        HOSTNAME = config.networking.hostName;
-        # The workspace lock the clone is mutated under (host/lib.sh).
-        WORKSPACES_DIR = workspacesDir;
-      };
-    files = [
-      ./host/lib.sh
-      ./host/update-site.sh
-      ./host/maintenance-run.sh
-      ./host/claude-run.sh
-    ];
-  };
-
-  pinReaper = mkUpdateReaper {
-    name = "daedalus-claude-code-pin-reaper";
-    statusFile = "claude-code-update-status.json";
-    nextSteps = "Check `journalctl -u 'daedalus-engine-update@*'` and `git log` in the engine clone before retrying";
-  };
   updateScript = mkAgent {
     name = "daedalus-engine-update";
-    # SC2016: jq programs, as for the pin above.
+    # SC2016: the effects and replies are jq programs, as in build-agent.nix.
     excludeShellChecks = [ "SC2016" ];
     runtimeInputs = [
       pkgs.jq
@@ -124,7 +75,6 @@ let
       // {
         UPDATE_KIND = "engine";
         ENGINE_FOLLOW = config.fleet.daedalus.follow;
-        MAINTENANCE_MODE = "update";
         DAEDALUS_ENGINE_READY = "${controllerDir}/engine-ready";
         SITE_LOCK = siteLock;
         PROBE_DELAY = "5";
@@ -138,8 +88,6 @@ let
         HEALTH_PATH = config.fleet.webApps.daedalus.healthPath;
         LAN_IP = config.fleet.lanIp;
         # The workspace lock the clone is mutated under (host/lib.sh).
-        # The pin, for a `claude-code-update` run (host/engine-run.sh).
-        CLAUDE_CODE_PIN = lib.getExe pinScript;
         WORKSPACES_DIR = workspacesDir;
       };
     files = [
@@ -168,50 +116,33 @@ in
   # control plane runs out of. It moves the whole engine input, so its own
   # ExecStart changes on exactly the commits it applies: mkRootVerb's
   # `restartIfChanged = false` is what keeps that switch from SIGTERMing the
-  # run before its verify and push. The `claude-code-update` verb names this
-  # unit too (host/engine-run.sh runs the pin first). A failed update means
+  # run before its verify and push. A failed update means
   # the box may have been rolled back without anyone watching the page that
   # started it — the page it restarts, no less — so it mails.
   #
   # The run waits for the replacement controller's readiness receipt
   # (updates-plan.nix). Since 6.7.7 there is no other engine driver.
-  config = lib.mkIf config.fleet.modules.daedalus.enable (
-    lib.mkMerge [
-      (mkRootVerb {
-        verb = "engine-update";
-        unit = "daedalus-engine-update";
-        description = "Move the engine's flake pin and rebuild, on daedalus's behalf";
-        verbDescription = "Fast-forward the engine clone, move the configuration's lock onto it and rebuild";
-        script = updateScript;
-        # A Claude Code pin's fetch, verify and push (ten minutes at most),
-        # then a fetch, a build of the whole system against a new engine, two
-        # switch attempts and a verify that may wait ten minutes for the
-        # control plane.
-        timeoutStartSec = 70 * 60;
-        # `{actor}`: nothing to choose — one input, one branch.
-        payloadMax = 1024;
-        execStopPost = [
-          "${pinReaper}/bin/daedalus-claude-code-pin-reaper"
-          "${updateReaper}/bin/daedalus-engine-update-reaper"
-        ];
-        unitAttrs = {
-          after = [
-            "network-online.target"
-            "linger-users.service"
-          ];
-          wants = [ "network-online.target" ];
-        };
-      })
-      {
-        # The same unit, asked as the pin: one helper lock and one busy check
-        # for both verbs, so neither starts while the other runs.
-        fleet.daedalus.rootVerbs.claude-code-update = {
-          unit = "daedalus-engine-update@.service";
-          description = "Pin upstream's latest Claude Code in the engine, then rebuild onto it";
-          payloadMax = 1024;
-          timeoutSec = 70 * 60 + 60;
-        };
-      }
-    ]
-  );
+  config = lib.mkIf config.fleet.modules.daedalus.enable (mkRootVerb {
+    verb = "engine-update";
+    unit = "daedalus-engine-update";
+    description = "Move the engine's flake pin and rebuild, on daedalus's behalf";
+    verbDescription = "Fast-forward the engine clone, move the configuration's lock onto it and rebuild";
+    script = updateScript;
+    # A fetch, a build of the whole system against a new engine, two
+    # switch attempts and a verify that may wait ten minutes for the
+    # control plane.
+    timeoutStartSec = 70 * 60;
+    # `{actor}`: nothing to choose — one input, one branch.
+    payloadMax = 1024;
+    execStopPost = [
+      "${updateReaper}/bin/daedalus-engine-update-reaper"
+    ];
+    unitAttrs = {
+      after = [
+        "network-online.target"
+        "linger-users.service"
+      ];
+      wants = [ "network-online.target" ];
+    };
+  });
 }

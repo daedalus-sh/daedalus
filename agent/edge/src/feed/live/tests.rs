@@ -162,6 +162,7 @@ fn answers_what_node_answers() {
             | Request::Installer(_)
             | Request::Actions
             | Request::Runners
+            | Request::Tools
             | Request::Player(_) => {
                 unreachable!("not in feeds.json")
             }

@@ -352,7 +352,7 @@ fn a_later_schema_is_refused() {
     let mut s = dir.open();
     begin(&mut s, &[]);
     s.0.execute(
-        "INSERT INTO migrations(area,version) VALUES('updates',2)",
+        "INSERT INTO migrations(area,version) VALUES('updates',3)",
         [],
     )
     .unwrap();
@@ -376,4 +376,43 @@ fn the_last_runs_are_a_tail_of_the_newest_and_never_the_history() {
         s.finish_update(id, "unit", Observation::NotApplied, &json!({}), false, "op")
             .unwrap();
     }
+}
+
+/// Every row stays, a Claude Code run is a tools run, and one that never
+/// ended holds nothing.
+#[test]
+fn a_store_of_the_last_version_is_brought_to_this_one() {
+    let fixture = Fixture::new("upgrade");
+    let mut s = fixture.open();
+    begin(&mut s, &[item("grafana", None)]);
+    let image = admit(&mut s, "a", Kind::Image, false).unwrap();
+    let (done, open) = (image + 1, image + 2);
+    s.0.execute_batch("DROP TABLE update_runs; DELETE FROM migrations WHERE area='updates';")
+        .unwrap();
+    s.0.execute_batch(&RUNS.replace("'tools'", "'claude-code'"))
+        .unwrap();
+    s.0.execute_batch(&format!(
+        "INSERT INTO migrations(area,version) VALUES('updates',1);
+         INSERT INTO runs(id,family,principal,operation,target,request_key,intent,state) VALUES
+           ({done},'updates','op','claude-code-update','updates:claude-code','b',zeroblob(32),'applied'),
+           ({open},'updates','op','claude-code-update','updates:claude-code','c',zeroblob(32),'uncertain');
+         INSERT INTO update_runs(run,kind,request) VALUES
+           ({image},'image','{{}}'),({done},'claude-code','{{}}'),({open},'claude-code','{{}}');"
+    ))
+    .unwrap();
+    assert!(s.update_queue().is_err());
+    for _ in 0..2 {
+        assert!(!s.begin_updates().unwrap());
+        assert_eq!(
+            states(&s, "boot"),
+            [
+                (image, State::Pending),
+                (done, State::Applied),
+                (open, State::Cancelled)
+            ]
+        );
+        assert_eq!(s.update_run_of(done).unwrap(), Some(Kind::Tools));
+        assert_eq!(s.update_queue().unwrap().1.len(), 1);
+    }
+    admit(&mut s, "d", Kind::Tools, false).unwrap();
 }

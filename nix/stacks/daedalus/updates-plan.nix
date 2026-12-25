@@ -22,20 +22,10 @@ let
     ;
 in
 {
-  options.fleet.daedalus.claudeCheckOnly = lib.mkOption {
-    type = lib.types.bool;
-    default = false;
-    description = ''
-      Temporarily restrict the Rust Claude Code pin unit to comparing the
-      current pin with the published release. A differing release refuses
-      the run before fetching a manifest, changing Git or rebuilding.
-    '';
-  };
-
   config = lib.mkIf config.fleet.modules.daedalus.enable (
     lib.mkMerge [
       {
-        # The maintenance drivers' journals (version, Claude Code, engine).
+        # The maintenance drivers' journals (version, tools, engine).
         systemd.tmpfiles.rules = [ "d ${verbsDir}/maintenance 0700 root root 30d" ];
       }
       # The engine updater waits for the replacement controller's readiness

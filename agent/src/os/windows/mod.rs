@@ -287,6 +287,13 @@ pub fn process_table() -> std::collections::HashMap<u32, u32> {
     telemetry::process_parents()
 }
 
+/// Not looked at here: Windows itself refuses to move or delete the file of a
+/// program that runs, so what is in use stays.
+pub fn runs_from(dir: &std::path::Path) -> bool {
+    let _ = dir;
+    false
+}
+
 /// Ctrl-C in `serve`'s console, through the console control handler.
 pub fn on_interrupt<F: Fn() + Send + Sync + 'static>(f: F) {
     use std::sync::OnceLock;

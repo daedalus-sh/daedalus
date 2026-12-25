@@ -1,7 +1,7 @@
 //! What a run is built from: the request, and the facts its unit read before
 //! starting (host/image-run.sh, host/maintenance-run.sh), as one JSON line.
 use crate::policy::{Pins, Site};
-use crate::{claude, engine, image, version};
+use crate::{engine, image, tools, version};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -27,9 +27,9 @@ pub enum Header {
         site: Site,
         url: String,
     },
-    ClaudeCode {
+    Tools {
         id: String,
-        request: claude::Request,
+        request: tools::Request,
         site: Site,
     },
 }
@@ -40,7 +40,7 @@ impl Header {
             Header::Image { id, .. }
             | Header::Version { id, .. }
             | Header::Engine { id, .. }
-            | Header::ClaudeCode { id, .. } => id,
+            | Header::Tools { id, .. } => id,
         }
     }
 }

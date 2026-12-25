@@ -24,6 +24,7 @@ import { PageState } from '../parts'
 import { MadeOf } from '../server/made-of'
 import { usePolledStatus } from '../status'
 import { useModules } from '../tab-status'
+import { useTools } from '../tools/read'
 import { Button } from '../ui/button'
 import { DaedalusUpdate, EngineVersions, engineSays } from './daedalus'
 import { UpdateGroup, UpdateRow } from './list'
@@ -277,21 +278,24 @@ export function ReadyView({ d }: { d: UpdatesData }) {
   )
 }
 
-/** What waits for an update of its own kind: Claude Code, the version of a game. */
+/** What waits for an update of its own kind: a tool, the version of a game. */
 function useElsewhere(mine: ReadonlySet<string>, modules: ReturnType<typeof useModules>) {
   const names = useWaiting().value?.things.find((t) => t.kind === 'updates')?.names ?? []
   const pages = allPages(modules)
+  const tools = useTools().value?.tools ?? []
   return names
     .filter((n) => !mine.has(called(n)))
     .map((name): { name: string; page: Page | undefined; icon: string | null } => {
-      const id = name.toLowerCase().replace(/\s+/g, '-')
-      const claude = id === 'claude-code'
+      const tool = tools.find((t) => t.name === name)
+      const id = tool?.id ?? name.toLowerCase().replace(/\s+/g, '-')
       return {
         name,
-        icon: markOf(claude ? 'claude' : id),
-        page:
-          pages.find((x) => x.label === name || x.key.endsWith(`/${id}`)) ??
-          pages.find((x) => claude && (x.tab ?? x.key) === 'system/claude'),
+        icon: markOf(id),
+        page: pages.find((x) =>
+          tool === undefined
+            ? x.label === name || x.key.endsWith(`/${id}`)
+            : x.key === '/computers/tools',
+        ),
       }
     })
     .filter((x) => x.page !== undefined)

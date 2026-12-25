@@ -228,6 +228,15 @@ impl ControllerDoors {
                     .context("starting update recovery")?;
             }
         }
+        // The home's list of tools, handed to the computers it names.
+        if let Some(file) = crate::controller::tools::file() {
+            let verbs = (cfg.controller.updates.as_ref()).map(|u| u.verbs_dir.to_path_buf());
+            workers
+                .spawn("tools-list", move |shared, stop| {
+                    crate::controller::tools::follow(&file, verbs.as_deref(), &shared, &stop);
+                })
+                .context("starting the tools' list")?;
+        }
         // The door to the deploy ledger (deploy.rs):
         // in the same store, after its validation.
         let deploy = super::deploy::start(ready);

@@ -15,8 +15,8 @@ build = "build.rs"
 # crate and by the iOS app's library (ios/core). A member, so one lock and
 # one target directory serve both, and the gate checks it as a package.
 [workspace]
-members = [".", "app", "core", "plan", "queries", "controller-core", "init", "edge-protocol", "edge", "store", "people", "redact", "updates", "deploy", "names", "meet"]
-default-members = [".", "core", "plan", "queries", "controller-core", "init", "edge-protocol", "updates", "names"]
+members = [".", "app", "core", "plan", "queries", "controller-core", "init", "edge-protocol", "edge", "store", "people", "redact", "updates", "deploy", "names", "meet", "tools"]
+default-members = [".", "core", "plan", "queries", "controller-core", "init", "edge-protocol", "updates", "names", "tools"]
 
 [lib]
 name = "daedalus_agent"
@@ -38,6 +38,8 @@ testing = []
 
 [dependencies]
 daedalus-names = { path = "names" }
+# The tools of the home's list: their files, finding them, putting them in place.
+daedalus-tools = { path = "tools" }
 daedalus-redact = { path = "redact" }
 daedalus-queries = { path = "queries", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }

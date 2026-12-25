@@ -269,7 +269,7 @@ reboot_required() {
 # key; the agents that rebuild or move a pin do, at run time — the Apply builds
 # from the clone (`--override-input`, lock untouched) and activates with
 # `test` rather than `switch`; image-update.sh, engine-update.sh,
-# version-update.sh and claude-code-update.sh refuse, because a pin moved
+# version-update.sh and tools-run.sh refuse, because a pin moved
 # under an override would name a rev nothing is running. Read here, once, so
 # they cannot disagree about where the key lives.
 #
@@ -364,12 +364,6 @@ take_request() {
 # started it waits on.
 run_id() {
   take_request | jq -r '.id'
-}
-
-# The verb the run was asked as: the helper's table name, which a unit two
-# verbs share (engine-update.nix) branches on.
-run_verb() {
-  take_request | jq -r '.verb'
 }
 
 # The run's payload — the request the app built — as a JSON object: `{}` when

@@ -236,11 +236,6 @@ run_effect() {
 }
 
 if [ "$#" = 0 ]; then
-  if [ "$(run_verb)" = claude-code-update ]; then
-    "$CLAUDE_CODE_PIN"
-    pinned="$(jq -r --arg id "$(run_id)" 'select(.id==$id) | [.state,.phase]|join("/")' "$VERBS_DIR/claude-code-update-status.json")"
-    [ "$pinned" = done/complete ] || exit 0
-  fi
   STAGE="$(as_operator mktemp -d)"
   export STAGE SITE_LOCK
 fi

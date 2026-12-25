@@ -34,6 +34,7 @@ import {
   TriangleAlert,
   UserRound,
   Users,
+  Wrench,
 } from 'lucide-react'
 import { homeComputer } from './home-computer'
 import { type ModuleManifest, nixModulesOf } from './modules/manifest'
@@ -160,6 +161,7 @@ export const PLACES: readonly Place[] = [
     items: [
       item('all', 'All computers', MonitorSmartphone, 'devices phones machines', ['/computers']),
       item('roles', 'What each does', Route, 'models runners', ['/computers/roles']),
+      item('tools', 'Tools', Wrench, 'programs versions claude codex t3', ['/computers/tools']),
       item('models', 'Models', Sparkles, 'ai lemonade', [
         'ai/providers',
         'ai/gateway',
@@ -297,6 +299,11 @@ const FIXED: Record<
     label: 'What each does',
     to: { to: '/computers/roles' },
     words: 'alias placement lemonade santree claude games switches',
+  },
+  '/computers/tools': {
+    label: 'Tools',
+    to: { to: '/computers/tools' },
+    words: 'claude code codex t3 homebrew npm version update install command line',
   },
   '/computers/manage': {
     label: 'Add and manage',

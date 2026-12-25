@@ -340,8 +340,8 @@ remote-control`, in the configuration checkout, as the transient user unit
 `daedalus-claude-rc`. Only one can serve a directory: a second one there is
 refused at registration ("This folder is already served by a terminal `claude
 remote-control` on this device") and exits, so never start another in the
-checkout beside it. The `claude` it runs is the pinned one
-(`platform/claude-code`), found on the service's PATH. Its unit gets the user
+checkout beside it. The `claude` it runs is the one of the list of tools
+(below), found on the service's PATH. Its unit gets the user
 manager's environment plus, from the agent, `HOME` and this service's PATH with
 `~/.local/bin` in front (so `/run/wrappers`, sudo for sessions that rebuild, is
 on it) and the user manager's PATH after it (bash, git, ssh). A session's
@@ -350,6 +350,18 @@ commands only through bash or zsh. Never add `DISABLE_TELEMETRY`,
 `DO_NOT_TRACK`, `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC`,
 `DISABLE_GROWTHBOOK` or `ANTHROPIC_BASE_URL` to either environment: each
 silently disables remote control.
+
+**Tools** (`platform/tools/`, `platform/lib/tool-lib.nix`). Claude Code, Codex and
+T3 Code are the same version on every computer. A file per tool,
+`agent/tools/files/<id>.json`, says where its maker puts each system's build;
+the host's `site/tools.json` says the version, its fingerprints and on which
+computers (`home` is this one). What names `home` is built from the maker's own
+build and put on everyone's PATH; `fleet.tools.packages.<id>` is the package.
+The other computers get theirs from their agent. The list is changed on
+Computers › Tools, which commits it, builds and switches
+(`stacks/daedalus/tools-update.nix`). Adding a tool is adding its file; try it
+with `nix build .#tools`. A host that turns `fleet.modules.t3code` on needs
+`t3code`, `claude-code` and `codex` in that list.
 
 **Claude's logs** (`stacks/daedalus/claude-logs.nix`) reach Loki as
 `fleet.logFiles` sources: `claude-rc.log` as `unit="daedalus-claude-rc.service"`,

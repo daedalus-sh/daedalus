@@ -6,18 +6,6 @@ const CONTAINER: Arg = need(
 );
 
 pub(super) const ACTIONS: &[Action] = &[
-    read("claude.claude_code_update_status", Owner)
-        .answers("ClaudeCodeUpdateStatus")
-        .browser("claude", "fetchClaudeCodeUpdateStatus"),
-    // Ask the host to pin the current Claude Code release and rebuild onto it.
-    write("claude_code.update", Owner)
-        .answers("PinOutcome")
-        .browser("claude", "requestClaudeCodeUpdateFn")
-        .ai(
-            40,
-            "Pin Claude Code to its newest version, the same run as Apps › AI › Claude.",
-            &[],
-        ),
     // Ask the host to move the engine's pin to the clone's `main` and rebuild.
     write("engine.update", Owner)
         .answers("PinOutcome")
@@ -74,7 +62,7 @@ pub(super) const ACTIONS: &[Action] = &[
     read("updates.pending", Owner)
         .ai(
             29,
-            "Every image, base, engine and Claude Code update available, with versions.",
+            "Every image, base, engine and tool update available, with versions.",
             &[],
         ),
     read("updates.queue", Owner)

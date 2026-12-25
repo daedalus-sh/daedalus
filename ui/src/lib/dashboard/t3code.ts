@@ -1,4 +1,3 @@
-import type { VersionUpdateStatus } from '../../host/update-status'
 import type { VersionGap } from './github'
 
 export type T3ThreadState = 'running' | 'waiting' | 'idle'
@@ -49,41 +48,6 @@ export type T3Counts = {
   failed: number
 }
 
-/** The seven lines of the host's pin (fleet.versionPins.t3code), as the version-update agent takes them. */
-export type T3PinValues = {
-  version: string
-  rev: string
-  srchash: string
-  pnpmhash: string
-  cargohash: string
-  chromeversion: string
-  chromehash: string
-}
-
-/** What the host's hourly resolver found: the pin is the newest release, or a newer one with its values. */
-export type T3Update =
-  | {
-      current: true
-      version: string
-      checkedAt: string | null
-    }
-  | {
-      current: false
-      version: string
-      checkedAt: string | null
-      blocked: null
-      values: T3PinValues
-    }
-  | {
-      current: false
-      version: string
-      checkedAt: string | null
-      /** Why it cannot be built yet, in the host's words. */
-      blocked: string
-      /** What was resolved before it stopped; null when the release could not be resolved. */
-      values: T3PinValues | null
-    }
-
 export type T3Status = {
   generatedAt: string
   /** The server answered its own descriptor. False: everything below is empty. */
@@ -103,8 +67,6 @@ export type T3Status = {
   recent: T3Thread[]
   devices: T3Device[]
   pendingPairings: number
-  /** Null: the resolver has not run, or what it wrote is not a shape this page forwards. */
-  update: T3Update | null
 }
 
 export type T3Reading = {
@@ -123,8 +85,6 @@ export type T3CodeData = {
   installed: string | null
   reading: T3Reading
   gap: VersionGap
-  /** The host's version-update run, as the Update button's progress starts from. */
-  versionStatus: VersionUpdateStatus
   /** What a restart ends, by this reading; the confirm asks again as it arms. */
   restartConfirm: string
   /** The workspace roots kept out of T3 Code (site.json `modules.hiddenProjects.t3code`). */

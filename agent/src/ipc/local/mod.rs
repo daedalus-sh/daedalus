@@ -38,7 +38,7 @@
 //! | `claude.report`  | a `Report`       | the `ReportAnswer` (the session's poll)        |
 //! | `claude.roster`  | a `Roster`       | null                                           |
 //! | `claude.restart` | —                | a sentence; the session restarts the server    |
-//! | `claude.update`  | —                | a sentence; refused where nix pins Claude      |
+//! | `tools.report`   | a `ToolsReport`  | the `ToolsAnswer` (the keeper's poll, tools/)  |
 //! | `update.check`   | —                | a sentence; the updater looks now              |
 //! | `allow.set`      | `{entry, on}`    | null; one switch of what the server may have here (node/permit.rs, the operator; on Windows only off) |
 //! | `containers.switch` | `{on}`       | null; `allow.set` of `apps`                  |
@@ -118,7 +118,7 @@ methods! {
         "claude.report" => ClaudeReport(Box<Report>),
         "claude.roster" => ClaudeRoster(Box<Roster>),
         "claude.restart" => ClaudeRestart,
-        "claude.update" => ClaudeUpdate,
+        "tools.report" => ToolsReport(Box<crate::tools::ToolsReport>),
         "update.check" => UpdateCheck,
         "update.apply" => UpdateApply(ApplyParams),
         "update.auto" => UpdateAuto(SwitchParams),

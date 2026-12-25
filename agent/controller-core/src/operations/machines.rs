@@ -5,7 +5,7 @@ pub(super) const ACTIONS: &[Action] = &[
     asks("host.request_reboot", Owner)
         .answers("RebootAnswer")
         .browser("host", "requestRebootFn"),
-    // One instruction to one machine: `claude_update` interrupts nothing.
+    // One instruction to one machine: look for an update, or restart Claude.
     write("machine.command", Owner)
         .takes("{ id: string; command: Command }")
         .answers("CommandOk")

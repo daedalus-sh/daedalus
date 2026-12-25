@@ -43,8 +43,6 @@ pub struct Role {
     /// The session runs inside the service's own process rather than in a
     /// tray or a user unit of its own.
     pub session_in_service: bool,
-    /// Claude Code may be updated by the agent (`claude update`).
-    pub claude_update: bool,
     /// A tray may run (where the OS has one and a desktop is present).
     pub tray: bool,
     /// The metrics page answers on `[controller] metrics_listen`: `/healthz`
@@ -67,7 +65,6 @@ impl Role {
             installer: own,
             session: true,
             session_in_service: !own,
-            claude_update: own,
             tray: own,
             metrics_page: settings,
             node_listener: settings,
@@ -106,14 +103,14 @@ mod tests {
     fn the_jobs_and_who_updates_decide_what_runs() {
         let node = Role::plain();
         assert!(node.link && node.self_update && node.keep_awake && node.installer);
-        assert!(node.session && node.tray && node.claude_update);
+        assert!(node.session && node.tray);
         assert!(!node.settings && !node.session_in_service && !node.node_listener);
         assert!(!node.metrics_page);
         assert!(node.allow_install("install").is_ok());
 
         let c = Role::server();
         assert!(!c.link && !c.self_update && !c.keep_awake && !c.installer && !c.tray);
-        assert!(!c.claude_update && c.metrics_page && c.settings);
+        assert!(c.metrics_page && c.settings);
         assert!(c.session && c.session_in_service && c.node_listener);
         let e = c.allow_install("uninstall").unwrap_err().to_string();
         assert!(e.contains("nix"), "{e}");

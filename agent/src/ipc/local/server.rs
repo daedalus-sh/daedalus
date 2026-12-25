@@ -86,16 +86,7 @@ pub(super) fn handle(
             shared.claude.request_restart();
             Ok("restart queued for the session".into())
         }
-        R::ClaudeUpdate => {
-            if !shared.role.claude_update {
-                return Err(ApiError::new(
-                    ErrorCode::Unsupported,
-                    "Claude Code is updated by nix on this computer",
-                ));
-            }
-            shared.claude.request_update();
-            Ok("update queued for the session".into())
-        }
+        R::ToolsReport(r) => value(&shared.tools.take_report(*r, &shared.settings.policy())),
         R::UpdateCheck => {
             shared.update.request_check();
             Ok("checking".into())

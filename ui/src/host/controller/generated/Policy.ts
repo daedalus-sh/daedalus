@@ -2,6 +2,7 @@
 import type { ProvidersPolicy } from "./ProvidersPolicy";
 import type { RunnersPolicy } from "./RunnersPolicy";
 import type { SessionHost } from "./SessionHost";
+import type { WantedTool } from "./WantedTool";
 
 /**
  * What the box wants of a machine: the app's decision, sent by the
@@ -67,4 +68,10 @@ agent_pin?: string | null,
  * what is on: absent, none. The machine leaves out what its `allow`
  * refuses and what it does not know.
  */
-integrations?: Array<string>, };
+integrations?: Array<string>, 
+/**
+ * This machine's lines of the home's list of tools. Absent: the home says
+ * nothing of them (one from before the list, or `allow` refuses it), and
+ * nothing here changes. Empty: it is to have none of them.
+ */
+tools?: Array<WantedTool> | null, };

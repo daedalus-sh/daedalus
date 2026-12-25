@@ -101,7 +101,7 @@ box's agent.
 |---|---|---|
 | Core | The agent, the site and Apply, people and devices, the container runtime, secrets, updates | No switch |
 | Infrastructure | The proxy, home DNS, sign-in for apps, public access, remote access, outbound VPN, intercept, the database, monitoring, mail | Settings › Infrastructure and Settings › Network |
-| Feature | The deploy platform, model hosting, Claude Code, runners, game readers | Settings › Features, for the box or per machine |
+| Feature | The deploy platform, model hosting, Claude Code, tools, runners, game readers | Settings › Features, for the box or per machine |
 | App | Photos, home automation, media, books, tools for Claude | The catalog |
 
 Infrastructure is a **role** with a fixed interface, filled by a

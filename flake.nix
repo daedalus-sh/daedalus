@@ -64,7 +64,7 @@
         "autoupgrade/autoupgrade.nix"
         "backup.nix"
         "census/census.nix"
-        "claude-code/claude-code.nix"
+        "tools/tools.nix"
         "claude/claude.nix"
         "config-bundle.nix"
         "ddclient/ddclient.nix"
@@ -126,6 +126,7 @@
         "root-helper.nix"
         "session-host.nix"
         "switch-quiet.nix"
+        "tools-update.nix"
         "updates-plan.nix"
         "version-update.nix"
       ];
@@ -196,6 +197,8 @@
           inherit pkgs;
           host = mkTestHost ./nix/tests/example-host;
         };
+        # Each tool of the sample list, from its maker's own build.
+        tools = pkgs.linkFarm "tools" (mkTestHost ./nix/tests/all-modules).config.fleet.tools.packages;
         daedalus-agent = pkgs.callPackage ./nix/pkgs/daedalus-agent.nix { };
         daedalus-plan = pkgs.callPackage ./nix/pkgs/daedalus-plan.nix { };
         # The meeting server and relay (modules/meeting).
@@ -262,6 +265,10 @@
           host = mkTestHost ./nix/tests/all-modules;
         };
         made-secret = import ./nix/tests/made-secret.nix {
+          inherit pkgs;
+          host = mkTestHost ./nix/tests/all-modules;
+        };
+        tools = import ./nix/tests/tools.nix {
           inherit pkgs;
           host = mkTestHost ./nix/tests/all-modules;
         };

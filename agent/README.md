@@ -26,7 +26,7 @@ app beside it where there is a desktop. It
 - **follows the box's policy** once an admin approves the machine on
   Settings › Machines — keep awake, Claude remote control and where,
   providers (port, pinned release, power, startup), santree — and its
-  commands (check for updates, update Claude Code, restart Claude). The
+  commands (check for updates, update a tool with the installer that brought it, restart Claude). The
   last policy is kept in `policy.json`, so a restart starts from it. What
   the box may ask is bounded by the machine's own `allow` (see "What the
   machine accepts");
@@ -105,7 +105,7 @@ with
   transient user unit, only while `claude_remote_control` is on — with it
   off the agent adopts nothing, and a unit of `claude_unit`'s name running
   anyway is left alone and named in the report. No `claude update`: nix
-  pins Claude Code on the box.
+  puts Claude Code there, from the list of tools.
 
 With no controller above it, nix writes the controller's own policy:
 
@@ -189,6 +189,7 @@ src/
                      who belongs (who.rs), key rotation (rotation.rs), session_host.rs, root/ (relay and helper), metrics_page.rs
   api/               the app↔controller contract both sides share: wire.rs, the version, capabilities
   link/              the keys the service follows and their files; wire.rs, the golden tests of the messages
+  tools/             the list of tools here: put in place, found, reported (the rules are in the crate ../tools)
   claude/            Claude Code: the supervisor, the roster, the session verbs, recovery, gcroots
   telemetry/         the machine's document, its parsers, Prometheus text
   jobs/              a Claude job of the OS, as pure command lines; os/*/jobs.rs make the calls
@@ -196,6 +197,28 @@ src/
   identity.rs        the key's file (sealed, private); net.rs, the machine's adapter
   dns.rs, discover.rs, exec.rs, http.rs, private.rs, procfs.rs, time.rs, util.rs
 ```
+
+## Tools
+
+The home's list says which tool, which version and on which computers. A file
+per tool, `tools/files/<id>.json`, says the rest: the maker's address, each
+system's build, how it says its version, which installers bring it. Adding a tool
+is adding that file.
+
+The agent puts one in place as the person, never as root: it compares the
+home's fingerprint with what the maker says at the address in the tool's file,
+downloads over https, checks the download, unpacks it, asks it its version, then
+switches in one step and keeps the one before. A copy somebody else installed
+stays as it is until a person hands it over. On NixOS the agent only looks.
+
+```sh
+daedalus-agent tools                      # what is here, and who installed it
+daedalus-agent tools pick codex /path     # it is there and was not found
+daedalus-agent tools forget codex
+```
+
+`DAEDALUS_SMALL_DISK=<a small tmpfs> cargo test -p daedalus-tools` also fills a
+real disk.
 
 ## Light nodes
 
@@ -935,7 +958,8 @@ write it. `src/core/allow.rs` is the reference.
 | `inventory`       | what is set up on it: open ports, DNS, SSH, shared folders, what starts by itself. Off for a machine that joined before it existed |
 | `apps`            | apps in containers (Linux; a Mac's screens do not show it yet) |
 | `providers`       | model hosting: the providers' policy, their residency, install and power verbs; not read at all without it |
-| `claude_sessions` | the verbs on Claude sessions, their list, and update Claude Code |
+| `claude_sessions` | the verbs on Claude sessions, their list |
+| `tools`           | keep the tools of the home's list here in its versions, and update a copy found with its own installer |
 | `remote_control`  | turn Claude remote control on, and restart it |
 | `runners`         | turn GitHub Actions runners on, start and stop one |
 | `santree`         | turn santree on |

@@ -293,6 +293,7 @@ export function atOf(matches: readonly Match[]): At {
     case '/waiting':
     case '/lately':
     case '/computers/roles':
+    case '/computers/tools':
     case '/computers/manage':
     case '/catalog':
     case '/profile':

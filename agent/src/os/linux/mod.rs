@@ -258,6 +258,16 @@ pub fn process_table() -> std::collections::HashMap<u32, u32> {
         .collect()
 }
 
+/// Whether a program started from below `dir` still runs.
+pub fn runs_from(dir: &std::path::Path) -> bool {
+    std::fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| std::fs::read_link(e.path().join("exe")).ok())
+        .any(|exe| exe.starts_with(dir))
+}
+
 /// A process from /proc: its start (clock ticks since boot, what a session
 /// file's `procStart` records), CPU time, resident memory and command line.
 /// None when it is gone or unreadable.

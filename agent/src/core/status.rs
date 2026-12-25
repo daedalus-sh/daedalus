@@ -81,7 +81,6 @@ pub struct StatusDocument {
     /// the tray has not reported lately.
     pub claude: Option<crate::claude::Summary>,
     pub tray: Tray,
-    pub claude_update_requested: bool,
     pub claude_restart_requested: bool,
     /// The settings this machine may ask the box for, and what became of
     /// the last requests (settings.rs).
@@ -92,6 +91,9 @@ pub struct StatusDocument {
     /// The GitHub runners here (node/runners/), as the box reads them: what
     /// the menu shows of a job. Null before the runners' first look.
     pub runners: Option<crate::node::runners::RunnersReport>,
+    /// The tools here (tools/). Null while no session runs, and from an agent
+    /// before them.
+    pub tools: Option<crate::tools::ToolsReport>,
     /// The apps it runs in containers and their switch (node/containers/);
     /// null where the agent runs none: Windows, the controller.
     pub containers: Option<crate::node::containers::ContainersReport>,
@@ -136,11 +138,11 @@ pub fn document(shared: &Shared) -> StatusDocument {
             last_report: claude.last_report,
         },
         claude: claude.summary,
-        claude_update_requested: claude.update_requested,
         claude_restart_requested: claude.restart_requested,
         settings,
         santree: santree_door(shared),
         runners: shared.runners.get(),
+        tools: shared.tools.report(),
         containers: shared.containers.get(),
         front: shared.role.link.then(|| shared.front.report()),
         allow: shared.settings.allow_view(),
@@ -196,7 +198,6 @@ pub fn for_box(shared: &Shared, allow: &Allow) -> StatusDocument {
             allow.permits(Entry::ClaudeSessions) || allow.permits(Entry::RemoteControl)
         }),
         tray: Tray::default(),
-        claude_update_requested: false,
         claude_restart_requested: false,
         settings: crate::node::settings::View {
             operator_uid: None,
@@ -205,6 +206,7 @@ pub fn for_box(shared: &Shared, allow: &Allow) -> StatusDocument {
         },
         santree: all.santree.filter(|_| allow.permits(Entry::Santree)),
         runners: all.runners.filter(|_| allow.permits(Entry::Runners)),
+        tools: all.tools.filter(|_| allow.permits(Entry::Tools)),
         containers: all.containers.filter(|_| allow.permits(Entry::Apps)),
         front: all.front.filter(|_| allow.permits(Entry::Apps)),
         allow: without_facts(all.allow),

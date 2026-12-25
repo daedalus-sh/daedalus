@@ -1055,11 +1055,73 @@ ln -s "$T/x-zfs-user-2.3.7/bin/zfs" "$T/gen/two-path/bin/zfs"
 mkdir -p "$T/x-zfs-user-2.3.7/bin" && touch "$T/x-zfs-user-2.3.7/bin/zfs"
 check "ZFS that was not there does" "! guard >/dev/null"
 
+# ── 19. tools-update: the steps that write the list ───────────────────────
+# The decisions are the machine's (agent/updates tools.rs, its tests);
+# host/tools-run.sh acts, one effect per call.
+echo "# tools-update: the steps"
+L="$T/tools"
+mkdir -p "$L/site" "$T/tools-verbs" "$T/tools-work"
+git init -q "$L"
+echo '{ }' >"$L/flake.nix"
+git -C "$L" add -A
+git -C "$L" commit -qm init
+stub curl <<'EOF'
+while [ "$#" -gt 1 ]; do
+  case "$1" in -o) out="$2" ;; --max-filesize) most="$2" ;; esac
+  shift
+done
+case "$1" in
+https://maker.example/page) seq 60000 >"$out" ;;
+https://maker.example/big) [ "$most" -ge 999 ] || exit 63 ;;
+https://maker.example/*) echo x >"$out" ;;
+*) exit 6 ;;
+esac
+EOF
+stub gpg <<'EOF'
+case "$*" in *--verify*) echo "[GNUPG:] VALIDSIG $SIGNED_BY 2026-01-01 $SIGNED_BY" ;; esac
+EOF
+agent "$T/tools-run.sh" "UPDATE_KIND=tools; quiet_begin() { :; }" lib.sh update-site.sh maintenance-run.sh tools-run.sh
+tool_step() {
+  VERBS_DIR="$T/tools-verbs" WORK="$T/tools-work" FLAKE="$L" SITE_DIR="$L/site" \
+    bash "$T/tools-run.sh" --step <<<"$1" 2>>"$T/tools.out"
+}
+reply() { tool_step "$1" | jq -r .reply; }
+check "a home without a list reads as empty" \
+  '[ "$(tool_step "{\"effect\":\"read-tools-list\"}")" = "{\"reply\":\"text\",\"value\":\"\"}" ]'
+check "a maker's page longer than an argument may be comes whole" \
+  '[ "$(tool_step "{\"effect\":\"fetch-page\",\"url\":\"https://maker.example/page\",\"most\":9000000}" | jq -r .value | wc -l)" -ge 60000 ]'
+check "a page too long, or no answer, is an error" \
+  '[ "$(reply "{\"effect\":\"fetch-page\",\"url\":\"https://maker.example/big\",\"most\":9}")" = err ] && [ "$(reply "{\"effect\":\"fetch-page\",\"url\":\"https://nobody.example/\",\"most\":9}")" = err ]'
+sig='{"effect":"check-signature","file":"https://maker.example/s","key":"https://maker.example/k","fingerprint":"AAAA"}'
+export SIGNED_BY=AAAA
+check "the maker's key signed the page" '[ "$(reply "$sig")" = ok ]'
+SIGNED_BY=BBBB
+check "another key did: refused" '[ "$(reply "$sig")" = err ]'
+one='{"effect":"publish-tools-list","before":"","after":"{\"a\":1}\n"}'
+echo 'edited' >"$L/flake.nix"
+check "a checkout with other changes is left alone" '[ "$(reply "$one")" = err ] && [ ! -e "$L/site/tools.json" ]'
+git -C "$L" checkout -q -- flake.nix
+check "the first list is written, and git knows it" \
+  '[ "$(reply "$one")" = ok ] && [ "$(cat "$L/site/tools.json")" = "{\"a\":1}" ] && git -C "$L" ls-files --error-unmatch site/tools.json >/dev/null'
+commit='{"effect":"commit","paths":["site/tools.json"],"message":["tools: x"]}'
+check "it is committed alone" \
+  '[ "$(reply "$commit")" = sha ] && [ "$(git -C "$L" show --name-only --format= HEAD)" = site/tools.json ]'
+check "a list that changed meanwhile is not overwritten" \
+  '[ "$(reply "$one")" = err ] && [ "$(cat "$L/site/tools.json")" = "{\"a\":1}" ]'
+check "nothing that is not JSON is written" \
+  '! tool_step "{\"effect\":\"publish-tools-list\",\"before\":\"{\\\"a\\\":1}\\n\",\"after\":\"{\"}" >/dev/null && git -C "$L" diff --quiet HEAD --'
+tools_head="$(git -C "$L" rev-parse HEAD)"
+check "putting it back is a commit of its own" \
+  '[ "$(reply "{\"effect\":\"revert\",\"commit\":\"$tools_head\"}")" = ok ] && [ ! -e "$L/site/tools.json" ] && [ "$(git -C "$L" rev-list --count HEAD)" = 3 ]'
+check "a program that is not the list's is named" \
+  '[ "$(tool_step "{\"effect\":\"verify-tools\",\"holds\":[{\"id\":\"codex\",\"program\":\"no-such-program\",\"version\":\"1.0.0\"}]}")" = "{\"reply\":\"list\",\"value\":[\"codex is not on 1.0.0\"]}" ]'
+
 if [ "$fails" -ne 0 ]; then
   cat "$T/images.out"
   cat "$T/register.out" 2>/dev/null || true
   cat "$T/nf.out" "$T/apply-core.out" "$T/apply-op.out" "$T/reconcile.out" 2>/dev/null || true
   cat "$T/apply.out"
+  cat "$T/tools.out"
   echo "$fails check(s) failed"
   exit 1
 fi

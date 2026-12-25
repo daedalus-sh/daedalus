@@ -36,6 +36,7 @@ pub(crate) mod runs;
 mod site;
 mod sole;
 mod tabs;
+pub(crate) mod tools;
 pub(crate) mod verdict;
 mod viewer;
 pub(crate) mod waiting;

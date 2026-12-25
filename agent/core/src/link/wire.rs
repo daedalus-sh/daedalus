@@ -87,6 +87,10 @@ pub mod name {
     /// controller → node: what this computer has (node/inventory/), answered
     /// with it. Asked while somebody looks; neither side keeps it.
     pub const INVENTORY: &str = "inventory";
+    /// controller → node: a tool that is there already is updated by the
+    /// installer that brought it, acknowledged; the outcome rides the `status`
+    /// documents that follow.
+    pub const TOOL_UPDATE: &str = "tool_update";
     /// controller → node: where the machine stands.
     pub const STATE: &str = "state";
     /// controller → node: its key hands over to a new one — the statement
@@ -222,9 +226,10 @@ pub enum Capability {
     /// `claude.restart`).
     #[serde(rename = "claude.remote_control")]
     ClaudeRemoteControl,
-    /// The agent updates Claude Code (never on the controller: nix pins it).
-    #[serde(rename = "claude.update")]
-    ClaudeUpdate,
+    /// The agent keeps the tools of the home's list and finds those that are
+    /// there already (`nodes.tool_update`).
+    #[serde(rename = "tools")]
+    Tools,
     /// The roster of Claude sessions and their verbs.
     #[serde(rename = "claude.sessions")]
     ClaudeSessions,
@@ -648,6 +653,44 @@ pub struct Policy {
     /// refuses and what it does not know.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub integrations: Vec<String>,
+    /// This machine's lines of the home's list of tools. Absent: the home says
+    /// nothing of them (one from before the list, or `allow` refuses it), and
+    /// nothing here changes. Empty: it is to have none of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<WantedTool>>,
+}
+
+/// One tool a machine is to have. It names no address: the machine asks at the
+/// one in its own file of the tool, and refuses a fingerprint its maker does
+/// not publish.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WantedTool {
+    pub tool: String,
+    pub version: String,
+    /// Each system's build, by its name in the tool's file.
+    pub builds: std::collections::BTreeMap<String, ToolPrint>,
+    /// A person handed over the copy that was there.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub take_over: bool,
+}
+
+/// A build's fingerprint.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ToolPrint {
+    pub sha256: String,
+    pub size: u64,
+}
+
+/// `tool_update`'s parameters. `path` is one the machine reported; it runs
+/// nothing for another.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolUpdateParams {
+    pub request: String,
+    pub tool: String,
+    pub path: String,
 }
 
 fn is_false(b: &bool) -> bool {
@@ -783,6 +826,7 @@ impl Default for Policy {
             runners: RunnersPolicy::default(),
             agent_pin: None,
             integrations: Vec::new(),
+            tools: None,
         }
     }
 }
@@ -800,8 +844,6 @@ pub struct StateEvent {
 pub enum Command {
     /// The updater looks for a newer release now.
     CheckUpdate,
-    /// The session updates Claude Code (interrupts nothing).
-    ClaudeUpdate,
     /// The session restarts `claude remote-control` (ends its sessions).
     ClaudeRestart,
 }

@@ -1,4 +1,4 @@
-//! Area 6.7: the four updaters (image, version, Claude Code, engine) as
+//! Area 6.7: the four updaters (image, version, tools, engine) as
 //! explicit state machines. The root helper runs them
 //! (`agent/src/controller/image_update/`); the queue and the runs are the
 //! store's (`agent/store/src/ownership/updates.rs`).
@@ -14,12 +14,12 @@
 
 use serde::{Deserialize, Serialize};
 
-pub mod claude;
 mod driver;
 pub mod engine;
 pub mod image;
 pub mod policy;
 pub mod request;
+pub mod tools;
 pub mod version;
 
 pub use driver::{Driver, Entry, Host, Lost, Progress};
@@ -30,16 +30,6 @@ mod fake;
 mod parity;
 #[cfg(test)]
 mod tests;
-
-/// Which checkout a git effect works in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-pub enum Repo {
-    /// The configuration checkout (`fleet.config.repo`).
-    Config,
-    /// The engine clone the configuration's `daedalus` input names.
-    Engine,
-}
 
 /// A running phase, named exactly as the bash verbs write it to their status
 /// files, so a status built from a machine reads like today's.
@@ -172,10 +162,7 @@ pub enum Effect {
 
     // ── images ──
     /// `skopeo inspect --no-tags docker://<repo>:<tag>` → [`Reply::Text`] digest.
-    ResolveDigest {
-        repo: String,
-        tag: String,
-    },
+    ResolveDigest { repo: String, tag: String },
     /// `podman pull <repo>:<tag>@<digest>`, as the operator.
     Pull {
         container: String,
@@ -185,19 +172,12 @@ pub enum Effect {
     ReadImageLock,
     /// Publish the lock, refusing if it no longer reads `before`, and
     /// checking it reads `after` once written.
-    PublishImageLock {
-        before: String,
-        after: String,
-    },
+    PublishImageLock { before: String, after: String },
     /// Prometheus `up == 1` and gatus, for these containers' stacks.
-    HealthBaseline {
-        containers: Vec<String>,
-    },
+    HealthBaseline { containers: Vec<String> },
     /// After a 15 s grace, what each moved container runs → [`Reply::List`]
     /// of the bad ones, rendered as the verb renders them.
-    VerifyImages {
-        checks: Vec<image::Check>,
-    },
+    VerifyImages { checks: Vec<image::Check> },
     /// Wait up to 300 s for the baseline to be healthy again → [`Reply::List`]
     /// of what is still pending (empty: healthy).
     AwaitHealth {
@@ -209,10 +189,7 @@ pub enum Effect {
     /// The .nix files under the checkout with a line `<binding> = "<value>";`
     /// (an optional trailing comment allowed) → [`Reply::List`], one entry
     /// per matching line.
-    FindBinding {
-        binding: String,
-        value: String,
-    },
+    FindBinding { binding: String, value: String },
     /// `sed -i` the binding from `from` to `to` in `file` → [`Reply::Flag`]
     /// whether the new line is there afterwards.
     RewriteBinding {
@@ -222,26 +199,18 @@ pub enum Effect {
         to: String,
     },
     /// `zfs snapshot <name>`.
-    Snapshot {
-        name: String,
-    },
+    Snapshot { name: String },
     /// `systemctl stop podman-<container>.service`.
-    StopContainer {
-        container: String,
-    },
+    StopContainer { container: String },
     /// `zfs rollback -r <snapshot>`.
-    ZfsRollback {
-        snapshot: String,
-    },
+    ZfsRollback { snapshot: String },
     /// `timeout 1200 env NEW_…=… <verifier>`.
     RunVerifier {
         verifier: String,
         env: Vec<(String, String)>,
     },
     /// After 15 s, `podman inspect -f {{.State.Running}}` → [`Reply::Flag`].
-    ContainerRunning {
-        container: String,
-    },
+    ContainerRunning { container: String },
     /// Destroy `<prefix>*` snapshots of `dataset`, except `keep`.
     PruneSnapshots {
         dataset: String,
@@ -249,105 +218,68 @@ pub enum Effect {
         keep: String,
     },
 
-    // ── the engine and Claude Code ──
+    // ── the engine ──
     /// Read the configuration's lock and the input's clone → [`Reply::Engine`].
     InspectEngineInput,
     /// `git rev-parse --abbrev-ref HEAD` in the clone → [`Reply::Text`].
-    CloneBranch {
-        clone: String,
-    },
+    CloneBranch { clone: String },
     /// `git fetch --quiet --prune origin <branch>`.
-    FetchClone {
-        clone: String,
-        branch: String,
-    },
+    FetchClone { clone: String, branch: String },
     /// `git rev-list --count origin/<b>..<b>` → [`Reply::Text`] (as printed,
     /// `?` when git could not say).
-    Ahead {
-        clone: String,
-        branch: String,
-    },
+    Ahead { clone: String, branch: String },
     /// `git merge --ff-only --quiet origin/<branch>`.
-    FastForward {
-        clone: String,
-        branch: String,
-    },
+    FastForward { clone: String, branch: String },
     /// `nix flake update <input>` → [`Reply::Locked`].
-    FlakeUpdate {
-        input: String,
-    },
+    FlakeUpdate { input: String },
     /// `git checkout -- flake.lock`.
     RestoreLock,
     /// Hand the switch and the probe to root's unit, which outlives `core`
     /// and goes back to the previous generation by itself →
     /// [`Reply::Watch`]. Its own steps are [`engine::Watchdog`].
     Watchdog(engine::Watch),
-    /// The facts the Claude Code pin validates → [`Reply::Claude`].
-    InspectClaude,
-    /// `curl <releases>/latest` → [`Reply::Text`].
-    LatestRelease,
-    /// The release's manifest → [`Reply::Release`].
-    FetchManifest {
-        version: String,
+
+    // ── the list of tools ──
+    /// `site/tools.json` as committed → [`Reply::Text`], empty where there is
+    /// none yet. A file with changes nobody committed is an error.
+    ReadToolsList,
+    /// A maker's page, over https alone → [`Reply::Text`]. The step keeps it
+    /// for `CheckSignature`.
+    FetchPage { url: String, most: u64 },
+    /// The page just fetched is signed (`file`) by the key with that
+    /// fingerprint.
+    CheckSignature {
+        file: String,
+        key: String,
+        fingerprint: String,
     },
-    FetchSignature {
-        version: String,
-    },
-    FetchKey,
-    /// `gpg --batch --import` into a throwaway keyring.
-    ImportKey,
-    /// `gpg --with-colons --fingerprint` → [`Reply::List`].
-    KeyFingerprints,
-    /// `gpg --batch --verify`.
-    VerifySignature,
-    /// The committed manifest's version, re-read → [`Reply::Text`].
-    ReadManifestVersion,
-    WriteManifest,
-    /// `git checkout --quiet HEAD -- <manifest>`.
-    RestoreManifest,
-    /// Whether HEAD is still `commit` → [`Reply::Flag`].
-    HeadIs {
-        commit: String,
-    },
-    /// `git reset --quiet --soft HEAD~1`, only of `commit`.
-    UndoCommit {
-        commit: String,
-    },
+    /// Write the list, refusing if it no longer reads `before`.
+    PublishToolsList { before: String, after: String },
+    /// What the home's system holds → [`Reply::List`] of what it does not.
+    VerifyTools { holds: Vec<tools::Holds> },
 
     // ── shared ──
     /// `git add` + `git commit -- <paths>` → [`Reply::Sha`] or
     /// [`Reply::NothingStaged`].
     Commit {
-        repo: Repo,
         paths: Vec<String>,
         message: Vec<String>,
     },
     /// `git revert --no-edit <commit>`.
-    Revert {
-        commit: String,
-    },
+    Revert { commit: String },
     /// `nixos-rebuild build`.
     Build,
     /// The live-switch guard over the built toplevel → [`Reply::Reboot`].
     RebootCheck,
     /// `nixos-rebuild switch`; attempt 2 follows a 20 s pause.
-    Switch {
-        attempt: u8,
-    },
+    Switch { attempt: u8 },
     /// The switch back after a revert (`|| true`).
     SwitchBack,
     /// The control plane's health path, through the proxy → [`Reply::Text`]
     /// the HTTP code (empty: no answer). Attempt n of the budget.
-    Probe {
-        url: String,
-        attempt: u32,
-    },
-    /// `git push` (the configuration), or `git push origin <branch>` (the
-    /// engine clone).
-    Push {
-        repo: Repo,
-        branch: Option<String>,
-    },
+    Probe { url: String, attempt: u32 },
+    /// `git push`, of the configuration.
+    Push,
 }
 
 /// A host's answer to one effect.
@@ -371,8 +303,6 @@ pub enum Reply {
     Engine(engine::Facts),
     Locked(engine::Locked),
     Watch(engine::Report),
-    Claude(claude::Facts),
-    Release(claude::Release),
 }
 
 impl Reply {

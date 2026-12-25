@@ -79,10 +79,6 @@ fn systemd_run_gets_the_unit_the_log_and_the_environment() {
     assert_eq!(
         env,
         vec![
-            (
-                "CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE".to_string(),
-                "1".to_string()
-            ),
             ("HOME".into(), "/home/ana".into()),
             ("PATH".into(), "/home/ana/.local/bin:/usr/bin:/bin".into()),
         ]
@@ -105,7 +101,6 @@ fn systemd_run_gets_the_unit_the_log_and_the_environment() {
             "--property=StandardOutput=append:/home/ana/.local/state/daedalus-agent/claude-rc.log",
             "--property=StandardError=append:/home/ana/.local/state/daedalus-agent/claude-rc.log",
             "--working-directory=/home/ana/p",
-            "--setenv=CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE=1",
             "--setenv=HOME=/home/ana",
             "--setenv=PATH=/home/ana/.local/bin:/usr/bin:/bin",
             "--",
@@ -124,7 +119,7 @@ fn systemd_run_gets_the_unit_the_log_and_the_environment() {
         &["/opt/homebrew/bin", "/usr/local/bin"],
     );
     assert_eq!(
-        mac[1],
+        mac[0],
         (
             "PATH".into(),
             "/usr/bin:/opt/homebrew/bin:/usr/local/bin".into()
@@ -145,7 +140,6 @@ fn a_systemd_resume_is_one_fixed_command_line() {
     assert_eq!(
         env,
         [
-            ("CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE", "1"),
             ("HOME", "/home/ana"),
             (
                 "PATH",
@@ -179,7 +173,7 @@ fn a_systemd_resume_is_one_fixed_command_line() {
                 "--property=StandardOutput=append:/logs/claude-session.log".into(),
                 "--property=StandardError=append:/logs/claude-session.log".into(),
                 "--working-directory=/etc/nixos".into(),
-                "--setenv=CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE=1".into(),
+                "--setenv=HOME=/home/ana".into(),
                 "--".into(),
                 "/bin/sh".into(),
                 "-c".into(),

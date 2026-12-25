@@ -11,6 +11,7 @@ import type { RunnersReport } from "./RunnersReport";
 import type { SantreeDoor } from "./SantreeDoor";
 import type { StatusTray } from "./StatusTray";
 import type { Summary } from "./Summary";
+import type { ToolsReport } from "./ToolsReport";
 
 /**
  * The status document: the agent's picture of this machine, as the local
@@ -42,7 +43,7 @@ policy: Policy,
  * Claude Code on this machine, as the tray last reported it; null when
  * the tray has not reported lately.
  */
-claude: Summary | null, tray: StatusTray, claude_update_requested: boolean, claude_restart_requested: boolean, 
+claude: Summary | null, tray: StatusTray, claude_restart_requested: boolean, 
 /**
  * The settings this machine may ask the box for, and what became of
  * the last requests (settings.rs).
@@ -58,6 +59,11 @@ santree: SantreeDoor | null,
  * the menu shows of a job. Null before the runners' first look.
  */
 runners: RunnersReport | null, 
+/**
+ * The tools here (tools/). Null while no session runs, and from an agent
+ * before them.
+ */
+tools: ToolsReport | null, 
 /**
  * The apps it runs in containers and their switch (node/containers/);
  * null where the agent runs none: Windows, the controller.

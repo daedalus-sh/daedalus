@@ -235,6 +235,7 @@ fn change(db: &Connection) -> Result<()> {
              INSERT INTO migrations(area,version) VALUES('draft',2);",
         )?;
     }
+    ownership::updates::upgrade(db)?;
     db.execute_batch(
         "INSERT INTO migrations(area,version) VALUES('core',2);
          PRAGMA user_version=2;",

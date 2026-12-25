@@ -1,0 +1,56 @@
+{
+  "name": "T3 Code",
+  "command": "t3",
+  "notes": "https://github.com/pingdotgg/t3code/releases",
+  "version": ["--version"],
+  "maker": {
+    "kind": "github",
+    "newest": "https://api.github.com/repos/pingdotgg/t3code/releases/latest",
+    "says": "https://api.github.com/repos/pingdotgg/t3code/releases/tags/v{version}",
+    "tag": "v{version}"
+  },
+  "builds": {
+    "linux-x64": {
+      "name": "t3-{version}-linux-x64.tar.gz",
+      "url": "https://github.com/pingdotgg/t3code/releases/download/v{version}/t3-{version}-linux-x64.tar.gz",
+      "packed": "tar.gz",
+      "program": "t3-{version}-linux-x64/t3"
+    },
+    "linux-arm64": {
+      "name": "t3-{version}-linux-arm64.tar.gz",
+      "url": "https://github.com/pingdotgg/t3code/releases/download/v{version}/t3-{version}-linux-arm64.tar.gz",
+      "packed": "tar.gz",
+      "program": "t3-{version}-linux-arm64/t3"
+    },
+    "mac-arm64": {
+      "name": "t3-{version}-darwin-arm64.tar.gz",
+      "url": "https://github.com/pingdotgg/t3code/releases/download/v{version}/t3-{version}-darwin-arm64.tar.gz",
+      "packed": "tar.gz",
+      "program": "t3-{version}-darwin-arm64/t3"
+    },
+    "windows-x64": {
+      "name": "t3-{version}-win32-x64.zip",
+      "url": "https://github.com/pingdotgg/t3code/releases/download/v{version}/t3-{version}-win32-x64.zip",
+      "packed": "zip",
+      "program": "t3-{version}-win32-x64/t3.exe"
+    },
+    "windows-arm64": {
+      "name": "t3-{version}-win32-arm64.zip",
+      "url": "https://github.com/pingdotgg/t3code/releases/download/v{version}/t3-{version}-win32-arm64.zip",
+      "packed": "zip",
+      "program": "t3-{version}-win32-arm64/t3.exe"
+    }
+  },
+  "apps": {
+    "mac": ["/Applications/T3 Code (Beta).app", "/Applications/T3 Code (Alpha).app", "/Applications/T3 Code.app"]
+  },
+  "installers": [
+    { "kind": "homebrew-cask", "package": "t3-code" },
+    { "kind": "npm", "package": "t3" },
+    { "kind": "winget", "package": "T3Tools.T3Code" },
+    { "kind": "maker", "folders": ["~/.t3"], "update": ["update"] }
+  ],
+  "nix": {
+    "libraries": ["stdenv.cc.cc.lib"]
+  }
+}

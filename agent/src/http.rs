@@ -33,13 +33,22 @@ pub fn agent() -> ureq::Agent {
 /// For a long download: without a limit on the whole, but a silence ends it,
 /// so whoever reads can look up and stop.
 pub fn downloads() -> ureq::Agent {
+    patient().build()
+}
+
+/// `downloads`, and never to an address that is not https, wherever a
+/// redirect leads.
+pub fn https_downloads() -> ureq::Agent {
+    patient().https_only(true).build()
+}
+
+fn patient() -> ureq::AgentBuilder {
     const SILENCE: Duration = Duration::from_secs(20);
     ureq::AgentBuilder::new()
         .tls_connector(crate::os::tls())
         .user_agent(USER_AGENT)
         .timeout_connect(SILENCE)
         .timeout_read(SILENCE)
-        .build()
 }
 
 /// TLS to `host` over a connection already made (net.rs `Dialer`), with the

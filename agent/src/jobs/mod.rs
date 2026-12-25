@@ -149,9 +149,7 @@ pub struct SessionJob<'a> {
 /// The environment a job gets besides what the OS hands every job: the
 /// session's PATH with `~/.local/bin` first (a user manager's or launchd's
 /// PATH is the system's), HOME and CLAUDE_CONFIG_DIR — the profile the
-/// session reads is the one the server uses — and Claude's own
-/// package-manager auto-update switch (claude/supervisor/update.rs says
-/// why). `extra_path` is what the OS adds after the session's own PATH
+/// session reads is the one the server uses. `extra_path` is what the OS adds after the session's own PATH
 /// (Homebrew's two prefixes on macOS).
 pub fn job_env(
     home: Option<&Path>,
@@ -159,10 +157,7 @@ pub fn job_env(
     config_dir: Option<&str>,
     extra_path: &[&str],
 ) -> Vec<(String, String)> {
-    let mut env = vec![(
-        "CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE".to_string(),
-        "1".to_string(),
-    )];
+    let mut env = Vec::new();
     if let Some(h) = home {
         env.push(("HOME".into(), h.display().to_string()));
     }

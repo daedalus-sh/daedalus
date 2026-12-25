@@ -1,20 +1,20 @@
 // The T3 Code tab: the coding-agent server a host stack runs over the box's
 // workspaces — its threads, its projects, and who holds a session on it.
 //
-// One file per board: threads, devices, projects, the pinned release
-// (update.tsx); restart.tsx is the head's Restart; facts.ts holds the pure
-// derivations. Everything is read from one status file the host writes every
+// One file per board: threads, devices, projects; restart.tsx is the head's
+// Restart; facts.ts holds the pure derivations. Its version is on the list of
+// tools (Computers › Tools). Everything is read from one status file the host writes every
 // two minutes, so the page works with the server down, and says so: the head
 // and the logs never depend on the reading.
 //
 // Types only from lib/dashboard/t3code (it is server-only).
 
+import { Link } from '@tanstack/react-router'
 import type { T3CodeData } from '../../lib/dashboard/t3code'
 import { DASH, num } from '../../lib/format'
 import { Ago } from '../ago'
 import { LogBoard } from '../logs'
 import { Changelog } from '../release-notes'
-import { In } from '../service/parts'
 import { Open, ServiceHead } from '../service-head'
 import { CAPTION, EMPTY, FOOT } from '../tokens'
 import { BoardGrid, Stat, StatStrip } from '../viz'
@@ -31,7 +31,6 @@ import {
 import { ProjectsBoard } from './projects'
 import { RestartButton, RestartStep, type T3Restart, useT3Restart } from './restart'
 import { ThreadsBoard } from './threads'
-import { T3UpdateBoard } from './update'
 
 export function T3CodeView({ data }: { data: T3CodeData }) {
   const f = t3Facts(data)
@@ -49,9 +48,6 @@ export function T3CodeView({ data }: { data: T3CodeData }) {
         <DevicesBoard f={f} />
         <BoardGrid>
           <ProjectsBoard f={f} />
-          <In part="changed">
-            <T3UpdateBoard f={f} />
-          </In>
           <T3Releases f={f} verdict={verdict} />
           <T3Logs />
         </BoardGrid>
@@ -82,8 +78,8 @@ function T3Head({ f, verdict, restart }: { f: T3Facts; verdict: Verdict; restart
           k: 'Installed',
           v: data.installed,
           note: pending
-            ? 'a rebuild installed this; Restart applies it'
-            : 'what the last rebuild installed',
+            ? 'installed already; Restart applies it'
+            : 'what the list of tools put there',
         },
         {
           k: 'Latest release',
@@ -218,11 +214,10 @@ function T3Releases({ f, verdict }: { f: T3Facts; verdict: Verdict }) {
       foot={
         <>
           <p className={FOOT}>
-            The build is a pin, moved from Pinned release above. A rebuild installs a new one and
-            leaves the running server alone, because every agent turn and terminal is its child:
-            Restart, at the top of this page, applies it, when nothing is mid-turn. The web client
-            is served by the server, so the two never differ. Nightly builds are not counted as
-            releases.
+            Its version is on the list of <Link to="/computers/tools">tools</Link>. A new one leaves
+            the running server alone, because every agent turn and terminal is its child: Restart,
+            at the top of this page, applies it, when nothing is mid-turn. The web client is served
+            by the server, so the two never differ. Nightly builds are not counted as releases.
           </p>
           {verdict.note !== '' && <p className={CAPTION}>{verdict.note}</p>}
         </>

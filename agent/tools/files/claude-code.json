@@ -1,0 +1,75 @@
+{
+  "name": "Claude Code",
+  "command": "claude",
+  "notes": "https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md",
+  "version": ["--version"],
+  "env": { "DISABLE_UPDATES": "1" },
+  "maker": {
+    "kind": "manifest",
+    "newest": "https://downloads.claude.ai/claude-code-releases/latest",
+    "says": "https://downloads.claude.ai/claude-code-releases/{version}/manifest.zst.json",
+    "signature": {
+      "file": "https://downloads.claude.ai/claude-code-releases/{version}/manifest.zst.json.sig",
+      "key": "https://downloads.claude.ai/keys/claude-code.asc",
+      "fingerprint": "31DDDE24DDFAB679F42D7BD2BAA929FF1A7ECACE"
+    }
+  },
+  "builds": {
+    "linux-x64": {
+      "name": "linux-x64",
+      "url": "https://downloads.claude.ai/claude-code-releases/{version}/linux-x64/claude.zst",
+      "packed": "zst",
+      "program": "claude"
+    },
+    "linux-arm64": {
+      "name": "linux-arm64",
+      "url": "https://downloads.claude.ai/claude-code-releases/{version}/linux-arm64/claude.zst",
+      "packed": "zst",
+      "program": "claude"
+    },
+    "mac-x64": {
+      "name": "darwin-x64",
+      "url": "https://downloads.claude.ai/claude-code-releases/{version}/darwin-x64/claude.zst",
+      "packed": "zst",
+      "program": "claude"
+    },
+    "mac-arm64": {
+      "name": "darwin-arm64",
+      "url": "https://downloads.claude.ai/claude-code-releases/{version}/darwin-arm64/claude.zst",
+      "packed": "zst",
+      "program": "claude"
+    },
+    "windows-x64": {
+      "name": "win32-x64",
+      "url": "https://downloads.claude.ai/claude-code-releases/{version}/win32-x64/claude.exe.zst",
+      "packed": "zst",
+      "program": "claude.exe"
+    },
+    "windows-arm64": {
+      "name": "win32-arm64",
+      "url": "https://downloads.claude.ai/claude-code-releases/{version}/win32-arm64/claude.exe.zst",
+      "packed": "zst",
+      "program": "claude.exe"
+    }
+  },
+  "installers": [
+    { "kind": "homebrew-cask", "package": "claude-code" },
+    { "kind": "homebrew-cask", "package": "claude-code@latest" },
+    { "kind": "npm", "package": "@anthropic-ai/claude-code" },
+    { "kind": "winget", "package": "Anthropic.ClaudeCode" },
+    {
+      "kind": "maker",
+      "folders": ["~/.local/share/claude", "~/.local/bin"],
+      "update": ["update"]
+    }
+  ],
+  "nix": {
+    "path": ["procps", "ripgrep", "bubblewrap", "socat"],
+    "loads": ["alsa-lib"],
+    "env": {
+      "DISABLE_INSTALLATION_CHECKS": "1",
+      "FORCE_AUTOUPDATE_PLUGINS": "1",
+      "USE_BUILTIN_RIPGREP": "0"
+    }
+  }
+}

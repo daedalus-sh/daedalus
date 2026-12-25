@@ -48,6 +48,7 @@ mod providers;
 mod runs;
 mod site;
 mod sources;
+mod tools;
 mod updates;
 // The integrations' own, each in its folder of the catalog.
 #[path = "../../../nix/modules/aoe/actions.rs"]
@@ -69,6 +70,7 @@ const DOMAINS: &[&[Action]] = &[
     runs::ACTIONS,
     site::ACTIONS,
     sources::ACTIONS,
+    tools::ACTIONS,
     updates::ACTIONS,
     aoe::ACTIONS,
     league::ACTIONS,

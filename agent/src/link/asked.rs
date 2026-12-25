@@ -16,6 +16,7 @@ pub(crate) enum Asked {
     ProviderPower,
     RunnerStart,
     RunnerStop,
+    ToolUpdate,
     Integration,
     Inventory,
 }
@@ -31,6 +32,7 @@ impl Asked {
         Asked::ProviderPower,
         Asked::RunnerStart,
         Asked::RunnerStop,
+        Asked::ToolUpdate,
         Asked::Integration,
         Asked::Inventory,
     ];
@@ -46,6 +48,7 @@ impl Asked {
             Asked::ProviderPower => name::PROVIDER_POWER,
             Asked::RunnerStart => name::RUNNER_START,
             Asked::RunnerStop => name::RUNNER_STOP,
+            Asked::ToolUpdate => name::TOOL_UPDATE,
             Asked::Integration => name::INTEGRATION,
             Asked::Inventory => name::INVENTORY,
         }

@@ -8,28 +8,12 @@
 # privileges, and here that user has passwordless sudo. Everything below is
 # about who can get a session, never about what one can do.
 #
-#   package    nixpkgs' `t3code` recipe (nixos-unstable input) building the
-#              release the HOST pins — a version, the commit of its tag and
-#              the hashes of what nix fetches for it (`release`, below;
-#              ./package.nix is the override). Pinned by commit rather than
-#              left to nixpkgs, which trails upstream by weeks; still one
-#              package manager: nothing installs or updates at run time, and
-#              a version moves only by a commit and a rebuild. Never the
-#              upstream installer, `t3 up`, `t3 service install` or
-#              `t3 update`, each of which puts a self-updating copy under
-#              ~/.t3 with a user unit of its own. Without the CLIs the
-#              wrapper would bundle: the agents are the box's own `claude` and `codex`.
-#   updating   `t3code-candidate.timer`, hourly: the selected stable release or the newest stable tag,
-#              resolved into the pin's values (assets/candidate.sh). Daedalus
-#              shows it on System › T3 Code beside the changelog; Update there
-#              runs the control plane's version-update agent over
-#              `fleet.versionPins.t3code` — rewrite the pin lines, commit,
-#              build, switch, verify the build is installed, revert on a
-#              failure, push. The same from a shell: change the seven lines to
-#              what `sudo systemctl start t3code-candidate && jq .
-#              /run/t3code/candidate.json` printed, and rebuild. The build
-#              recipe is nixpkgs' and moves with the weekly bump: a release
-#              it cannot build yet fails the BUILD and nothing changes.
+#   package    the maker's own build, from the list of tools: `t3code` in
+#              site/tools.json says the version and its fingerprint, and it is
+#              the same on every computer (platform/tools). Computers › Tools
+#              moves it. Never the maker's installer, `t3 up`, `t3 service
+#              install` or `t3 update`: each puts a copy of its own under ~/.t3.
+#              The agents are the list's too: `claude` and `codex`.
 #   unit       `t3code.service`, a system unit running as the operator with
 #              the operator's login environment — the session host's
 #              pattern (<engine>/nix/stacks/daedalus/session-host.nix), for
@@ -92,10 +76,10 @@
 #              and enforced by the server for every client; it refuses to
 #              start on a policy it cannot fully enforce. It turns off
 #              product telemetry, webhook tasks, cookie import, the updater
-#              and the provider update checks (the store owns both
+#              and the agents' updating by itself (the list owns both
 #              binaries), guest links and the
 #              agent's device access; allows Claude alone and
-#              pins its binary to the profile path. `maxRuntimeMode` is
+#              pins its binary to the list's. `maxRuntimeMode` is
 #              `full-access`, the operator's call: nothing is ruled out,
 #              and new threads still START in `auto` unless one is given
 #              more. Naming a ceiling at all keeps the provider's launch
@@ -132,15 +116,11 @@
 #              own, kept in machine state (assets/lib.sh).
 #
 # The web client is served by the server itself, so the two never disagree
-# on a version; upstream moves fast (several stable releases a month) and
-# this one follows the weekly lock bump.
+# on a version.
 #
 # The host brings:
 #   fleet.modules.t3code.enable          the switch (default off, as every catalog module)
-#   fleet.modules.t3code.release         the pinned release and its hashes, each field on a
-#                                        line of its own (`t3Version = "<v>";`) so Daedalus moves it
-#   fleet.manualPins.t3code              its Updates row (version, upstream pingdotgg/t3code), beside it
-#   the operator's `claude` (and `codex`) in their profile, which the policy pins
+#   `t3code`, `claude-code` and `codex` in site/tools.json, on this computer (`home`)
 {
   config,
   lib,
@@ -158,45 +138,16 @@ let
     inherit (pkgs.stdenv.hostPlatform) system;
     config.allowUnfree = true;
   };
-  # ── the pin ──────────────────────────────────────────────────────────────
-  # WHICH T3 Code runs is the host's (`release` below): a release, the commit
-  # of its tag, the hashes of what nix fetches for it (sha256, nix base32)
-  # and the Chrome for Testing build that release drives. Daedalus moves the
-  # host's lines from System › T3 Code (fleet.versionPins below).
-  inherit (cfg.release)
-    t3Version
-    t3Rev
-    t3SrcHash
-    t3PnpmHash
-    t3CargoHash
-    chromeVersion
-    chromeHash
-    ;
-  inherit (cfg) selected;
-
-  package = import ./package.nix {
-    pkgs = unstable;
-    version = t3Version;
-    rev = t3Rev;
-    srcHash = t3SrcHash;
-    pnpmHash = t3PnpmHash;
-    cargoHash = t3CargoHash;
-  };
+  package =
+    config.fleet.tools.packages.t3code
+      or (throw "T3 Code runs here, and site/tools.json does not put it on this computer (`home`)");
 
   stateDir = "${config.fleet.stateRoot}/t3code";
 
-  # T3 Connect's public configuration: which relay and which account system.
-  # Upstream bakes these into its own release builds and prints them in its
-  # `.env.example` as public identifiers, not secrets; nixpkgs' build carries
-  # none, and without them every `t3 connect` command says it is unavailable.
-  # The server and the CLI both take them from the environment.
-  connectEnv = {
-    T3CODE_RELAY_URL = "https://relay.t3.codes";
-    T3CODE_CLERK_PUBLISHABLE_KEY = "pk_live_Y2xlcmsudDMuY29kZXMk";
-    T3CODE_CLERK_CLI_OAUTH_CLIENT_ID = "hzxSgY2cH10sDU2r";
+  # What the maker's build has to be told here.
+  toolEnv = {
     # The tunnel client T3 would otherwise download into its home: the
-    # store's. (A newer nixpkgs recipe sets this itself; the locked one
-    # predates it.)
+    # store's.
     T3CODE_CLOUDFLARED_PATH = lib.getExe unstable.cloudflared;
   };
   hostname = "t3.${config.fleet.baseDomain}";
@@ -205,14 +156,17 @@ let
   # (`chrome-headless-shell`, the version its source pins) at a fixed path under
   # T3CODE_HOME, and fetches it there on first use; nothing lets it be pointed
   # elsewhere. A downloaded binary cannot start on NixOS, so the same build
-  # comes from the store, patched to find its libraries, and tmpfiles links the
-  # version directory to it: T3 finds the file in place and fetches nothing.
+  # comes from the store, patched to find its libraries, and each start of the
+  # server links it under the version its T3 names (assets/serve.sh): T3 finds
+  # the file in place and fetches nothing. Chrome's own version moves here; a
+  # T3 that names another one gets this one.
+  chromeVersion = "158.0.8127.88";
   chromeShell = unstable.stdenv.mkDerivation {
     pname = "t3code-chrome-headless-shell";
     version = chromeVersion;
     src = unstable.fetchzip {
       url = "https://storage.googleapis.com/chrome-for-testing-public/${chromeVersion}/linux64/chrome-headless-shell-linux64.zip";
-      sha256 = chromeHash;
+      sha256 = "1p7vg1ljcqv1vfh5vm1jahbgvkp13brcac6zijb9xqpypi98h348";
     };
     nativeBuildInputs = [ unstable.autoPatchelfHook ];
     buildInputs = with unstable; [
@@ -242,19 +196,15 @@ let
     dontBuild = true;
     installPhase = "mkdir -p $out && cp -r . $out/";
   };
-  # The link target, and the guard on the pin: when a T3 update names another
-  # Chrome version the path above would miss silently and T3 would download a
-  # binary that cannot run. This fails the BUILD instead, naming the fix.
-  chromeTree = pkgs.runCommand "t3code-browser-${chromeVersion}" { } ''
-    if ! grep -rqF '"${chromeVersion}"' ${package.unwrapped}/libexec/t3code/apps/server/dist --include='*.mjs'; then
-      echo "t3code ${package.version} no longer pins Chrome for Testing ${chromeVersion}:" >&2
-      echo "chromeVersion and chromeHash in stacks/t3code/t3code.nix must be the VERSION in" >&2
-      echo "its apps/server/src/preview/PreviewBrowser.ts (t3code-candidate works both out)" >&2
+  # The Chrome versions this T3 names, one a line. None: T3 changed how it
+  # names them, and its browser tabs would miss silently.
+  chromeWanted = pkgs.runCommand "t3code-chrome-versions" { } ''
+    grep -rahoE '1[0-9]{2}\.0\.[0-9]{4}\.[0-9]{1,3}' ${package}/libexec/t3code/*/t3 | sort -u >$out || true
+    if [ ! -s $out ]; then
+      echo "T3 Code ${package.version} names no Chrome version where t3code.nix looks" >&2
       exit 1
     fi
-    ln -s ${chromeShell} $out
   '';
-  chromeHome = "${stateDir}/tools/chrome-headless-shell/linux64";
 
   # What the two glue units keep for themselves: the read-only session they
   # reach the server's API with (assets/lib.sh).
@@ -292,12 +242,10 @@ let
       defaultThreadEnvMode = unlocked "local";
       addProjectBaseDirectory = unlocked projectsRoot;
       # Upstream's own default for Claude. Without one, `t3 thread start`
-      # (and anything scripted on it) has to name a model every time. Opus 5.6
-      # exists in 0.1.14 only through the patch package.nix carries for that
-      # release, so the default follows the same condition.
+      # (and anything scripted on it) has to name a model every time.
       defaultModelSelection = unlocked {
         instanceId = "claudeAgent";
-        model = if t3Version == "0.1.14" then "claude-opus-5-6" else "claude-opus-5-5";
+        model = "claude-opus-5-6";
       };
       # Upstream fetches every repo each 30 s; twenty-odd repos do not need it.
       automaticGitFetchInterval = unlocked 300000;
@@ -323,7 +271,9 @@ let
           "guestSharingEnabled"
           "enableAgentDeviceAccess"
           "enableDeviceSupport"
-          "enableProviderUpdateChecks"
+          # Moves the agents by itself; the list of tools does that. Its checks
+          # stay on: they also bring the maker's new models to the menu.
+          "autoUpdateProviders"
         ]
         (_: {
           value = false;
@@ -346,16 +296,16 @@ let
           "claudeAgent"
           "codex"
         ];
-        # OpenAI's Codex CLI (installed by the host). No homePath: it reads the
+        # OpenAI's Codex CLI (the list's). No homePath: it reads the
         # operator's own ~/.codex, so `codex login --device-auth` in a shell
         # is the sign-in T3 uses (the unit runs as the operator, HOME set).
         instances.codex = {
           locked = true;
-          binaryPath = "/etc/profiles/per-user/${op.user}/bin/codex";
+          binaryPath = "/run/current-system/sw/bin/codex";
         };
         instances.claudeAgent = {
           locked = true;
-          binaryPath = "/etc/profiles/per-user/${op.user}/bin/claude";
+          binaryPath = "/run/current-system/sw/bin/claude";
           # Claude in Chrome: the operator's Chrome extension answers a
           # session on this box (claude.ai relays it; tested 2026-12-07).
           # Locked like the rest, so it is set here, not in T3's UI.
@@ -380,8 +330,13 @@ let
     name = "t3code-serve";
     runtimeInputs = [
       package
+      pkgs.coreutils
       pkgs.gnugrep
     ];
+    runtimeEnv = {
+      CHROME = chromeShell;
+      CHROME_WANTED = chromeWanted;
+    };
     # The operator's PATH comes from the unit and must stay in front.
     inheritPath = true;
     text = builtins.readFile ./assets/serve.sh;
@@ -419,25 +374,6 @@ let
     };
   };
 
-  # The selected release, resolved into the pin's values (assets/candidate.sh).
-  candidate = pkgs.writeShellApplication {
-    name = "t3code-candidate";
-    runtimeInputs = [
-      config.nix.package
-      pkgs.coreutils
-      pkgs.git
-      pkgs.gnugrep
-      pkgs.gnused
-      pkgs.jq
-    ];
-    text = builtins.readFile ./assets/candidate.sh;
-  };
-
-  verifyVersion = pkgs.writeShellApplication {
-    name = "t3code-verify-version";
-    runtimeInputs = [ pkgs.coreutils ];
-    text = builtins.readFile ./assets/verify-version.sh;
-  };
 in
 {
   options.fleet.modules.t3code = {
@@ -445,56 +381,6 @@ in
       type = lib.types.bool;
       default = false;
       description = "T3 Code: a web, desktop and phone front for the Claude Code on this box.";
-    };
-
-    release = lib.mkOption {
-      type = lib.types.submodule {
-        options = lib.genAttrs [
-          "t3Version"
-          "t3Rev"
-          "t3SrcHash"
-          "t3PnpmHash"
-          "t3CargoHash"
-          "chromeVersion"
-          "chromeHash"
-        ] (_: lib.mkOption { type = lib.types.str; });
-      };
-      example = {
-        t3Version = "0.1.12";
-        t3Rev = "0000000000000000000000000000000000000000";
-        t3SrcHash = "0000000000000000000000000000000000000000000000000000";
-        t3PnpmHash = "0000000000000000000000000000000000000000000000000000";
-        t3CargoHash = "0000000000000000000000000000000000000000000000000000";
-        chromeVersion = "158.0.8127.88";
-        chromeHash = "0000000000000000000000000000000000000000000000000000";
-      };
-      description = ''
-        WHICH T3 Code runs: the release, the commit of its tag, the sha256
-        (nix base32, never SRI: the version-update agent admits no `/` or `=`)
-        of its source, pnpm and cargo dependencies, and the Chrome for Testing
-        build it drives with that build's hash. No default: the host pins it.
-        Write each field as `<field> = "<value>";` on a line of its own:
-        Daedalus moves them from System › T3 Code (`fleet.versionPins.t3code`
-        finds them by that shape), and `t3code-candidate` prints the same
-        values for a move by hand.
-      '';
-    };
-
-    selected = lib.mkOption {
-      type = lib.types.nullOr (
-        lib.types.submodule {
-          options = {
-            version = lib.mkOption { type = lib.types.str; };
-            rev = lib.mkOption { type = lib.types.str; };
-          };
-        }
-      );
-      default = null;
-      description = ''
-        A reviewed release the candidate search resolves instead of the newest
-        stable tag, to step past a newer incompatible one. Recheck its exact
-        tag and commit on each resolution; null once installed.
-      '';
     };
 
     port = lib.mkOption {
@@ -510,13 +396,12 @@ in
   config = lib.mkIf cfg.enable (
     lib.mkMerge [
       {
-        # `t3 pair`, `t3 policy show`, `t3 auth …` for the operator's shell.
-        environment.systemPackages = [ package ];
+        # `t3 pair`, `t3 policy show`, `t3 auth …` in the operator's shell.
         environment.variables = {
           T3CODE_HOME = stateDir;
           T3CODE_TELEMETRY_ENABLED = "false";
         }
-        // connectEnv;
+        // toolEnv;
 
         environment.etc."t3code/policy.json".text = builtins.toJSON policy;
 
@@ -526,8 +411,7 @@ in
           "d ${runDir} 0755 ${op.user} ${op.group} -"
           "d ${stateDir}/tools 0755 ${op.user} ${op.group} -"
           "d ${stateDir}/tools/chrome-headless-shell 0755 ${op.user} ${op.group} -"
-          "d ${chromeHome} 0755 ${op.user} ${op.group} -"
-          "L+ ${chromeHome}/${chromeVersion} - - - - ${chromeTree}"
+          "d ${stateDir}/tools/chrome-headless-shell/linux64 0755 ${op.user} ${op.group} -"
         ];
 
         fleet.webApps.t3code = {
@@ -548,15 +432,10 @@ in
           description = "Claude Code threads on this server";
         };
 
-        # The row on System › Updates (fleet.manualPins.t3code) is the host's,
-        # beside the release it names. Its button is on the T3 Code tab, where
-        # the changelog is (fleet.versionPins below).
-
         fleet.monitoredJobs = {
           t3code = { };
           t3code-projects = { };
           t3code-projects-hidden = { };
-          t3code-candidate = { };
           t3code-status = { };
         };
 
@@ -587,7 +466,7 @@ in
             # been read for yet.
             T3CODE_TELEMETRY_ENABLED = "false";
           }
-          // connectEnv;
+          // toolEnv;
           unitConfig.RequiresMountsFor = [ stateDir ];
           serviceConfig = {
             Type = "simple";
@@ -650,7 +529,6 @@ in
           description = "Publish T3 Code's status for the control plane";
           environment = {
             STATUS_FILE = "${runDir}/status.json";
-            CANDIDATE_FILE = "${runDir}/candidate.json";
             T3CODE_INSTALLED = package.version;
           };
           serviceConfig.ExecStart = lib.getExe (glue "status");
@@ -661,44 +539,6 @@ in
             OnBootSec = "1min";
             OnUnitActiveSec = "2min";
             AccuracySec = "10s";
-          };
-        };
-
-        # ── candidate: the next release, ready to apply ──────────────────────
-        systemd.services.t3code-candidate = {
-          description = "Resolve the selected T3 Code release into the values its pin needs";
-          wants = [ "network-online.target" ];
-          after = [ "network-online.target" ];
-          environment = {
-            HOME = op.home;
-            CANDIDATE_FILE = "${runDir}/candidate.json";
-            PINNED_VERSION = t3Version;
-            SELECTED_VERSION = if selected == null then "" else selected.version;
-            SELECTED_REV = if selected == null then "" else selected.rev;
-            PINNED_CHROME_VERSION = chromeVersion;
-            PINNED_CHROME_HASH = chromeHash;
-            # The recipe the box builds with: the locked nixpkgs-unstable.
-            NIXPKGS = "${nixpkgs-unstable}";
-            PACKAGE_NIX = "${./package.nix}";
-            SYSTEM = pkgs.stdenv.hostPlatform.system;
-          };
-          serviceConfig = {
-            Type = "oneshot";
-            User = op.user;
-            Group = op.group;
-            UMask = "0022";
-            ExecStart = lib.getExe candidate;
-            # A dependency tree to download when a release is new.
-            TimeoutStartSec = "30min";
-          };
-        };
-        systemd.timers.t3code-candidate = {
-          wantedBy = [ "timers.target" ];
-          timerConfig = {
-            # Off the hour, and clear of the router's 04:00 restart.
-            OnCalendar = "*:23";
-            OnBootSec = "5min";
-            RandomizedDelaySec = "5min";
           };
         };
 
@@ -720,59 +560,6 @@ in
       (lib.mkIf config.fleet.modules.daedalus.enable {
         fleet.dashboard.t3code.env = {
           T3CODE_STATUS_FILE = "${runDir}/status.json";
-          T3CODE_VERSION = package.version;
-        };
-
-        # The pin above, movable from the page. The agent rewrites the seven
-        # `let` lines, builds, switches and runs the verifier; `container` is
-        # only what it would stop before rolling a dataset back, and this pin
-        # has none, so the unit's name stands in.
-        fleet.versionPins.t3code = {
-          container = "t3code";
-          candidateFile = "${runDir}/candidate.json";
-          candidateVersion = if selected == null then null else selected.version;
-          candidateRev = if selected == null then null else selected.rev;
-          candidateRecipe = "${./package.nix}";
-          candidateNixpkgs = "${nixpkgs-unstable}";
-          stopForRollback = false;
-          fields = {
-            version = {
-              binding = "t3Version";
-              value = t3Version;
-              pattern = "[0-9]+\\.[0-9]+\\.[0-9]+";
-            };
-            rev = {
-              binding = "t3Rev";
-              value = t3Rev;
-              pattern = "[0-9a-f]{40}";
-            };
-            srchash = {
-              binding = "t3SrcHash";
-              value = t3SrcHash;
-              pattern = "[0-9a-z]{52}";
-            };
-            pnpmhash = {
-              binding = "t3PnpmHash";
-              value = t3PnpmHash;
-              pattern = "[0-9a-z]{52}";
-            };
-            cargohash = {
-              binding = "t3CargoHash";
-              value = t3CargoHash;
-              pattern = "[0-9a-z]{52}";
-            };
-            chromeversion = {
-              binding = "chromeVersion";
-              value = chromeVersion;
-              pattern = "[0-9]+(\\.[0-9]+){3}";
-            };
-            chromehash = {
-              binding = "chromeHash";
-              value = chromeHash;
-              pattern = "[0-9a-z]{52}";
-            };
-          };
-          verify = lib.getExe verifyVersion;
         };
 
         fleet.daedalus.rootVerbs.t3code-restart = {

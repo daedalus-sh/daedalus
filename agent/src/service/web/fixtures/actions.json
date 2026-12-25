@@ -22,11 +22,9 @@
   "builds.set_build_settings": {"browser":["owner"],"device":["owner, act"],"level":"changes","who":"owner"},
   "catalog.list": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "claude.action": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
-  "claude.claude_code_update_status": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "claude.node_claude": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "claude.restart": {"browser":["owner"],"device":["owner, act"],"level":"changes","who":"owner"},
   "claude.session": {"browser":["owner"],"device":["owner, act"],"level":"changes","who":"owner"},
-  "claude_code.update": {"ai":[{"endpoint":"/mcp","tokens":["write"]}],"browser":["owner"],"device":["owner, act"],"level":"changes","who":"owner"},
   "communications.bridge_report": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "communications.matrix_report": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "deploy.trigger": {"ai":[{"endpoint":"/mcp","tokens":["write"]}],"browser":["owner"],"device":["owner, act"],"level":"changes","who":"owner"},
@@ -176,6 +174,12 @@
   "t3code.t3_restart_confirm": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "tab.read": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "tab_status.tab_status": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
+  "tools.change": {"browser":["owner"],"device":["owner, act"],"level":"changes","who":"owner"},
+  "tools.list": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"device":[],"level":"reads","who":"owner"},
+  "tools.page": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
+  "tools.update": {"ai":[{"endpoint":"/mcp","tokens":["write"]}],"device":[],"level":"changes","who":"owner"},
+  "tools.update_copy": {"browser":["owner"],"device":["owner, act"],"level":"changes","who":"owner"},
+  "tools.update_status": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "updates.changelog": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "updates.check": {"browser":["owner"],"device":["owner, act"],"level":"changes","who":"owner"},
   "updates.engine_update_status": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
@@ -191,5 +195,5 @@
   "version.update": {"ai":[{"endpoint":"/mcp","tokens":["write"]}],"browser":["owner"],"device":["owner, act"],"level":"changes","who":"owner"},
   "versions.pending": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"device":[],"level":"reads","who":"owner"},
   "versions.version_update_status": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
-  "tools of /mcp": "3a9e29ba2b2f369de02508fd94bede37502637f1a87604cfcc5be96a6ec21868"
+  "tools of /mcp": "9be1a31a3ff6b67b45363c53b915f473b330dbe4ab67354511baee58dd2a4903"
 }

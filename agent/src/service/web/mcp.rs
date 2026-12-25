@@ -31,10 +31,10 @@ pub(super) use status::games;
 pub(super) mod browser;
 pub(crate) mod pictures;
 pub(super) mod settings;
-mod status;
+pub(super) mod status;
 pub(crate) mod tools;
 mod updates;
-mod writes;
+pub(super) mod writes;
 pub(super) use writes::{apply_flow, Flow};
 
 /// Each endpoint's `initialize` result but its protocol version, as Node

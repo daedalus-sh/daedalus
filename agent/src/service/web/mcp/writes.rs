@@ -36,14 +36,14 @@ use tokio::sync::Mutex;
 static APPLY: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 static IMAGE: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 static ENGINE: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
-static CLAUDE: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
+static TOOLS: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 static VERSION: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 
 // The environment the flows read: the process's, or in tests a task's own,
 // so parallel tests never share a variable.
 #[cfg(test)]
 tokio::task_local! {
-    pub(super) static ENV: std::collections::HashMap<&'static str, String>;
+    pub(in crate::service::web) static ENV: std::collections::HashMap<&'static str, String>;
 }
 fn env(name: &'static str) -> Option<String> {
     #[cfg(test)]
@@ -65,7 +65,7 @@ fn site() -> Option<std::path::PathBuf> {
 }
 
 /// The write's actor, once `approved_write` has checked the grant.
-fn writer(name: &'static str, write: bool) -> Result<String, OpError> {
+pub(in crate::service::web) fn writer(name: &'static str, write: bool) -> Result<String, OpError> {
     approved_write(name, write)?;
     super::super::machine_writes::GRANT
         .try_with(|g| g.actor.clone())
@@ -96,12 +96,12 @@ pub(in crate::service::web) enum Flow {
     Controller(String, String),
 }
 impl Flow {
-    fn refused(code: &str, reason: &str) -> Self {
+    pub(in crate::service::web) fn refused(code: &str, reason: &str) -> Self {
         Self::Refused(code.to_owned(), reason.to_owned())
     }
     /// The tools' words: `ok(value)`, `refuse(\`${code}: ${reason}\`)`, or
     /// the thrown error's message, which the SDK answers with.
-    pub(super) fn tool(self) -> Outcome {
+    pub(in crate::service::web) fn tool(self) -> Outcome {
         match self {
             Self::Value(v) => Outcome::value(&v),
             Self::Refused(code, reason) => refused(&code, &reason),
@@ -1045,71 +1045,42 @@ pub(super) fn version<'a>(ctx: &'a Context, args: J, write: bool) -> Run<'a> {
     })
 }
 
-// ── engine.update, claude_code.update (engine-flow.ts, claude-code-flow.ts) ─
+// ── engine.update and the list of tools (web `tools.rs`) ──────────────────
 
-/// Which of the two pins a run moves.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(in crate::service::web) enum PinRun {
-    /// `runEngineUpdate`.
-    Engine,
-    /// `runClaudeCodeUpdate`.
-    ClaudeCode,
-}
-
-/// The pin's run under the door's actor: its id, or why not.
-pub(in crate::service::web) async fn pin_flow(
-    which: PinRun,
-    actor: String,
+/// One run at a time of a verb that takes `payload`: its id, or why not.
+async fn single(
+    chain: &Mutex<()>,
+    verb: &str,
+    busy: &str,
+    payload: Value,
 ) -> Result<Flow, OpError> {
-    let (chain, verb, busy, claude) = match which {
-        PinRun::Engine => (
-            &ENGINE,
-            status::ENGINE,
-            "an engine update is already running",
-            false,
-        ),
-        PinRun::ClaudeCode => (
-            &CLAUDE,
-            status::CLAUDE,
-            "a Claude Code pin is already running",
-            true,
-        ),
-    };
     let _chain = chain.lock().await;
     let status = status_of(verb).await?;
     if running(&status) {
-        return Ok(Flow::refused(
-            "busy",
-            &format!("{busy} ({})", phase(&status)),
-        ));
+        let busy = format!("{busy} is already running ({})", phase(&status));
+        return Ok(Flow::refused("busy", &busy));
     }
     if engine_override() {
         return Ok(Flow::refused("refused", OVERRIDE));
     }
-    if claude {
-        let engine = status_of(status::ENGINE).await?;
-        if running(&engine) {
-            return Ok(Flow::refused("refused", &format!("an engine update is already running ({}) — this pin ends by asking for one, so wait for it to finish", phase(&engine))));
-        }
-    }
-    let payload = serde_json::json!({ "actor": actor }).to_string();
-    Ok(match root_start(verb, payload).await? {
+    Ok(match root_start(verb, payload.to_string()).await? {
         Err((code, reason)) => Flow::refused(code, &reason),
         Ok(id) => Flow::Value(obj(vec![("id", s(&id))])),
     })
+}
+pub(super) async fn engine_flow(actor: String) -> Result<Flow, OpError> {
+    let payload = serde_json::json!({ "actor": actor });
+    single(&ENGINE, status::ENGINE, "an engine update", payload).await
+}
+/// `payload`: `{ change, actor }`, checked by the caller.
+pub(in crate::service::web) async fn tools_flow(payload: Value) -> Result<Flow, OpError> {
+    single(&TOOLS, status::TOOLS, "a change of the tools", payload).await
 }
 
 pub(super) fn engine<'a>(_: &'a Context, _: J, write: bool) -> Run<'a> {
     Box::pin(async move {
         let actor = writer("engine.update", write)?;
-        pin_flow(PinRun::Engine, actor).await.map(Flow::tool)
-    })
-}
-
-pub(super) fn claude_code<'a>(_: &'a Context, _: J, write: bool) -> Run<'a> {
-    Box::pin(async move {
-        let actor = writer("claude_code.update", write)?;
-        pin_flow(PinRun::ClaudeCode, actor).await.map(Flow::tool)
+        engine_flow(actor).await.map(Flow::tool)
     })
 }
 

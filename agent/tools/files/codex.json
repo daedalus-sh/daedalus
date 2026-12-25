@@ -1,0 +1,56 @@
+{
+  "name": "Codex",
+  "command": "codex",
+  "notes": "https://github.com/openai/codex/releases",
+  "version": ["--version"],
+  "maker": {
+    "kind": "github",
+    "newest": "https://api.github.com/repos/openai/codex/releases/latest",
+    "says": "https://api.github.com/repos/openai/codex/releases/tags/rust-v{version}",
+    "tag": "rust-v{version}"
+  },
+  "builds": {
+    "linux-x64": {
+      "name": "codex-package-x86_64-unknown-linux-musl.tar.gz",
+      "url": "https://github.com/openai/codex/releases/download/rust-v{version}/codex-package-x86_64-unknown-linux-musl.tar.gz",
+      "packed": "tar.gz",
+      "program": "bin/codex"
+    },
+    "linux-arm64": {
+      "name": "codex-package-aarch64-unknown-linux-musl.tar.gz",
+      "url": "https://github.com/openai/codex/releases/download/rust-v{version}/codex-package-aarch64-unknown-linux-musl.tar.gz",
+      "packed": "tar.gz",
+      "program": "bin/codex"
+    },
+    "mac-x64": {
+      "name": "codex-package-x86_64-apple-darwin.tar.gz",
+      "url": "https://github.com/openai/codex/releases/download/rust-v{version}/codex-package-x86_64-apple-darwin.tar.gz",
+      "packed": "tar.gz",
+      "program": "bin/codex"
+    },
+    "mac-arm64": {
+      "name": "codex-package-aarch64-apple-darwin.tar.gz",
+      "url": "https://github.com/openai/codex/releases/download/rust-v{version}/codex-package-aarch64-apple-darwin.tar.gz",
+      "packed": "tar.gz",
+      "program": "bin/codex"
+    },
+    "windows-x64": {
+      "name": "codex-package-x86_64-pc-windows-msvc.tar.gz",
+      "url": "https://github.com/openai/codex/releases/download/rust-v{version}/codex-package-x86_64-pc-windows-msvc.tar.gz",
+      "packed": "tar.gz",
+      "program": "bin/codex.exe"
+    },
+    "windows-arm64": {
+      "name": "codex-package-aarch64-pc-windows-msvc.tar.gz",
+      "url": "https://github.com/openai/codex/releases/download/rust-v{version}/codex-package-aarch64-pc-windows-msvc.tar.gz",
+      "packed": "tar.gz",
+      "program": "bin/codex.exe"
+    }
+  },
+  "installers": [
+    { "kind": "homebrew-cask", "package": "codex" },
+    { "kind": "npm", "package": "@openai/codex" },
+    { "kind": "winget", "package": "OpenAI.Codex" },
+    { "kind": "maker", "folders": ["~/.codex/packages/standalone"], "update": ["update"] }
+  ]
+}

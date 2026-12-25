@@ -138,7 +138,18 @@ fn the_methods_reach_the_shared_state() {
         ask(&s, None, "status", Value::Null).unwrap()["claude"]["state"],
         "running"
     );
-    assert!(ask(&s, None, "claude.update", Value::Null).is_ok());
+    let tools = ask(
+        &s,
+        None,
+        "tools.report",
+        serde_json::json!({"system": "linux-x64"}),
+    )
+    .unwrap();
+    assert_eq!(tools, serde_json::json!({"wanted": null, "updates": []}));
+    assert_eq!(
+        ask(&s, None, "status", Value::Null).unwrap()["tools"]["system"],
+        "linux-x64"
+    );
     assert!(ask(&s, None, "update.check", Value::Null).is_ok());
     assert!(s.update.take_check_request());
     assert!(ask(&s, None, "claude.report", serde_json::json!({"state": 3})).is_err());
@@ -147,12 +158,6 @@ fn the_methods_reach_the_shared_state() {
         .unwrap_err()
         .msg
         .contains("no method"));
-    // nix pins Claude on the controller.
-    let c = shared(Role::server());
-    assert!(ask(&c, None, "claude.update", Value::Null)
-        .unwrap_err()
-        .msg
-        .contains("nix"));
 }
 
 /// `update.apply`: a newer release, asked for by the operator, taken once by

@@ -120,7 +120,7 @@ fn a_replacement_drains_all_four_verbs_and_keeps_a_reboot_batch() {
         .unwrap();
     for (verb, unit) in [
         ("version-update", "version"),
-        ("claude-code-update", "claude"),
+        ("tools-update", "tools"),
         ("engine-update", "engine"),
     ] {
         f.start(verb, unit, "previous-controller");
@@ -128,7 +128,7 @@ fn a_replacement_drains_all_four_verbs_and_keeps_a_reboot_batch() {
     for (verb, id, phase) in [
         ("image-update", "image", "reboot-required"),
         ("version-update", "version", "reboot-required"),
-        ("claude-code-update", "claude", "no-change"),
+        ("tools-update", "tools", "no-change"),
         ("engine-update", "engine", "complete"),
     ] {
         f.publish(

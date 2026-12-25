@@ -27,22 +27,6 @@ pub struct Field {
     pub pattern: String,
 }
 
-/// The resolver is configured by the host. No request may select a file.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Candidate {
-    pub candidate_file: String,
-    pub candidate_version: Option<String>,
-    pub candidate_nixpkgs: Option<String>,
-    pub candidate_recipe: Option<String>,
-    pub candidate_rev: Option<String>,
-    pub uid: u32,
-}
-
-fn stop_by_default() -> bool {
-    true
-}
-
 /// One `fleet.versionPins` entry as the verb reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Pin {
@@ -52,10 +36,6 @@ pub struct Pin {
     pub fields: BTreeMap<String, Field>,
     #[serde(default)]
     pub verify: Option<String>,
-    #[serde(default)]
-    pub candidate: Option<Candidate>,
-    #[serde(default = "stop_by_default", rename = "stopForRollback")]
-    pub stop_for_rollback: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,41 +173,6 @@ impl VersionUpdate {
                 "'{t}' pins no version this configuration lets daedalus move (fleet.versionPins)"
             ));
         };
-        if !pin.stop_for_rollback
-            && (self.dataset().is_some() || pin.verify.as_deref().is_none_or(str::is_empty))
-        {
-            return Err("native rollback requires a verifier and no dataset".into());
-        }
-        if let Some(c) = &pin.candidate {
-            if !pin.fields.keys().eq(self.request.values.keys()) {
-                return Err("the complete resolver candidate is required".into());
-            }
-            let version = self
-                .request
-                .values
-                .get("version")
-                .ok_or("missing release version")?;
-            if c.candidate_version.as_ref().is_some_and(|v| v != version) {
-                return Err("the requested version differs from the selected release".into());
-            }
-            if c.candidate_rev
-                .as_ref()
-                .is_some_and(|r| self.request.values.get("rev") != Some(r))
-            {
-                return Err("the requested revision differs from the selected release".into());
-            }
-            let release = |v: &str| -> Option<[u64; 3]> {
-                let mut components = v.split('.');
-                let mut next = || components.next()?.parse().ok();
-                let parts = [next()?, next()?, next()?];
-                components.next().is_none().then_some(parts)
-            };
-            if release(version).ok_or("invalid candidate version")?
-                <= release(&pin.fields["version"].value).ok_or("invalid installed version")?
-            {
-                return Err("the candidate must be a newer release".into());
-            }
-        }
         let unknown: Vec<&str> = self
             .request
             .values
@@ -303,14 +248,6 @@ impl VersionUpdate {
     fn dataset(&self) -> Option<&str> {
         self.pin().dataset.as_deref().filter(|d| !d.is_empty())
     }
-
-    fn roll_back(&self, then: Outcome) -> Stage {
-        if self.pin().stop_for_rollback {
-            Stage::Stop(then)
-        } else {
-            Stage::RevertAll(then)
-        }
-    }
 }
 
 impl Machine for VersionUpdate {
@@ -329,7 +266,6 @@ impl Machine for VersionUpdate {
                 to: self.moves[*i].to.clone(),
             },
             Stage::Commit => Effect::Commit {
-                repo: crate::Repo::Config,
                 paths: self.touched.clone(),
                 message: self.message(),
             },
@@ -362,10 +298,7 @@ impl Machine for VersionUpdate {
                 ),
                 keep: self.snapshot.clone(),
             },
-            Stage::Push => Effect::Push {
-                repo: crate::Repo::Config,
-                branch: None,
-            },
+            Stage::Push => Effect::Push,
             Stage::Revert(_) | Stage::RevertAll(_) => Effect::Revert {
                 commit: self.commit.clone().unwrap_or_default(),
             },
@@ -451,8 +384,6 @@ impl Machine for VersionUpdate {
                 self.commit = Some(sha);
                 Stage::Build
             }
-            (Stage::Commit, Reply::Err(e)) if e == "release candidate changed" =>
-                fail(Phase::Committing, "Release candidate changed. No bindings published.".into()),
             (Stage::Commit, _) => fail(Phase::Committing, "git commit failed".into()),
             (Stage::Build, r) if r.is_ok() => Stage::Reboot,
             (Stage::Build, r) => Stage::Revert(Outcome::failed(Phase::Building, r.err_text())),
@@ -478,7 +409,7 @@ impl Machine for VersionUpdate {
             (Stage::Switch(_), r) if r.is_ok() => Stage::Verify,
             (Stage::Switch(1), _) => Stage::Switch(2),
             (Stage::Switch(_), r) => {
-                self.roll_back(Outcome::failed(Phase::Switching, r.err_text()))
+                Stage::Stop(Outcome::failed(Phase::Switching, r.err_text()))
             }
             (Stage::Verify, r) => {
                 let passed = match effect {
@@ -492,7 +423,7 @@ impl Machine for VersionUpdate {
                         Stage::Prune
                     }
                 } else if let Effect::ContainerRunning { container } = effect {
-                    self.roll_back(Outcome::failed(
+                    Stage::Stop(Outcome::failed(
                         Phase::Verifying,
                         format!("{container} is not running after the switch — rolled back"),
                     ))
@@ -506,7 +437,7 @@ impl Machine for VersionUpdate {
                             self.snapshot
                         )
                     };
-                    self.roll_back(Outcome::failed(
+                    Stage::Stop(Outcome::failed(
                         Phase::Verifying,
                         format!("the switch succeeded but {} did not come up on the new version (see the verifier's lines in the log) — rolled back{restored}", self.request.target),
                     ))

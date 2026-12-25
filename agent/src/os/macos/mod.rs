@@ -279,6 +279,22 @@ fn all_pids() -> Vec<u32> {
     pids.filter(|p| *p > 0).collect()
 }
 
+/// Whether a program started from below `dir` still runs.
+pub fn runs_from(dir: &std::path::Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    all_pids().into_iter().any(|p| {
+        let Ok(p) = libc::c_int::try_from(p) else {
+            return false;
+        };
+        let mut buf = [0u8; 4096];
+        // SAFETY: at most the buffer's size is written, and it says how much.
+        let n = unsafe { libc::proc_pidpath(p, buf.as_mut_ptr().cast(), 4096) };
+        let n = usize::try_from(n).unwrap_or(0);
+        n > 0 && std::path::Path::new(std::ffi::OsStr::from_bytes(&buf[..n])).starts_with(&dir)
+    })
+}
+
 /// Every process's parent: pid → ppid.
 pub fn process_table() -> std::collections::HashMap<u32, u32> {
     all_pids()

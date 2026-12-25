@@ -7,6 +7,7 @@ pkgs.runCommand "host-scripts"
     nativeBuildInputs = [
       pkgs.bash
       pkgs.coreutils
+      pkgs.diffutils
       pkgs.findutils
       pkgs.gawk
       pkgs.git

@@ -19,7 +19,7 @@ use std::{env, path::PathBuf};
 
 pub(super) const IMAGE: &str = "image-update";
 pub(super) const ENGINE: &str = "engine-update";
-pub(super) const CLAUDE: &str = "claude-code-update";
+pub(in crate::service::web) const TOOLS: &str = "tools-update";
 pub(super) const VERSION: &str = "version-update";
 
 fn strings(row: &J, keys: &[&str]) -> Option<J> {
@@ -81,6 +81,11 @@ fn decode(verb: &str, raw: &J) -> Option<J> {
         Some(v @ J::Str(_)) => Some(v.clone()),
         _ => None,
     };
+    let rolled_back = || match get(raw, "rolledBack") {
+        None => Some(J::Bool(false)),
+        Some(J::Bool(b)) => Some(J::Bool(*b)),
+        _ => None,
+    };
     let mut fields = vec![("id", nullable("id")?)];
     if verb == IMAGE {
         let targets = match get(raw, "targets") {
@@ -113,15 +118,10 @@ fn decode(verb: &str, raw: &J) -> Option<J> {
         fields.push(("moves", moves(get(raw, "moves"), verb == IMAGE)?));
         if verb == VERSION {
             fields.push(("snapshot", string("snapshot")?));
-            fields.push((
-                "rolledBack",
-                match get(raw, "rolledBack") {
-                    None => J::Bool(false),
-                    Some(J::Bool(b)) => J::Bool(*b),
-                    _ => return None,
-                },
-            ));
+            fields.push(("rolledBack", rolled_back()?));
         }
+    } else if verb == TOOLS {
+        fields.extend([("what", string("what")?), ("rolledBack", rolled_back()?)]);
     } else {
         fields.extend([("from", string("from")?), ("to", string("to")?)]);
     }
@@ -136,7 +136,6 @@ fn ended(verb: &str, status: &mut J, detail: &str) {
     let snapshot = text(get(status, "snapshot")).unwrap_or_default();
     let mut error = format!("The host agent ended during \"{phase}\" without reporting a result. ");
     match verb {
-        CLAUDE => error.push_str("Check `journalctl -u 'daedalus-engine-update@*'` and `git log` in the engine clone before retrying."),
         VERSION=>{
             error.push_str("Check `journalctl -u 'daedalus-version-update@*'`, `git log` in the configuration checkout");
             if !snapshot.is_empty(){error.push_str(&format!(", and the pre-update snapshot {snapshot}"));}
@@ -159,7 +158,7 @@ fn ended(verb: &str, status: &mut J, detail: &str) {
     }
 }
 
-pub(super) async fn read(dir: &std::path::Path, verb: &str) -> J {
+pub(in crate::service::web) async fn read(dir: &std::path::Path, verb: &str) -> J {
     let mut status = read_bounded(&dir.join(format!("{verb}-status.json")), 8 << 20)
         .await
         .and_then(|bytes| reports::parse(&String::from_utf8_lossy(&bytes)))
@@ -175,7 +174,7 @@ pub(super) async fn read(dir: &std::path::Path, verb: &str) -> J {
     status
 }
 
-pub(super) fn dir() -> Result<PathBuf, OpError> {
+pub(in crate::service::web) fn dir() -> Result<PathBuf, OpError> {
     env::var_os("DAEDALUS_MCP_VERBS")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
@@ -203,17 +202,17 @@ async fn runs() -> Result<J, OpError> {
 
 pub(super) async fn projection(_: &Context) -> Result<J, OpError> {
     let dir = dir()?;
-    let (images, engine, claude, versions, runs) = tokio::join!(
+    let (images, engine, tools, versions, runs) = tokio::join!(
         read(&dir, IMAGE),
         read(&dir, ENGINE),
-        read(&dir, CLAUDE),
+        read(&dir, TOOLS),
         read(&dir, VERSION),
         runs()
     );
     let mut fields = vec![
         ("images", images),
         ("engine", engine),
-        ("claudeCode", claude),
+        ("tools", tools),
         ("versions", versions),
     ];
     fields.push(("runs", runs?));
@@ -445,7 +444,10 @@ mod tests {
             as_text(&idle),
             r#"{"id":null,"state":"idle","phase":"","error":"","from":"","to":"","startedAt":null,"finishedAt":null,"commit":null}"#
         );
-        assert_eq!(idle, decode(CLAUDE, &J::Null).unwrap());
+        assert_eq!(
+            as_text(&decode(TOOLS, &J::Null).unwrap()),
+            r#"{"id":null,"state":"idle","phase":"","error":"","what":"","rolledBack":false,"startedAt":null,"finishedAt":null,"commit":null}"#
+        );
         let version = decode(
             VERSION,
             &reports::parse(

@@ -43,31 +43,7 @@ let
   # like image-update's PINS. Rendered from the running config, so it cannot
   # name a pin this box does not have.
   pins = lib.mapAttrs (_: p: {
-    inherit (p)
-      container
-      dataset
-      stopForRollback
-      ;
-    candidate =
-      if
-        p.candidateFile == null
-        && p.candidateVersion == null
-        && p.candidateNixpkgs == null
-        && p.candidateRev == null
-        && p.candidateRecipe == null
-      then
-        null
-      else
-        {
-          inherit (p)
-            candidateFile
-            candidateVersion
-            candidateNixpkgs
-            candidateRev
-            candidateRecipe
-            ;
-          uid = config.fleet.operator.uid;
-        };
+    inherit (p) container dataset;
     fields = lib.mapAttrs (_: f: { inherit (f) binding value pattern; }) p.fields;
     verify = if p.verify == null then null else "${p.verify}";
   }) config.fleet.versionPins;
@@ -98,7 +74,6 @@ let
       // grafanaVars
       // {
         UPDATE_KIND = "version";
-        MAINTENANCE_MODE = "update";
         VERBS_DIR = verbsDir;
         FLAKE = config.fleet.config.repo;
         SITE_DIR = config.fleet.site.path;
@@ -135,36 +110,6 @@ in
           container = lib.mkOption {
             type = lib.types.str;
             description = "The container that runs this version; stopped before a rollback.";
-          };
-          candidateFile = lib.mkOption {
-            type = lib.types.nullOr (lib.types.strMatching "/.+");
-            default = null;
-            description = "Absolute path to the operator resolver's JSON. Require the complete unblocked candidate before publishing any binding.";
-          };
-          candidateVersion = lib.mkOption {
-            type = lib.types.nullOr (lib.types.strMatching "[0-9]+[.][0-9]+[.][0-9]+");
-            default = null;
-            description = "When set, accept only this exact release from candidateFile.";
-          };
-          candidateNixpkgs = lib.mkOption {
-            type = lib.types.nullOr lib.types.str;
-            default = null;
-            description = "When set, require the candidate resolver to have used this exact nixpkgs input.";
-          };
-          candidateRev = lib.mkOption {
-            type = lib.types.nullOr (lib.types.strMatching "[0-9a-f]{40}");
-            default = null;
-            description = "When set, accept only this exact release commit from candidateFile.";
-          };
-          candidateRecipe = lib.mkOption {
-            type = lib.types.nullOr lib.types.str;
-            default = null;
-            description = "When set, require the resolver to have used this exact package recipe.";
-          };
-          stopForRollback = lib.mkOption {
-            type = lib.types.bool;
-            default = true;
-            description = "Stop the container before rollback. Set false only for a native package with a verifier and no dataset.";
           };
           fields = lib.mkOption {
             type = lib.types.attrsOf (

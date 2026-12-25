@@ -1,7 +1,7 @@
 //! The update queue, the update runs and the update lists. The controller
 //! starts them with an empty queue.
 //!
-//! **Runs.** Every update (image, version, engine, Claude Code, the queue as
+//! **Runs.** Every update (image, version, engine, tools, the queue as
 //! one image run) is one row of the shared `runs` table, its target the
 //! kind (`updates:<kind>`), so one run per kind holds a target at a time.
 //! This table adds what an update needs beside it: the request, the batch a
@@ -28,7 +28,8 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 pub const FAMILY: &str = "updates";
-const VERSION: i64 = 1;
+/// 2: a run can be the list of tools' (`tools`); Claude Code's own is gone.
+const VERSION: i64 = 2;
 /// More pins than the box has: a queue past this is not one an operator built.
 pub const MAX_QUEUE: usize = 128;
 /// The lists the store keeps, by the MCP tool that reads each.
@@ -57,7 +58,7 @@ pub enum Kind {
     Image,
     Version,
     Engine,
-    ClaudeCode,
+    Tools,
 }
 impl Kind {
     pub fn name(self) -> &'static str {
@@ -65,7 +66,7 @@ impl Kind {
             Self::Image => "image",
             Self::Version => "version",
             Self::Engine => "engine",
-            Self::ClaudeCode => "claude-code",
+            Self::Tools => "tools",
         }
     }
     fn parse(s: &str) -> Result<Self> {
@@ -73,7 +74,7 @@ impl Kind {
             "image" => Self::Image,
             "version" => Self::Version,
             "engine" => Self::Engine,
-            "claude-code" => Self::ClaudeCode,
+            "tools" => Self::Tools,
             _ => anyhow::bail!("invalid update kind"),
         })
     }
@@ -188,16 +189,17 @@ fn unresolved_request(v: &Value) -> Result<()> {
     Ok(())
 }
 
-const TABLES: &str = "CREATE TABLE update_queue(
+const QUEUE: &str = "CREATE TABLE update_queue(
        one INTEGER PRIMARY KEY CHECK(one=1),
        revision INTEGER NOT NULL CHECK(revision>=0),
        queue TEXT NOT NULL CHECK(json_valid(queue) AND json_type(queue)='array'),
        actor TEXT
      ) STRICT;
-     INSERT INTO update_queue(one,revision,queue) VALUES(1,0,'[]');
-     CREATE TABLE update_runs(
+     INSERT INTO update_queue(one,revision,queue) VALUES(1,0,'[]');";
+
+const RUNS: &str = "CREATE TABLE update_runs(
        run INTEGER PRIMARY KEY REFERENCES runs(id),
-       kind TEXT NOT NULL CHECK(kind IN('image','version','engine','claude-code')),
+       kind TEXT NOT NULL CHECK(kind IN('image','version','engine','tools')),
        request TEXT NOT NULL CHECK(json_valid(request)),
        claim TEXT CHECK(claim IS NULL OR json_valid(claim)),
        session TEXT,
@@ -206,13 +208,33 @@ const TABLES: &str = "CREATE TABLE update_queue(
        phase TEXT NOT NULL DEFAULT '',
        outcome TEXT CHECK(outcome IS NULL OR json_valid(outcome)),
        updated_at INTEGER NOT NULL DEFAULT(unixepoch())
-     ) STRICT;
-     CREATE TABLE update_lists(
+     ) STRICT;";
+
+const LISTED: &str = "CREATE TABLE update_lists(
        name TEXT PRIMARY KEY CHECK(name IN('updates.pending','versions.pending','images.freshness')),
        body TEXT NOT NULL CHECK(json_valid(body)),
        checked_at INTEGER NOT NULL
-     ) STRICT;
-     INSERT INTO migrations(area,version) VALUES('updates',1);";
+     ) STRICT;";
+
+/// From 1 to 2: the runs' table is made again, as its kinds are checked in it.
+pub(crate) fn upgrade(tx: &Connection) -> Result<()> {
+    if version(tx, FAMILY)? != Some(1) {
+        return Ok(());
+    }
+    tx.execute_batch("ALTER TABLE update_runs RENAME TO update_runs_1")?;
+    tx.execute_batch(RUNS)?;
+    tx.execute_batch(
+        "INSERT INTO update_runs(run,kind,request,claim,session,unit,lost,phase,outcome,updated_at)
+           SELECT run,iif(kind='claude-code','tools',kind),request,claim,session,unit,lost,phase,outcome,updated_at
+           FROM update_runs_1;
+         DROP TABLE update_runs_1;
+         -- One that never ended moved a line in the engine and no more: nothing waits for it.
+         UPDATE runs SET state='cancelled'
+           WHERE target='updates:claude-code' AND state IN('pending','uncertain');
+         INSERT INTO migrations(area,version) VALUES('updates',2);",
+    )?;
+    Ok(())
+}
 
 fn installed(db: &Connection) -> Result<()> {
     ensure!(
@@ -321,9 +343,27 @@ fn settle(
 }
 
 impl Store {
-    /// Start the family with an empty queue. False when it already started.
+    /// Start the family with an empty queue. False when it already started;
+    /// one of the last version is then of this one.
     pub fn begin_updates(&mut self) -> Result<bool> {
-        self.begin_family(FAMILY, |tx| Ok(tx.execute_batch(TABLES)?))
+        if self.has_family(FAMILY)? {
+            let tx = self
+                .0
+                .transaction_with_behavior(TransactionBehavior::Immediate)?;
+            upgrade(&tx)?;
+            tx.commit()?;
+            return Ok(false);
+        }
+        self.begin_family(FAMILY, |tx| {
+            for t in [QUEUE, RUNS, LISTED] {
+                tx.execute_batch(t)?;
+            }
+            tx.execute(
+                "INSERT INTO migrations(area,version) VALUES(?,?)",
+                params![FAMILY, VERSION],
+            )?;
+            Ok(())
+        })
     }
 
     /// Whether the family started: the queue's tables exist.

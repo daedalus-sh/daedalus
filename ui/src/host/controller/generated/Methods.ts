@@ -13,6 +13,7 @@ import type { ClaudeStatus } from './ClaudeStatus'
 import type { CommandOk } from './CommandOk'
 import type { ControllerInfo } from './ControllerInfo'
 import type { ControllerRotateParams } from './ControllerRotateParams'
+import type { HomeTools } from './HomeTools'
 import type { Inventory } from './Inventory'
 import type { MachineRows } from './MachineRows'
 import type { MachinesRowsAsk } from './MachinesRowsAsk'
@@ -48,6 +49,8 @@ import type { SessionQueued } from './SessionQueued'
 import type { SetDesired } from './SetDesired'
 import type { SetDesiredOk } from './SetDesiredOk'
 import type { SystemInfo } from './SystemInfo'
+import type { ToolCopyAsked } from './ToolCopyAsked'
+import type { ToolCopyUpdate } from './ToolCopyUpdate'
 import type { UpdatesListWriteParams } from './UpdatesListWriteParams'
 import type { UpdatesListWritten } from './UpdatesListWritten'
 import type { UpdatesQueue } from './UpdatesQueue'
@@ -94,4 +97,6 @@ export type Methods = {
   'root.run': [RootRunParams, RootRunOk]
   'root.follow': [RootFollowParams, RootFollowOk]
   'santree.status': [null, SantreeStatus]
+  'tools.list': [null, HomeTools]
+  'tools.update_copy': [ToolCopyUpdate, ToolCopyAsked]
 }

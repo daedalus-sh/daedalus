@@ -3,7 +3,6 @@
 //! roster, the shot runner's ledger on disk, and T3 Code's status file.
 use super::super::machines;
 use super::super::reports::{self, date_parse, J};
-use super::gaming::answer;
 use super::{arr, b, field, items, n, o, pending_gap, s, text, Facts, Load, NULL};
 use crate::api::wire::ApiRequest;
 use std::path::{Path, PathBuf};
@@ -532,19 +531,13 @@ pub(super) async fn t3code(f: &Facts) -> Load {
     };
     let now = now_ms();
     let reading = reports::t3::reading(bytes.as_deref(), now);
-    let version_status = answer(f, super::super::mcp::browser::version_status_entry).await?;
     let (committed, desired) =
         super::super::site::roster("modules.hiddenProjects", "t3code").await?;
     let status = field(&reading, "status").filter(|v| !matches!(v, J::Null));
-    let installed = f
-        .env("T3CODE_VERSION")
+    let installed = status
+        .and_then(|st| text(field(st, "installedVersion")))
+        .filter(|v| !v.is_empty())
         .map(|v| s(&v))
-        .or_else(|| {
-            status
-                .and_then(|st| text(field(st, "installedVersion")))
-                .filter(|v| !v.is_empty())
-                .map(|v| s(&v))
-        })
         .unwrap_or(NULL);
     let server_version = status
         .and_then(|st| field(st, "server"))
@@ -564,7 +557,6 @@ pub(super) async fn t3code(f: &Facts) -> Load {
         ("installed", installed),
         ("reading", reading),
         ("gap", gap),
-        ("versionStatus", version_status),
         (
             "restartConfirm",
             s(&reports::t3::restart_confirm(bytes.as_deref(), now)),

@@ -12,17 +12,15 @@
 //! (`claude.report`, ipc/local/). The service keeps the full
 //! report for the `claude` method and the link, puts a summary on the status page,
 //! and hands the session back what the box decided: whether the
-//! server should run at all and where (policy), and its two instructions —
-//! update Claude Code, and restart the server.
+//! server should run at all and where (policy), and its one instruction: to
+//! restart the server.
 //!
-//! Those two are deliberately separate. An update installs a new CLI beside
-//! the running one and interrupts nothing: a session keeps the binary it
-//! started on and picks the new one up whenever it next starts, which is
-//! upstream's own model. A restart is what moves the RUNNING server onto
-//! it, and it ends every session under it — which the agent then resumes by
-//! itself once the server is back (`recovery`), so the cost is a minute's
-//! interruption, not the sessions. One instruction for both would still
-//! make the free act cost the expensive one.
+//! Which version of Claude Code is here is not this module's: it is a tool of
+//! the home's list like any other (tools/). Another version put there
+//! interrupts nothing: a session keeps the binary it started on. A restart is
+//! what moves the RUNNING server onto it, and it ends every session under it —
+//! which the agent then resumes by itself once the server is back
+//! (`recovery`), so the cost is a minute's interruption, not the sessions.
 //!
 //! What is reported: the server's start banner (version, environment id,
 //! spawn mode, session ceiling), the sessions in `~/.claude/sessions/*.json`
@@ -34,8 +32,7 @@
 //! None of the environment variables that disable Remote Control are set
 //! (DISABLE_TELEMETRY, DO_NOT_TRACK, ANTHROPIC_BASE_URL and friends —
 //! nix/stacks/daedalus/controller.nix lists them); a job gets the user's
-//! environment as the OS gives it one, plus
-//! `CLAUDE_CODE_PACKAGE_MANAGER_AUTO_UPDATE`, HOME, PATH and
+//! environment as the OS gives it one, plus HOME, PATH and
 //! CLAUDE_CONFIG_DIR (jobs/ `job_env`, `os::jobs::server_env`).
 //!
 //! On every OS the server and each resumed session are jobs of the OS, not
@@ -45,8 +42,7 @@
 //! session, and the next start re-attaches.
 //!
 //! Where each part lives: this file holds the report's types; `cli` finds
-//! the `claude` command and probes its version (exec.rs runs it, as it
-//! runs `claude update`), `profile` reads `~/.claude` (sessions, credential
+//! the `claude` command and probes its version, `profile` reads `~/.claude` (sessions, credential
 //! clock, settings), `workdir` picks the directory the server runs in,
 //! jobs/ is what a job is on each OS (the calls are `os::jobs`), and
 //! `supervisor` keeps the server running. The sessions beside the server:
@@ -70,6 +66,7 @@ pub mod sessions;
 mod supervisor;
 mod workdir;
 
+pub use profile::home_dir;
 pub use recovery::Recovery;
 pub use roster::Roster;
 pub use sessions::Sessions;
@@ -103,21 +100,6 @@ impl std::fmt::Display for ClaudeState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         crate::util::wire_name(self, f)
     }
-}
-
-/// How Claude Code was installed, read off the path it was found at
-/// (cli.rs `install_method`): it decides which verb updates it.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum InstallMethod {
-    Native,
-    Npm,
-    Homebrew,
-    Winget,
-    Path,
-    #[serde(other)]
-    Unknown,
 }
 
 /// Where the login is kept: `.credentials.json`, or the macOS login
@@ -238,28 +220,6 @@ pub struct Settings {
     pub effort_level: Option<String>,
 }
 
-/// What one `claude update` did.
-///
-/// Kept on the report rather than only logged, because whoever pressed the
-/// button is looking at the box, not at this machine's log — and the
-/// interesting outcomes are the quiet ones. "Claude is up to date!" from a
-/// Homebrew install and "Updates are disabled by your administrator" from a
-/// managed one are both successes that changed nothing, and neither shows up
-/// in a version number.
-#[cfg_attr(test, derive(ts_rs::TS))]
-#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
-#[serde(default)]
-pub struct UpdateResult {
-    pub at: String,
-    pub ok: bool,
-    /// The version before and after. Equal when nothing moved, which is a
-    /// normal outcome and not a failure.
-    pub from: Option<String>,
-    pub to: Option<String>,
-    /// The last meaningful line the command printed, cut to 200 characters.
-    pub detail: String,
-}
-
 /// What the session tells the service, and what the status
 /// page shows.
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -268,14 +228,8 @@ pub struct UpdateResult {
 pub struct Report {
     /// Where the `claude` command is; None when it was not found.
     pub path: Option<String>,
-    /// How it was installed, inferred from that path; the page shows it
-    /// beside the button that updates it.
-    pub install_method: Option<InstallMethod>,
     /// `claude --version`.
     pub cli_version: Option<String>,
-    /// What the last `claude update` on this machine did, and when. None
-    /// until one has been asked for.
-    pub last_update: Option<UpdateResult>,
     pub state: ClaudeState,
     /// One line more, when the state has a reason.
     pub detail: Option<String>,
@@ -356,14 +310,12 @@ impl Report {
 }
 
 /// What the service answers a report with: the session's part of the box's
-/// policy and its two instructions, each cleared as it goes out.
+/// policy and its instructions, each cleared as it goes out.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ReportAnswer {
     /// Whether the server should be running at all.
     pub wanted: bool,
-    /// Update Claude Code now, once. Interrupts nothing (see the module doc).
-    pub update: bool,
     /// Restart it now, once. Ends every session under the server.
     pub restart: bool,
     /// The directory the policy names for the server, if any.

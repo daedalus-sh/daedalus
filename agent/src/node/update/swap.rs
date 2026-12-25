@@ -11,7 +11,7 @@ use super::*;
 
 /// `body` into `path`, at most `size` bytes, hashed as it goes, flushed to
 /// disk; removed again unless it is exactly `size` bytes of `sha256`.
-pub(super) fn store_verified(
+pub(crate) fn store_verified(
     body: impl std::io::Read,
     path: &Path,
     size: u64,
@@ -37,16 +37,16 @@ pub(super) fn store_verified(
             }
             got += n as u64;
             if got > size {
-                bail!("larger than the manifest's {size} bytes");
+                bail!("larger than the {size} bytes it should have");
             }
             hash.update(&buf[..n]);
             f.write_all(&buf[..n]).context("writing the download")?;
         }
         if got != size {
-            bail!("{got} bytes, not the manifest's {size}");
+            bail!("cut short: {got} of {size} bytes");
         }
         if hash.finalize().as_slice() != sha256 {
-            bail!("its SHA-256 is not the manifest's");
+            bail!("its fingerprint (SHA-256) is not the right one");
         }
         f.sync_all().context("flushing the download")?;
         Ok(())

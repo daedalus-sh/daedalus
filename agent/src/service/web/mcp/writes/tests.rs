@@ -3,6 +3,7 @@
 use super::super::super::machine_writes::{Grant, GRANT};
 use super::super::super::machines::{Fake, FAKE};
 use super::super::super::operations::Context;
+use super::super::super::tools::update_tool;
 use super::super::{pretty, Content, Tool};
 use super::*;
 use crate::api::wire::ApiRequest;
@@ -10,7 +11,7 @@ use crate::ipc::rpc::{ApiError, ErrorCode};
 use serde_json::{json, value::to_raw_value};
 use std::{
     collections::HashMap,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{Arc, Mutex as Shared},
 };
 
@@ -254,7 +255,7 @@ fn images_decode_as_the_export_writes_them() {
 #[tokio::test]
 async fn a_read_token_and_a_foreign_grant_change_nothing() {
     let b = tree();
-    let tools: [(Tool, serde_json::Value); 9] = [
+    let tools: [(Tool, serde_json::Value); 8] = [
         (apply, json!({"digest":"ab12"})),
         (image, json!({"targets":[{"container":"pg"}]})),
         (queue_add, json!({"container":"pg"})),
@@ -266,7 +267,6 @@ async fn a_read_token_and_a_foreign_grant_change_nothing() {
             json!({"game":"factorio","version":"2","confirm":"factorio"}),
         ),
         (engine, json!({})),
-        (claude_code, json!({})),
     ];
     for (tool, args) in &tools {
         let (out, plan) = run(&b, *tool, args.clone(), false, nothing).await;
@@ -634,7 +634,7 @@ async fn running_the_queue_starts_its_digest() {
     );
 }
 
-// ── version.update, engine.update, claude_code.update ───────────────────────
+// ── version.update, engine.update, the tools ───────────────────────
 
 #[tokio::test]
 async fn a_game_update_needs_its_name_and_a_switched_on_server() {
@@ -666,7 +666,7 @@ async fn a_game_update_needs_its_name_and_a_switched_on_server() {
 }
 
 #[tokio::test]
-async fn the_pin_updates_refuse_an_override_and_a_running_engine() {
+async fn an_engine_update_and_a_change_of_the_tools_run_one_at_a_time() {
     let b = tree();
     let (out, plan) = run(&b, engine, json!({}), true, |_| started("e1")).await;
     assert_eq!(
@@ -691,17 +691,25 @@ async fn the_pin_updates_refuse_an_override_and_a_running_engine() {
             "busy: an engine update is already running (lock)".into()
         )
     );
-    let (out, _) = run(&b, claude_code, json!({}), true, follow).await;
-    assert_eq!(said(&out).1, "refused: an engine update is already running (lock) — this pin ends by asking for one, so wait for it to finish");
-
-    std::fs::remove_file(b.dir.join("verbs").join("engine-update-status.json")).unwrap();
-    let (out, plan) = run(&b, claude_code, json!({}), true, |_| started("c1")).await;
+    let args = json!({"tool":"codex","version":"0.180.0"});
+    b.status(
+        "tools-update",
+        json!({"id":"t1","state":"running","phase":"building"}),
+    );
+    let (out, _) = run(&b, update_tool, args.clone(), true, follow).await;
+    assert_eq!(
+        said(&out).1,
+        "busy: a change of the tools is already running (building)"
+    );
+    std::fs::remove_file(b.dir.join("verbs").join("tools-update-status.json")).unwrap();
+    let (out, plan) = run(&b, update_tool, args.clone(), true, |_| started("t2")).await;
     assert_eq!(
         plan,
-        [r#"root.run claude-code-update detach=Some(true) {"actor":"mcp:claude"}"#]
+        [
+            r#"root.run tools-update detach=Some(true) {"actor":"mcp:claude","change":{"do":"update","tools":{"codex":"0.180.0"}}}"#
+        ]
     );
     assert!(!said(&out).0);
-    let _ = Path::new("");
 }
 
 #[tokio::test]
@@ -715,8 +723,8 @@ async fn an_engine_override_is_cleared_first() {
     on["developer"]["engineOverride"] = json!(true);
     if daedalus_controller_core::render::decodes(&on) {
         b.site(on);
-        for tool in [engine as Tool, claude_code] {
-            let (out, _) = run(&b, tool, json!({}), true, nothing).await;
+        {
+            let (out, _) = run(&b, engine, json!({}), true, nothing).await;
             assert_eq!(said(&out).1, format!("refused: {OVERRIDE}"));
         }
     }

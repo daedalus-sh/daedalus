@@ -253,7 +253,7 @@ this tree has.)
   evaluate with every host stack switched off, and with stacks it has
   never heard of.
 - **`nixpkgs-unstable` is a `specialArg` two modules ask for**
-  (`platform/claude-code`, `stacks/daedalus/builder.nix`). The modules take
+  (`modules/t3code`, `stacks/daedalus/builder.nix`). The modules take
   nothing from this flake's inputs, so the host must hand it in (the
   `nixpkgs-unstable` input here feeds only the test hosts under
   `nix/tests/`); say so in `nix/README.md` if you

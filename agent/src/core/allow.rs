@@ -18,7 +18,8 @@
 //! | `inventory`       | what it has set up, asked when somebody looks: open ports, DNS, SSH, shares, what starts by itself (node/inventory/) |
 //! | `apps`            | apps in containers (node/containers/; its switch follows the list)  |
 //! | `providers`       | models: the providers' policy, `provider_model`, `provider_install`, `provider_power`; the providers are not read either |
-//! | `claude_sessions` | the verbs on Claude sessions (`claude_session`), `claude_update`, the list of sessions |
+//! | `tools`           | the home's list of tools (policy) and `tool_update`: programs of the list are put here, and the copies that are there are told of |
+//! | `claude_sessions` | the verbs on Claude sessions (`claude_session`), the list of sessions |
 //! | `remote_control`  | turn Claude remote control on (policy) and `claude_restart` it      |
 //! | `runners`         | builds: GitHub Actions runners (policy), `runner_start`, `runner_stop` |
 //! | `santree`         | this machine's projects opened on the server                       |
@@ -66,6 +67,7 @@ pub enum Entry {
     Apps,
     Awake,
     Updates,
+    Tools,
     ClaudeSessions,
     RemoteControl,
     Runners,
@@ -84,6 +86,7 @@ impl Entry {
         Entry::Apps,
         Entry::Awake,
         Entry::Updates,
+        Entry::Tools,
         Entry::ClaudeSessions,
         Entry::RemoteControl,
         Entry::Runners,
@@ -111,6 +114,7 @@ impl Entry {
             Entry::Apps => "apps",
             Entry::Awake => "awake",
             Entry::Updates => "updates",
+            Entry::Tools => "tools",
             Entry::ClaudeSessions => "claude_sessions",
             Entry::RemoteControl => "remote_control",
             Entry::Runners => "runners",
@@ -129,6 +133,7 @@ impl Entry {
             Entry::Apps => "Run apps".into(),
             Entry::Awake => "Keep it awake".into(),
             Entry::Updates => "Choose its Daedalus version".into(),
+            Entry::Tools => "Keep its tools the same".into(),
             Entry::ClaudeSessions => "Claude sessions".into(),
             Entry::RemoteControl => "Claude Remote Control".into(),
             Entry::Runners => "Run builds".into(),
@@ -154,9 +159,10 @@ impl Entry {
             Entry::Updates => "The server may say which version it runs. Off, it still updates \
                                itself."
                 .into(),
-            Entry::ClaudeSessions => "See, resume and end its Claude sessions, and update \
-                                      Claude Code."
+            Entry::Tools => "The programs on your home's list, Claude Code for one, in the \
+                             same version as everywhere. What you installed yourself stays."
                 .into(),
+            Entry::ClaudeSessions => "See, resume and end its Claude sessions.".into(),
             Entry::RemoteControl => "Claude runs on it, driven from claude.ai or a phone.".into(),
             Entry::Runners => "Builds of your repositories run on it.".into(),
             Entry::Providers => "Its models answer your other devices.".into(),
@@ -174,6 +180,7 @@ impl Entry {
             | Entry::Inventory
             | Entry::Awake
             | Entry::Updates
+            | Entry::Tools
             | Entry::ClaudeSessions
             | Entry::RemoteControl
             | Entry::Providers => true,
@@ -315,6 +322,10 @@ impl Allow {
             out.session_host = None;
             refused.push(Entry::Santree.name().into());
         }
+        if !self.permits(Entry::Tools) && out.tools.is_some() {
+            out.tools = None;
+            refused.push(Entry::Tools.name().into());
+        }
         out.integrations.retain(|id| {
             let ok = crate::integrations::find(id)
                 .is_some_and(|i| self.permits(Entry::Integration(i.id)));
@@ -431,7 +442,7 @@ pub fn note(list: &mut Vec<Refused>, entry: Entry, what: &str, at: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::link::wire::{ProviderPolicy, RunnersPolicy, SessionHost};
+    use crate::link::wire::{ProviderPolicy, RunnersPolicy, SessionHost, WantedTool};
 
     /// A policy that asks for every feature the policy carries.
     fn asks_everything() -> Policy {
@@ -457,6 +468,12 @@ mod tests {
                 .iter()
                 .map(|i| i.id.to_string())
                 .collect(),
+            tools: Some(vec![WantedTool {
+                tool: "codex".into(),
+                version: "1.0.0".into(),
+                builds: Default::default(),
+                take_over: false,
+            }]),
         }
     }
 
@@ -500,13 +517,14 @@ mod tests {
             "runners",
             "providers",
             "santree",
+            "tools",
         ]);
         want.extend(asks_everything().integrations);
         assert_eq!(refused, want);
         assert!(p.integrations.is_empty());
         assert!(!p.claude_remote_control && !p.santree);
         assert!(p.runners.is_off() && p.providers.is_empty() && p.session_host.is_none());
-        assert!(!p.awake_hold && p.agent_pin.is_none());
+        assert!(!p.awake_hold && p.agent_pin.is_none() && p.tools.is_none());
     }
 
     /// The card's proof: each entry removed in turn refuses that one
@@ -541,6 +559,7 @@ mod tests {
                 | Entry::Apps => {}
                 Entry::Awake => want.awake_hold = false,
                 Entry::Updates => want.agent_pin = None,
+                Entry::Tools => want.tools = None,
                 Entry::Integration(id) => want.integrations.retain(|w| w != id),
             }
             assert_eq!(p, want, "{gone} removed");
@@ -552,6 +571,7 @@ mod tests {
                     | Entry::Runners
                     | Entry::Providers
                     | Entry::Santree
+                    | Entry::Tools
                     | Entry::Integration(_)
             );
             assert_eq!(

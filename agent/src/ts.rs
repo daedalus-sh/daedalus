@@ -50,6 +50,9 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     RootRunOk::export_all(cfg)?;
     RootFollowOk::export_all(cfg)?;
     SantreeStatus::export_all(cfg)?;
+    HomeTools::export_all(cfg)?;
+    ToolCopyAsked::export_all(cfg)?;
+    ToolCopyUpdate::export_all(cfg)?;
     ActionOutcome::export_all(cfg)?;
     NodesFileWritten::export_all(cfg)?;
     MachineRows::export_all(cfg)?;
@@ -73,6 +76,7 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     crate::service::web::verdict::Verdict::export_all(cfg)?;
     crate::service::web::playing::Playing::export_all(cfg)?;
     crate::service::web::waiting::WaitingList::export_all(cfg)?;
+    crate::service::web::tools::ToolsPage::export_all(cfg)?;
     crate::service::web::runs::RunList::export_all(cfg)?;
     // The parameters.
     ClaudeSession::export_all(cfg)?;

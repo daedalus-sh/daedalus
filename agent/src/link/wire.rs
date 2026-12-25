@@ -154,7 +154,7 @@ pub(crate) mod tests {
         );
         for (c, w) in [
             (Command::CheckUpdate, "check_update"),
-            (Command::ClaudeUpdate, "claude_update"),
+            (Command::ClaudeRestart, "claude_restart"),
         ] {
             assert_eq!(wire(&c), format!("\"{w}\""));
         }

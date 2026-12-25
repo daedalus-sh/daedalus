@@ -765,7 +765,6 @@ pub fn connect_once(
         shared,
         stop,
         cadence,
-        shared.role.claude_update,
         (controller_key, &repin),
         keys_at,
         held.as_ref(),
@@ -1262,6 +1261,7 @@ impl Asked {
             }
             Asked::RunnerStart | Asked::RunnerStop => Entry::Runners,
             Asked::Inventory => Entry::Inventory,
+            Asked::ToolUpdate => Entry::Tools,
             Asked::Command => {
                 let c = match serde_json::from_value::<CommandParams>(p.clone()) {
                     Ok(p) => p.command,
@@ -1269,7 +1269,6 @@ impl Asked {
                 };
                 let (entry, what) = match c {
                     Command::CheckUpdate => (Entry::Updates, "check_update"),
-                    Command::ClaudeUpdate => (Entry::ClaudeSessions, "claude_update"),
                     Command::ClaudeRestart => (Entry::RemoteControl, "claude_restart"),
                 };
                 return Needs::Entry(entry, what.into());
@@ -1309,6 +1308,14 @@ fn look_here() -> mpsc::Receiver<Inventory> {
     rx
 }
 
+/// A copy of a tool updated by its own installer (tools/).
+fn take_tool_update(shared: &Shared, p: Value) -> Result<Accepted, ApiError> {
+    let p = serde_json::from_value(p)
+        .map_err(|e| ApiError::new(ErrorCode::BadRequest, format!("tool_update: {e}")))?;
+    (shared.tools.update(p)).map_err(|e| ApiError::new(ErrorCode::Refused, e))?;
+    Ok(Accepted { accepted: true })
+}
+
 /// A request for one integration's reader (integrations/machine.rs).
 fn take_integration(shared: &Shared, p: Value) -> Result<Value, ApiError> {
     let m = serde_json::from_value(p)
@@ -1318,23 +1325,13 @@ fn take_integration(shared: &Shared, p: Value) -> Result<Value, ApiError> {
 }
 
 /// Apply one command from the controller; the answer's body or an error.
-fn take_command(shared: &Shared, p: Value, claude_update: bool) -> Result<Accepted, ApiError> {
+fn take_command(shared: &Shared, p: Value) -> Result<Accepted, ApiError> {
     let params: CommandParams = serde_json::from_value(p)
         .map_err(|e| ApiError::new(ErrorCode::BadRequest, format!("command: {e}")))?;
     match params.command {
         Command::CheckUpdate => {
             tracing::info!("your home asked for an update check");
             shared.update.request_check();
-        }
-        Command::ClaudeUpdate if !claude_update => {
-            return Err(ApiError::new(
-                ErrorCode::Unsupported,
-                "this agent does not update Claude Code",
-            ))
-        }
-        Command::ClaudeUpdate => {
-            tracing::info!("your home asked for a Claude Code update");
-            shared.claude.request_update();
         }
         Command::ClaudeRestart => {
             tracing::info!("your home asked for a Claude remote-control restart");
@@ -1355,7 +1352,6 @@ fn converse(
     shared: &Arc<Shared>,
     stop: &Shutdown,
     cadence: &Cadence,
-    claude_update: bool,
     // The key the handshake proved, and how to re-pin to its successor.
     peer: ([u8; 32], Repin<'_>),
     // The link keys' count when the attempt began (`LinkHub::keys`).
@@ -1631,7 +1627,7 @@ fn converse(
                         Some(id),
                         ApiError::new(ErrorCode::Unavailable, "this computer is not approved"),
                     ),
-                    (Some(Asked::Command), _) => said_by(take_command(shared, p, claude_update)),
+                    (Some(Asked::Command), _) => said_by(take_command(shared, p)),
                     (Some(Asked::ClaudeSession), _) => said_by(take_claude_session(shared, p)),
                     (Some(Asked::ProviderModel), _) => said_by(take_provider_model(shared, p)),
                     (Some(Asked::ProviderInstall), _) => said_by(take_provider_install(shared, p)),
@@ -1645,6 +1641,7 @@ fn converse(
                         looking.1.push(id);
                         continue;
                     }
+                    (Some(Asked::ToolUpdate), _) => said_by(take_tool_update(shared, p)),
                     (Some(Asked::Integration), _) => match take_integration(shared, p) {
                         Ok(a) => Response::ok(id, &a),
                         Err(e) => Response::err(Some(id), e),
