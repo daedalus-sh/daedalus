@@ -76,6 +76,20 @@ const FOUND = {
   unknown: 'Not known',
 } as const
 
+/** How what the two say to each other goes now, and what does not go so. */
+const WAY = {
+  direct: {
+    v: 'Directly, from one to the other',
+    sub: 'Everything the two say to each other. Its updates come from the release page.',
+  },
+  relay: {
+    v: 'Through the relay, which cannot read it',
+    sub: 'Everything the two say to each other. Its updates come from the release page.',
+  },
+  address: { v: 'To your home’s address', sub: 'There is no direct line between the two now.' },
+  unknown: { v: 'Not known' },
+} as const
+
 /** Everything about how it reaches the server. */
 export function Link({ v: { d, here } }: { v: View }) {
   const s = d.status
@@ -121,6 +135,8 @@ export function Link({ v: { d, here } }: { v: View }) {
           { k: 'Home', code: l.address },
           ...(l.found_via === null ? [] : [{ k: 'Found by', v: FOUND[l.found_via] }]),
           ...(l.since === null || !now ? [] : [{ k: 'Connected', v: <Ago at={l.since} /> }]),
+          // One from before the line does not say.
+          ...(l.way == null || !now ? [] : [{ k: 'How it goes', ...WAY[l.way] }]),
           ...(l.error === null ? [] : [{ k: 'Last error', v: l.error }]),
           ...(l.rotated === null ? [] : [{ k: 'Your home’s key changed', v: l.rotated }]),
         ]),

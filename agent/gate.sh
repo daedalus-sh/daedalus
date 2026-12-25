@@ -46,8 +46,11 @@
 # drops the flags cc-rs adds for Apple's clang (`-arch`,
 # `-mmacosx-version-min`). The shared crate (core/) is checked for iOS the
 # same way, since the iOS app's library builds it (ios/core, whose own gate
-# checks that library and the simulator target). Windows builds no C crypto
-# at all: `check` fails when ring or aws-lc is in the Windows tree.
+# checks that library and the simulator target). Windows has no tunnel, but
+# the direct line's QUIC (core/src/net/line.rs, iroh) uses ring there too, so
+# the same zig stands in for its C compiler. The link's own crypto stays pure
+# Rust everywhere; `check` fails when aws-lc, the C library that needs cmake
+# and an assembler, is in the Windows tree.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"
 what="${1:-all}"
@@ -136,8 +139,12 @@ podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix -v "$here/../sessio
         "  case \"\$a\" in -arch) skip=1;; -mmacosx-version-min=*|--target=*) ;; *) out+=(\"\$a\");; esac; done" \
         "exec $zig_dir/zig cc -target aarch64-macos \"\${out[@]}\"" > /usr/local/bin/zcc-aarch64-macos
       printf "%s\n" "#!/bin/sh" "exec $zig_dir/zig ar \"\$@\"" > /usr/local/bin/zar
-      chmod 755 /usr/local/bin/zcc-aarch64-macos /usr/local/bin/zar
+      printf "%s\n" "#!/bin/bash" "out=()" \
+        "for a in \"\$@\"; do case \"\$a\" in --target=*|-m64) ;; *) out+=(\"\$a\");; esac; done" \
+        "exec $zig_dir/zig cc -target x86_64-windows-gnu \"\${out[@]}\"" > /usr/local/bin/zcc-x86_64-windows
+      chmod 755 /usr/local/bin/zcc-aarch64-macos /usr/local/bin/zcc-x86_64-windows /usr/local/bin/zar
       export CC_aarch64_apple_darwin=/usr/local/bin/zcc-aarch64-macos AR_aarch64_apple_darwin=/usr/local/bin/zar
+      export CC_x86_64_pc_windows_gnu=/usr/local/bin/zcc-x86_64-windows AR_x86_64_pc_windows_gnu=/usr/local/bin/zar
       for t in "--features controller" "" "-p daedalus-app" "--target x86_64-pc-windows-gnu" "--target aarch64-apple-darwin" \
           "--features controller --target x86_64-pc-windows-gnu" "--features controller --target aarch64-apple-darwin"; do
         echo "--- clippy $t"
@@ -161,13 +168,13 @@ podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix -v "$here/../sessio
         failed=1
         grep -E "^(warning|error)" -A12 /tmp/clippy.log | head -80
       fi
-      echo "--- no C crypto on Windows"
+      echo "--- no aws-lc on Windows"
       if cargo tree --target x86_64-pc-windows-gnu -e normal,build --prefix none > /tmp/tree.log 2>&1 \
-          && ! grep -Eq "^(ring|aws-lc-rs|aws-lc-sys) " /tmp/tree.log; then
-        echo "none: no ring, no aws-lc"
+          && ! grep -Eq "^(aws-lc-rs|aws-lc-sys) " /tmp/tree.log; then
+        echo "none"
       else
         failed=1
-        grep -E "^(ring|aws-lc-rs|aws-lc-sys) |error" /tmp/tree.log | sort -u | head -5
+        grep -E "^(aws-lc-rs|aws-lc-sys) |error" /tmp/tree.log | sort -u | head -5
       fi
     fi
     if [ "$what" = test ] || [ "$what" = gen ] || [ "$what" = all ]; then

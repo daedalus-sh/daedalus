@@ -3,6 +3,7 @@ import type { FoundVia } from "./FoundVia";
 import type { JobHome } from "./JobHome";
 import type { LinkState } from "./LinkState";
 import type { TunnelStatus } from "./TunnelStatus";
+import type { Way } from "./Way";
 
 /**
  * The link as the machine's status page and tray show it (node.rs keeps
@@ -44,6 +45,10 @@ rotated: string | null,
  * above all.
  */
 error: string | null, 
+/**
+ * How the link goes; null while it is not up.
+ */
+way?: Way | null, 
 /**
  * The machine's own WireGuard tunnel to the box, while a tunnel config
  * governs it (tunnel/): the link and santree go through it alone.

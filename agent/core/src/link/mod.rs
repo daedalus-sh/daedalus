@@ -201,6 +201,8 @@ pub struct LinkStatus {
     /// above all.
     pub error: Option<String>,
     /// How the link goes; null while it is not up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "ts", ts(optional = nullable))]
     pub way: Option<Way>,
     /// The machine's own WireGuard tunnel to the box, while a tunnel config
     /// governs it (tunnel/): the link and santree go through it alone.

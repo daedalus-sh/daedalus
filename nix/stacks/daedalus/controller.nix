@@ -855,6 +855,14 @@ in
       inherit port;
       lanOnly = true;
     };
+    # The direct line of a computer on the same network, on the same number
+    # (agent/src/controller/line.rs). From anywhere else it is called through
+    # the home's relay and opens its own way out: no port on the router.
+    fleet.inboundSockets.controller-line = {
+      inherit port;
+      proto = "udp";
+      lanOnly = true;
+    };
     fleet.modules.wg-easy.tunnelHostPorts = [ { inherit port; } ];
 
     # Two names for one release: an agent before 0.48 asks for the second.
