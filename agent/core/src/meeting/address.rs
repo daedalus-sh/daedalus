@@ -19,7 +19,8 @@ pub const MAX: usize = 4096;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Reach {
-    /// What carries the line and how its address is written: `iroh/1`.
+    /// What carries the line and how its address is written: `iroh/1`, or
+    /// `home/1`, a home's web address with its link's in `direct`.
     pub kind: String,
     /// The address, as that transport writes it.
     pub address: String,

@@ -82,13 +82,22 @@ impl Talk {
     /// Start joining the box `link` names: its address, and what to post.
     /// `tunnel` asks for a way in from any network, where this OS builds one.
     pub fn begin(link: &str, name: &str, tunnel: bool) -> Result<(Self, String, Send)> {
-        let ticket = Ticket::parse(link)?;
+        Self::with(Ticket::parse(link)?, Identity::generate(), name, tunnel)
+    }
+
+    /// The same with a ticket and a key that exist already.
+    pub fn with(
+        ticket: Ticket,
+        id: Identity,
+        name: &str,
+        tunnel: bool,
+    ) -> Result<(Self, String, Send)> {
         let name = device_name(name).context("this device has no name")?;
         let (app, pin) = (ticket.app.clone(), ticket.pin);
         let (ask, asking) = ticket.ask();
         let talk = Self {
             pin,
-            id: Identity::generate(),
+            id,
             tunnel: tunnel::key(tunnel)?,
             step: Step::Asked(asking, name),
         };

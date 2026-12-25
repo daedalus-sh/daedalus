@@ -84,8 +84,45 @@ pub struct Card {
     pub name: String,
     /// The computer: its key.
     pub key: Bytes32,
+    pub system: System,
     /// Where it is reached today (`Address::sign`), if it is anywhere yet.
     pub address: Option<String>,
+}
+
+/// What it runs: the other side must know a phone from a computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum System {
+    Macos,
+    Windows,
+    Linux,
+    Ios,
+    Ipados,
+}
+impl System {
+    /// This program's own. An iPad says so itself.
+    pub const HERE: Self = if cfg!(target_os = "macos") {
+        Self::Macos
+    } else if cfg!(windows) {
+        Self::Windows
+    } else if cfg!(target_os = "ios") {
+        Self::Ios
+    } else {
+        Self::Linux
+    };
+    /// As a computer names itself on the link.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Macos => "macos",
+            Self::Windows => "windows",
+            Self::Linux => "linux",
+            Self::Ios => "ios",
+            Self::Ipados => "ipados",
+        }
+    }
+    pub fn phone(self) -> bool {
+        matches!(self, Self::Ios | Self::Ipados)
+    }
 }
 
 /// Whose the other computer is, as the person at this one says.
@@ -175,23 +212,15 @@ impl Keys {
 
     /// The card, signed for this talk and this part in it, then sealed: a
     /// card heard in another talk is worth nothing here.
-    fn seal_card(
-        &self,
-        who: &[u8],
-        id: &Identity,
-        name: &str,
-        at: Option<String>,
-    ) -> Result<String> {
+    fn seal_card(&self, who: &[u8], me: Me) -> Result<String> {
         let card = Card {
-            name: device_name(name).context("a computer needs a name")?,
-            key: Bytes32(id.public_key().to_bytes()),
-            address: at,
+            name: device_name(me.name).context("a computer needs a name")?,
+            key: Bytes32(me.id.public_key().to_bytes()),
+            system: me.system,
+            address: me.address,
         };
-        self.seal(
-            who,
-            b"card",
-            &signed::sign(id, b"meet/1 card", &self.bound(who), &card)?,
-        )
+        let card = signed::sign(me.id, b"meet/1 card", &self.bound(who), &card)?;
+        self.seal(who, b"card", &card)
     }
     fn open_card(
         &self,
@@ -278,7 +307,7 @@ impl Inviting {
         keys.check(JOINER, &reply.proof)?;
         let said = serde_json::to_string(&Shown {
             proof: keys.prove(INVITER),
-            card: keys.seal_card(INVITER, me.id, me.name, me.address)?,
+            card: keys.seal_card(INVITER, me)?,
         })?;
         let life = self.life;
         Ok((said, Shows { keys, life }))
@@ -289,6 +318,7 @@ impl Inviting {
 pub struct Me<'a> {
     pub id: &'a Identity,
     pub name: &'a str,
+    pub system: System,
     pub address: Option<String>,
 }
 
@@ -355,7 +385,7 @@ impl Joining {
         self.keys.check(INVITER, &said.proof)?;
         let (card, address) = self.keys.open_card(INVITER, me.id, &said.card)?;
         let mine = serde_json::to_string(&ShownBack {
-            card: self.keys.seal_card(JOINER, me.id, me.name, me.address)?,
+            card: self.keys.seal_card(JOINER, me)?,
         })?;
         let met = Met {
             keys: self.keys,
@@ -380,6 +410,15 @@ pub struct Met {
     pub address: Option<Address>,
 }
 impl Met {
+    /// 32 bytes only the two know, never sent: what a phone goes on with
+    /// (`joining::Ticket::shared`).
+    pub fn secret(&self) -> Zeroizing<[u8; 32]> {
+        self.keys.key(b"both", b"secret")
+    }
+    /// How long the two may still answer.
+    pub fn left(&self) -> std::time::Duration {
+        self.life.left()
+    }
     pub fn answer(self, answer: Answer) -> Result<(String, Waits)> {
         self.life.check()?;
         let said = serde_json::to_string(&Answered {
@@ -407,9 +446,13 @@ impl Waits {
         let said: Answered = read(theirs)?;
         let theirs: Answer = self.met.keys.open(self.met.them, b"answer", &said.answer)?;
         match (self.mine, theirs.whose) {
-            (Whose::Nobodys, _) => bail!("you said no"),
-            (_, Whose::Nobodys) => bail!("the other computer said no"),
-            (a, b) if a != b => bail!("the two answers differ on whose computers these are"),
+            (Whose::Nobodys, _) => bail!(SaidNo("you said no")),
+            (_, Whose::Nobodys) => bail!(SaidNo("the other computer said no")),
+            (a, b) if a != b => {
+                bail!(SaidNo(
+                    "the two answers differ on whose computers these are"
+                ))
+            }
             (whose, _) => Ok(Joined {
                 whose,
                 card: self.met.card,
@@ -430,6 +473,17 @@ pub struct Joined {
     /// This computer's pass to the home's relay, when the other gave one.
     pub pass: Option<String>,
 }
+
+/// A person said no, or the two said different things. Any other error of
+/// `Waits::hear` leaves open what the other one said.
+#[derive(Debug, PartialEq, Eq)]
+pub struct SaidNo(pub &'static str);
+impl std::fmt::Display for SaidNo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.0)
+    }
+}
+impl std::error::Error for SaidNo {}
 
 #[cfg(test)]
 #[path = "talk/tests.rs"]

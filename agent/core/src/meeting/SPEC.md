@@ -78,7 +78,8 @@ A share that is no point, or whose product is the neutral one, ends the talk.
     key(who, what) = HMAC-SHA-256(key: root, "meet/1 " who " " what 0x01)
 
 which is HKDF-SHA-256 with `said` as the salt. `who` is `inviter` or `joiner`,
-`what` is `proof`, `card` or `answer`.
+`what` is `proof`, `card` or `answer`. `key("both", "secret")` is never sent: two
+that joined may go on with it.
 
 **Proofs.** `HMAC-SHA-256(key(who, "proof"), said)`. The joiner's comes first:
 an inviter says nothing about itself to one who does not know the code. A wrong
@@ -91,7 +92,8 @@ data `said`. Sealed is ciphertext then tag, in base64url.
 A card is the JSON string of a signed text (below), for `meet/1 card`, bound to
 `lv(said, who)`:
 
-    {"name": "Study", "key": <the computer's ed25519 key>, "address": <address note> or null}
+    {"name": "Study", "key": <the computer's ed25519 key>,
+     "system": "macos" | "windows" | "linux" | "ios" | "ipados", "address": <address note> or null}
 
 An answer is `{"whose": "mine" | "somebody_elses" | "nobodys", "pass": <pass> or null}`:
 what the person said when shown the other computer's name. The two have joined
@@ -112,7 +114,9 @@ says where its computer is today:
 
 Of two notes by one key the higher `number` counts. The computer is `key` and
 stays it; `reach` is whatever carries the line this year. `kind` says how to
-read the rest, so another transport is a new kind and not a new computer.
+read the rest, so another transport is a new kind and not a new computer. `home/1` is a
+home on its own network: `address` is its web address, `https://<host>`, and
+`direct` holds the `host:port`s of its computers' link.
 
 **Pass**, for `pass/1`, bound to nothing, at most 1024 bytes. A home lets a
 computer use one server:

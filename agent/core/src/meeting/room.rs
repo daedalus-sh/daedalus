@@ -79,8 +79,11 @@ impl No {
             Self::Full => 503,
         }
     }
-    fn words(self) -> &'static str {
-        match self {
+}
+impl std::error::Error for No {}
+impl std::fmt::Display for No {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
             Self::Unreadable => "the meeting server needs an update, or this computer does",
             Self::NotServed => "the meeting server does not serve this home",
             Self::TooMany => "too many tries: wait a few minutes",
@@ -88,7 +91,7 @@ impl No {
             Self::NoRoom => "no computer is waiting under this code",
             Self::Taken => "somebody already used this code: ask for a new one",
             Self::Left => "the other computer stopped: ask for a new code",
-        }
+        })
     }
 }
 #[derive(Serialize, Deserialize)]
@@ -147,7 +150,7 @@ impl<P: Post> Room<P> {
             return parse(&body);
         }
         match parse::<Refusal>(&body) {
-            Ok(r) => bail!(r.no.words()),
+            Ok(r) => bail!(r.no),
             Err(_) => bail!("the meeting server answered {status}"),
         }
     }

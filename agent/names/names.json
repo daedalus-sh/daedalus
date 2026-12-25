@@ -8,6 +8,7 @@
   "repoOwnerId": "353546900",
   "site": "daedalus.toscanini.me",
   "meet": "meet.toscanini.me",
+  "meeting": "meeting.toscanini.me",
   "tap": "santiagotoscanini/tap",
   "tapRepo": "santiagotoscanini/homebrew-tap",
   "macService": "me.toscanini.daedalus-agent",

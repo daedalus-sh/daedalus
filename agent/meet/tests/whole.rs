@@ -13,7 +13,7 @@ use daedalus_core::meeting::{
     code::Code,
     pass::{For, Pass},
     room::{self, Post},
-    talk::{Answer, Joined, Me, Whose},
+    talk::{Answer, Joined, Me, System, Whose},
 };
 use daedalus_core::net::line::{Line, Relay, Setup};
 
@@ -96,8 +96,12 @@ impl Program {
 }
 
 fn me<'a>(id: &'a Identity, name: &'a str) -> Me<'a> {
-    let address = None;
-    Me { id, name, address }
+    Me {
+        id,
+        name,
+        system: System::HERE,
+        address: None,
+    }
 }
 fn mine(pass: Option<String>) -> Answer {
     let whose = Whose::Mine;

@@ -16,7 +16,7 @@ use daedalus_core::meeting::{
     code::Code,
     pass::{For, Pass},
     room::{self, Post},
-    talk::{Answer, Me, Whose},
+    talk::{Answer, Me, System, Whose},
 };
 use daedalus_core::net::line::{Line, Relay, Setup};
 
@@ -111,6 +111,7 @@ fn invite(dir: &Path, name: &str) -> Result<()> {
     let card = Me {
         id: &me.id,
         name: "studio",
+        system: System::HERE,
         address: me.address()?,
     };
     let room = Pass::sign(&home, name, For::Room, now())?;
@@ -156,6 +157,7 @@ fn join(dir: &Path, name: &str, path: &str) -> Result<()> {
     let card = Me {
         id: &me.id,
         name: "laptop",
+        system: System::HERE,
         address: me.address()?,
     };
     let meeting = room::join(post(dir, name)?, Code::read(&code)?, card)?;

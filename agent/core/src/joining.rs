@@ -98,6 +98,16 @@ impl Ticket {
             secret,
         })
     }
+    /// The ticket two computers already share after meeting by a code
+    /// (`meeting::talk::Met::secret`): it was never written down.
+    pub fn shared(app: &str, pin: [u8; 32], secret: Zeroizing<[u8; 32]>) -> Result<Self> {
+        ensure!(origin(app), "not an https origin");
+        Ok(Self {
+            app: app.into(),
+            pin,
+            secret,
+        })
+    }
     /// The secret's hash: all the box keeps of it.
     pub fn id(&self) -> [u8; 32] {
         id_of(&self.secret)

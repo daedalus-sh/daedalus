@@ -27,6 +27,7 @@ impl Computer {
         Me {
             id: &self.id,
             name: self.name,
+            system: System::Macos,
             address: Some(Address::sign(&self.id, 1, reach).unwrap()),
         }
     }
@@ -54,6 +55,7 @@ fn talk(
         let (m, shows) = inviting.hear(&server(1, m), a.me())?;
         let (m, met_a) = joining.hear(&server(2, m), b.me())?;
         let met_b = shows.hear(&server(3, m), &a.id)?;
+        assert_eq!(met_a.secret(), met_b.secret());
         let (from_a, a_waits) = met_b.answer(answers.0)?;
         let (from_b, b_waits) = met_a.answer(answers.1)?;
         Ok((
@@ -265,6 +267,12 @@ fn a_card_is_its_computers_own() {
         Computer::new("two"),
         Computer::new("evil"),
     );
+    let me = |of, name, address| Me {
+        id: of,
+        name,
+        system: System::Linux,
+        address,
+    };
     // With the code, but showing somebody else's key or address.
     let cards = |wrong: &dyn Fn(&Keys) -> Result<String>| {
         let (shown, typed) = code();
@@ -281,6 +289,7 @@ fn a_card_is_its_computers_own() {
         let card = Card {
             name: "two".into(),
             key: Bytes32(b.key()),
+            system: System::Linux,
             address: None,
         };
         let text = signed::sign(&evil.id, b"meet/1 card", &k.bound(JOINER), &card)?;
@@ -288,12 +297,13 @@ fn a_card_is_its_computers_own() {
     })
     .is_some());
     // Its own card, another's address note.
-    assert!(cards(&|k| k.seal_card(JOINER, &evil.id, "evil", b.me().address)).is_some());
+    assert!(cards(&|k| k.seal_card(JOINER, me(&evil.id, "evil", b.me().address))).is_some());
     // Signed for the other part of the talk.
     assert!(cards(&|k| {
         let card = Card {
             name: "evil".into(),
             key: Bytes32(evil.key()),
+            system: System::Linux,
             address: None,
         };
         let text = signed::sign(&evil.id, b"meet/1 card", &k.bound(INVITER), &card)?;
@@ -301,11 +311,11 @@ fn a_card_is_its_computers_own() {
     })
     .is_some());
     assert_eq!(
-        cards(&|k| k.seal_card(JOINER, &a.id, "myself", None)).as_deref(),
+        cards(&|k| k.seal_card(JOINER, me(&a.id, "myself", None))).as_deref(),
         Some("this is the same computer")
     );
     assert_eq!(
-        cards(&|k| k.seal_card(JOINER, &evil.id, "evil", None)),
+        cards(&|k| k.seal_card(JOINER, me(&evil.id, "evil", None))),
         None
     );
 }

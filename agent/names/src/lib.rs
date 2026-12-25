@@ -29,7 +29,7 @@ mod tests {
 
     #[test]
     fn the_addresses_are_bare() {
-        for host in [SITE, MEET] {
+        for host in [SITE, MEET, MEETING] {
             assert!(!host.contains('/') && host.contains('.'), "{host}");
         }
         assert_eq!(REPO.split('/').count(), 2);
