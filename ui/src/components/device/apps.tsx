@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import type { Opens } from '../../host/controller/generated'
+import type { ContainerApp, Opens } from '../../host/controller/generated'
 import { OutIcon } from '../out-icon'
 import { type Asked, AskFirst } from '../settings/ask-first'
 import { Button } from '../ui/button'
@@ -13,12 +13,25 @@ export function Apps({ v }: { v: View }) {
   const front = v.d.status?.front ?? null
   if (front === null) return null
   const others = v.here === null ? [] : front.apps.filter((a) => a.computer !== null)
+  const runs = v.d.status?.containers?.apps ?? []
+  const own = front.apps.filter((a) => a.computer === null)
   return (
     <>
-      {front.apps
-        .filter((a) => a.computer === null)
-        .map((a) => (
-          <App key={a.id} a={a} v={v} problem={v.here === null ? null : front.problem} />
+      {own.map((a) => (
+        <App
+          key={a.id}
+          a={a}
+          runs={runs.find((r) => r.id === a.id)}
+          v={v}
+          problem={v.here === null ? null : front.problem}
+        />
+      ))}
+      {runs
+        .filter((r) => !own.some((a) => a.id === r.id))
+        .map((r) => (
+          <Details key={r.id} title={r.name} place="device/work#App" note="App">
+            <Version of={r} v={v} />
+          </Details>
         ))}
       {others.length > 0 && (
         <Details title="Apps on your other computers" place="device/work#Other apps">
@@ -47,7 +60,66 @@ function Address({ of: { address } }: { of: Opens }) {
   )
 }
 
-function App({ a, v, problem }: { a: Opens; v: View; problem: string | null }) {
+/** The version an app runs, and the newer one a server has tested: one press, on the computer itself. */
+function Version({ of, v: { d, here } }: { of: ContainerApp; v: View }) {
+  const [asking, setAsking] = useState<Asked | null>(null)
+  const { name, version, newer } = of
+  const { doing, last } = d.status?.containers ?? {}
+  const updating = doing === `Updating ${name}`
+  const failed = last?.app === of.id && !last.ok && !updating ? last.said : null
+  const go = () => here?.ask({ do: 'app_update', app: of.id })
+  const press = () =>
+    newer?.changes_data === true
+      ? setAsking({
+          title: `Update ${name} to ${newer.version}?`,
+          detail: `The new version may change what ${name} has kept, and then the one before cannot open it any more. Daedalus makes no copy first. If the new version does not start, the one before comes back by itself.`,
+          yes: 'Update',
+          go,
+        })
+      : go()
+  return (
+    <>
+      {version != null && <Lines rows={[{ k: 'Version', v: version }]} />}
+      {newer != null && (
+        <Setting
+          name={newer.version === version ? 'A newer build is ready' : `Version ${newer.version} is ready`}
+          what={
+            updating
+              ? 'Updating. It is closed until the new version answers.'
+              : here === null
+                ? 'Tested on a server. Updated in Daedalus on that computer.'
+                : 'Tested on a server.'
+          }
+          {...(failed === null ? {} : { wrong: failed })}
+        >
+          {here !== null && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={here.busy || !here.c.mayChange || doing != null}
+              onClick={press}
+            >
+              Update
+            </Button>
+          )}
+        </Setting>
+      )}
+      <AskFirst asked={asking} onClose={() => setAsking(null)} />
+    </>
+  )
+}
+
+function App({
+  a,
+  runs,
+  v,
+  problem,
+}: {
+  a: Opens
+  runs: ContainerApp | undefined
+  v: View
+  problem: string | null
+}) {
   const [asking, setAsking] = useState<Asked | null>(null)
   const { here } = v
   const open = a.network === true
@@ -124,6 +196,7 @@ function App({ a, v, problem }: { a: Opens; v: View; problem: string | null }) {
           />
         )}
       </Setting>
+      {runs !== undefined && <Version of={runs} v={v} />}
       <AskFirst asked={asking} onClose={() => setAsking(null)} />
     </Details>
   )

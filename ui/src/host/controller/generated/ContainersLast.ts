@@ -4,4 +4,8 @@ export type ContainersLast = {
 /**
  * Counts what was asked, so a caller finds its own answer.
  */
-id: number, ok: boolean, said: string, };
+id: number, ok: boolean, said: string, 
+/**
+ * The app it was about, when it was one's update.
+ */
+app: string | null, };

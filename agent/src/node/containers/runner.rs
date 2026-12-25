@@ -274,8 +274,7 @@ impl<M: Machine> Containers<M> {
     /// An app's name, for a person.
     pub fn called<'a>(&'a self, app: &'a str) -> &'a str {
         let plan = self.state.current.as_ref();
-        plan.and_then(|p| p.apps.get(app))
-            .map_or(app, |a| &a.name)
+        plan.and_then(|p| p.apps.get(app)).map_or(app, |a| &a.name)
     }
 
     /// Bring it, start it, and go back when it does not answer. In between a

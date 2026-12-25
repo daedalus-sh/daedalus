@@ -127,7 +127,7 @@ nixosConfigurations.box = daedalus.lib.mkHost {
 ```
 site/site.json              name, domain, addresses, mail, accounts
 site/modules.json           which modules are on, and their settings
-site/images.lock.json       the exact image of every container
+site/images.lock.json       the exact image of every container you choose yourself
 site/network.json           addresses inside the machine that must not move
 site/storage.json           where large data lives, and the ZFS table if any
 site/infrastructure.json    who provides what (DNS, mail, …)
@@ -362,6 +362,20 @@ Computers › Tools, which commits it, builds and switches
 (`stacks/daedalus/tools-update.nix`). Adding a tool is adding its file; try it
 with `nix build .#tools`. A host that turns `fleet.modules.t3code` on needs
 `t3code`, `claude-code` and `codex` in that list.
+
+**Tested versions** (`tested/images.json`, `platform/lib/tested-images.nix`). The
+image of each public app that a server has run well, by its fingerprint. A host
+that pins an app in `site/images.lock.json` keeps its pin; for one it does not
+pin it runs the tested one, which then moves with the engine. The agent carries
+the same file for the computers without NixOS. A version gets in with
+
+```
+nix run .#prove-images -- /etc/nixos .     # on the server, from a checkout of the engine
+```
+
+and a commit of the file. `tested/prove.sh` says what counts as proven; it takes
+only images a public module names in its `module.json` with a `repository`, and
+says which it left and why. Run it before a release.
 
 **Claude's logs** (`stacks/daedalus/claude-logs.nix`) reach Loki as
 `fleet.logFiles` sources: `claude-rc.log` as `unit="daedalus-claude-rc.service"`,

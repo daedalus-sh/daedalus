@@ -55,6 +55,8 @@ export type Ask =
   | { do: 'allow'; entry: string; on: boolean }
   /** One of its apps is open to the home network, or not. */
   | { do: 'app_network'; app: string; on: boolean }
+  /** One of its apps moves to its newer tested version. */
+  | { do: 'app_update'; app: string }
   /** Which file a tool is on this computer; none forgets the one picked. */
   | { do: 'pick_tool'; tool: string; file?: string }
   | { do: 'open_url'; url: string }
