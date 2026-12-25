@@ -38,7 +38,7 @@ const AGAIN_MAX: Duration = Duration::from_secs(60);
 /// runs a week.
 const ASK_EVERY: Duration = Duration::from_secs(600);
 /// The same while it never said: its line may have just come on.
-const ASK_FIRST: Duration = Duration::from_secs(60);
+const ASK_FIRST: Duration = Duration::from_secs(15);
 /// How often this computer's own address is looked at.
 const LOOK: Duration = Duration::from_secs(2);
 /// A line that ended sooner than this waits before the next call, so that a
