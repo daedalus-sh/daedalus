@@ -174,6 +174,9 @@ in
     # checked yet" and the pages simply show no freshness verdict.
     systemd.services.daedalus-image-freshness = {
       description = "Look for newer versions of the pinned images, and of Daedalus";
+      # Ten minutes of asking registries: a switch would stop a run, start it
+      # again and wait for the end of it. The next run is the new one.
+      restartIfChanged = false;
       after = [ "network-online.target" ];
       wants = [ "network-online.target" ];
       serviceConfig = sandboxedOperator [ imageDir ] // {
