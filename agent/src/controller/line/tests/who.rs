@@ -168,8 +168,12 @@ fn an_older_list_is_refused_and_the_home_takes_the_newer_one_back() {
     same(&home, &node, 5);
     home.tell(&format!("recovery {}", seed(&one())));
     home.wait("recovery", "done", 5);
-    same(&home, &node, 5);
-    let newest = held(&world.dir.join("a")).unwrap();
+    // Both may still say the list before this one.
+    let at_a = world.dir.join("a");
+    until("the new list there", 10, || {
+        held(&at_a).is_some_and(|who| who.recovery().is_some())
+    });
+    let newest = held(&at_a).unwrap();
     home.kill();
 
     std::fs::write(&file, &old).unwrap();
