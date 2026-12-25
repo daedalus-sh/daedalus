@@ -119,17 +119,18 @@ with subtest("asleep for nine hours, and awake on another network"):
     assert row()["now"] == "runs", row()
 
 with subtest("the power goes on both sides while several things change at once"):
-    write = (f"while true; do for s in light dark; do setpriv --reuid={USER} --regid=users --clear-groups curl -s -o /dev/null --unix-socket /run/daedalus-web/web.sock "
+    write = (f"while true; do for s in light dark; do setpriv --reuid={USER} --regid=users --clear-groups curl -sf -o /dev/null --unix-socket /run/daedalus-web/web.sock "
              f"-H 'host: {SITE}' -H 'origin: https://{SITE}' -H 'sec-fetch-site: same-origin' -H 'content-type: application/json' -H {shlex.quote('cookie: ' + cookie)} "
              f"--data '{{\"id\":\"settings.save_theme\",\"version\":1,\"revision\":\"{REVISION}\",\"requestId\":\"00000000-0000-4000-8000-000000000002\",\"input\":{{\"presetId\":\"graphite\",\"scheme\":\"'$s'\"}}}}' "
-             f"http://{SITE}/operations/settings.save_theme; done; done")
+             f"http://{SITE}/operations/settings.save_theme && echo saved; done; done")
     value("settings.save_theme", {"presetId": "graphite", "scheme": "dark"})
     for seconds in [0.5, 2, 5]:
         off(False)
         stands("off")
-        home.succeed(f"systemd-run --quiet --unit=write bash -c {shlex.quote(write)}")
+        home.succeed(f"systemd-run --quiet --unit=write --setenv=PATH=/run/current-system/sw/bin bash -c {shlex.quote(write)}")
         put()
         time.sleep(seconds)
+        assert int(home.succeed("journalctl --boot --unit=write -o cat | grep -c saved")) > 1
         studio.crash()
         home.crash()
         home.start()
