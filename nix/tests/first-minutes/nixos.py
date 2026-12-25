@@ -63,7 +63,7 @@ with subtest("the app answers nobody but Daedalus"):
     other.fail(f"curl -s -m 5 http://{server_ip}:{port.split(':')[1]}/")
 
 with subtest("it opens on a phone, and so do the home's pages"):
-    its = phone(**OVER)
+    its = phone(password="a long enough passphrase", **OVER)
     page = by_phone(its["apps"], f"http://{APP}.localhost/")
     assert "<html" in page.lower(), page[:400]
     home = json.loads(by_phone(its["pages"], its["app"] + "/operations/bootstrap", "-H", f"Authorization: Bearer {its['token']}"))

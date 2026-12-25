@@ -49,14 +49,15 @@ def fresh():
     desk.wait_until_succeeds(ana(f"{AGENT} status"), timeout=60)
 
 
-def phone(name="Ana's phone", machine=None, home=None):
+def phone(name="Ana's phone", machine=None, home=None, password=""):
     """A phone comes by the code on the page; what it was given is the answer."""
     desk = machine or globals()["desk"]
     desk.succeed("rm -f /tmp/code; systemctl reset-failed; true")
     desk.succeed(
         "systemd-run --unit=code --property=User=ana --setenv=HOME=/home/ana --setenv=WITHIN=90 "
         f"--setenv=HOME_PAGE={home or PAGE} "
-        "--collect --setenv=PATH=/run/current-system/sw/bin browser phone /tmp/code"
+        "--collect --setenv=PATH=/run/current-system/sw/bin "
+        f"browser phone /tmp/code {shlex.quote(password)}"
     )
     desk.wait_until_succeeds("test -s /tmp/code", timeout=60)
     code = desk.succeed("cat /tmp/code").strip()

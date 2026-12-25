@@ -120,7 +120,7 @@ const STEPS = {
     }
   },
   /** Shows a code, writes what its picture holds to a file, and says yes to who comes. */
-  async phone(file) {
+  async phone(file, password) {
     const page = await open(START)
     await page.getByRole('button', { name: /Show a (new )?code/ }).click()
     // Asked for until it is there: the page says "Making a code" first.
@@ -129,6 +129,8 @@ const STEPS = {
     let shown
     while (!(shown = await link())) await page.waitForTimeout(200)
     writeFileSync(file, shown)
+    // An owner without a passkey says it with the password.
+    if (password) await page.getByLabel('Your password').fill(password)
     await page.getByRole('button', { name: 'It is mine' }).click()
     await page.getByText(/has joined|may join/).waitFor()
     await page.keep()
