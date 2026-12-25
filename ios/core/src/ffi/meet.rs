@@ -87,7 +87,7 @@ fn talk(
         .context("that is not a home, or it needs an update")?;
     let pin: [u8; 32] = daedalus_core::identity::digest(&meeting.met.card.key.0);
     let ticket = Ticket::shared(&home.address, pin, meeting.met.secret())?;
-    let near = home.direct.first().cloned();
+    let near = home.direct.clone();
     let called = meeting.met.card.name.clone();
     steps.send(Step::Met(called.clone()))?;
     let mine = person
@@ -103,11 +103,9 @@ fn talk(
         _ => {}
     }
     if over_the_link(&ticket.app) {
-        let (app, near) = (
-            ticket.app.clone(),
-            near.context("that home has no address")?,
-        );
-        let joined = link::join(&Dialer::Direct, &near, ticket, id, name)?;
+        ensure!(!near.is_empty(), "that home has no address");
+        let app = ticket.app.clone();
+        let (joined, near) = link::join(&Dialer::Direct, &near, ticket, id, name)?;
         return Ok(
             json!({"handle": handle(), "app": app, "home": called, "done": done(&joined, &near, None)}),
         );

@@ -10,6 +10,10 @@ export type OwnHome = {
  */
 computer: string, mac: boolean, 
 /**
+ * NixOS makes it: its apps open on the computers and phones of the home.
+ */
+server: boolean, 
+/**
  * Why no app can run here, and what to do.
  */
 stops: string | null, 

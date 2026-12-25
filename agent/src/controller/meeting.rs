@@ -127,8 +127,8 @@ pub struct Home {
     /// Its pages: `https://host`, or `http://<name>.localhost` on every
     /// computer of a home without a domain.
     pub origin: String,
-    /// Where computers call it now: `host:port`.
-    pub at: Box<dyn Fn() -> String + Send + Sync>,
+    /// Where computers call it now: `host:port`, one for each of its networks.
+    pub at: Box<dyn Fn() -> Vec<String> + Send + Sync>,
     /// The address note's number (meeting/number.rs).
     pub number: PathBuf,
 }
@@ -294,7 +294,7 @@ impl Meetings {
             kind: "home/1".into(),
             address: self.home.origin.clone(),
             relays: vec![],
-            direct: vec![(self.home.at)()],
+            direct: (self.home.at)(),
         };
         Address::sign(
             &self.home.keys.forward(),

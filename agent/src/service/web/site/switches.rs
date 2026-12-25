@@ -729,7 +729,9 @@ fn stand(all: Vec<Switch>, modules: &Value, others: bool, ids: &[&str]) -> First
     };
     for m in all {
         if !ids.contains(&m.id.as_str()) {
-            found.others |= m.switched && m.desired != written(&m.id);
+            // One that no Apply wrote yet stands as it runs.
+            let stands = modules["modules"][&m.id]["enabled"].as_bool();
+            found.others |= m.switched && m.desired != stands.unwrap_or(m.running);
             continue;
         }
         if m.running {

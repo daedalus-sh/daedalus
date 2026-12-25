@@ -31,7 +31,7 @@ path = "src/bin/daedalus-agent.rs"
 # The controller: what keeps a home (controller/). It builds on every system
 # and refuses by name what one cannot do yet. Nix builds it for a server, and
 # the releases for the Mac and Linux carry it, for "Start here".
-controller = ["dep:flate2", "dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:daedalus-people", "dep:daedalus-deploy", "dep:daedalus-updates", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio", "dep:tokio-rustls", "dep:jpeg-decoder", "dep:jpeg-encoder", "dep:webpki-roots", "dep:subtle"]
+controller = ["dep:flate2", "dep:netdev", "dep:daedalus-queries", "dep:chrono", "dep:daedalus-controller-core", "dep:daedalus-edge-protocol", "dep:daedalus-store", "dep:daedalus-people", "dep:daedalus-deploy", "dep:daedalus-updates", "dep:hyper", "dep:hyper-util", "dep:http-body-util", "dep:tokio", "dep:tokio-rustls", "dep:jpeg-decoder", "dep:jpeg-encoder", "dep:webpki-roots", "dep:subtle"]
 # Registries that link machines without an enrollment authority, for a test
 # crate outside this one (session-host/interop). Never in a build that ships.
 testing = []
@@ -77,6 +77,8 @@ hex = "0.4"
 # Age of Empires II recordings: the header, whose layout moves with every
 # patch (its integration's machine half). Pure Rust: binrw and flate2 on zlib-rs.
 aoe2rec = "0.11"
+# The addresses a home without a domain gives (net.rs). The direct line brings it.
+netdev = { version = "0.48", optional = true }
 png = "0.18"
 semver = "1"
 serde = { version = "1", features = ["derive"] }

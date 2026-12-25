@@ -7,7 +7,7 @@ use super::talk::{Joined, Next, Send, Talk};
 use super::{over_the_link, Ticket};
 use crate::identity::Identity;
 use crate::link::{client, stream::Stream, tls};
-use crate::net::Dialer;
+use crate::net::{answering, Dialer};
 use anyhow::{bail, ensure, Context, Result};
 use std::io::{Read, Write};
 use std::time::{Duration, Instant};
@@ -19,30 +19,35 @@ const AGAIN: Duration = Duration::from_secs(1);
 const EACH: Duration = Duration::from_secs(15);
 const LIMIT: u64 = 64 * 1024;
 
-/// Joins the home that listens at `address` (`host:port`) with `ticket`.
+/// Joins the home that listens at one of `addresses` (`host:port`) with
+/// `ticket`, and says at which.
 pub fn join(
     dialer: &Dialer,
-    address: &str,
+    addresses: &[String],
     ticket: Ticket,
     id: Identity,
     name: &str,
-) -> Result<Joined> {
+) -> Result<(Joined, String)> {
     ensure!(over_the_link(&ticket.app), "that home has an address");
     let host = ticket.app.trim_start_matches("http://").to_owned();
     let (pin, client) = (ticket.pin, tls::Client::new(&id)?);
     let until = Instant::now() + WITHIN;
     let (mut talk, _, mut send) = Talk::with(ticket, id, name, false)?;
     loop {
-        let answer = loop {
+        let (answer, at) = loop {
             ensure!(Instant::now() < until, "your home does not answer");
             // Nothing was said on a connection that did not open, so the same
             // may go again; so may what a busy home did not take.
-            let Ok(visit) = client::visit(dialer, &client, address, pin) else {
+            let open = answering(addresses).into_iter().find_map(|at| {
+                let visit = client::visit(dialer, &client, &at, pin).ok()?;
+                Some((visit, at))
+            });
+            let Some((visit, at)) = open else {
                 std::thread::sleep(AGAIN);
                 continue;
             };
             match post(visit, &host, &send)? {
-                (200, answer) => break answer,
+                (200, answer) => break (answer, at),
                 (429 | 503, _) => std::thread::sleep(AGAIN),
                 (status, _) => bail!("your home did not let it in ({status})"),
             }
@@ -56,7 +61,7 @@ pub fn join(
                 (send, rest.context("the join ended early")?)
             }
             Next::Declined => bail!("your home said no"),
-            Next::Done(joined) => return Ok(*joined),
+            Next::Done(joined) => return Ok((*joined, at)),
         };
     }
 }

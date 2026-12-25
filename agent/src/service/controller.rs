@@ -64,18 +64,19 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
     registry = registry.with_who(Arc::clone(&parts.who));
     // Joining by a code needs to say where the home is.
     let host = std::env::var("DAEDALUS_WEB_HOST").ok();
-    let at: Option<Box<dyn Fn() -> String + Send + Sync>> = match parts.advertise.first().cloned() {
-        Some(at) => Some(Box::new(move || at.clone())),
-        // A computer that moves between networks: where it is now.
-        None if shared.role.works => {
-            let port = listen.map_or(0, |a| a.port());
-            Some(Box::new(move || {
-                let ip = crate::net::primary().ipv4;
-                format!("{}:{port}", ip.as_deref().unwrap_or("127.0.0.1"))
-            }))
-        }
-        None => None,
-    };
+    let at: Option<Box<dyn Fn() -> Vec<String> + Send + Sync>> =
+        match parts.advertise.first().cloned() {
+            Some(at) => Some(Box::new(move || vec![at.clone()])),
+            // A computer that moves between networks: where it is now.
+            None if shared.role.works => {
+                let port = listen.map_or(0, |a| a.port());
+                Some(Box::new(move || {
+                    let near = crate::net::near().into_iter();
+                    near.map(|ip| format!("{ip}:{port}")).collect()
+                }))
+            }
+            None => None,
+        };
     if let (Some(host), Some(at)) = (host, at) {
         let home = crate::controller::meeting::Home {
             keys: Arc::clone(&parts.keys),
