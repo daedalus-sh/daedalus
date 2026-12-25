@@ -790,6 +790,7 @@ pub struct NodesBind {
     pub kind: String,
     pub model: String,
     /// The other computers that may answer, and the two switches; the same.
+    #[cfg(feature = "controller")]
     #[serde(default)]
     #[cfg_attr(test, ts(skip))]
     pub also: Vec<daedalus_controller_core::render::nodes::Computer>,

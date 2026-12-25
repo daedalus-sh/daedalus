@@ -982,5 +982,11 @@ pub fn listen(router: Arc<Router>, path: &std::path::Path, peer: u32) -> anyhow:
     Ok(())
 }
 
+/// The gateway comes in by a private socket, which only a unix server has.
+#[cfg(not(unix))]
+pub fn listen(_: Arc<Router>, _: &std::path::Path, _: u32) -> anyhow::Result<()> {
+    anyhow::bail!("this system has no way in for the gateway")
+}
+
 #[cfg(test)]
 mod tests;

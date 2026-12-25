@@ -887,6 +887,9 @@ fn offer_plan(seen: &Seen, c: &Computer, alias: &str) -> Result<Value, &'static 
     Ok(entry_with(seen, &c.clone().into(), &patch))
 }
 
+/// Policy entries to write, each with the computer it is for.
+type Offered = Vec<(Target, Value)>;
+
 /// The checks of an assignment: what it binds, and the policy entry of each
 /// computer that does not offer its model yet. One that had the name keeps
 /// it, whatever state it is in.
@@ -895,7 +898,7 @@ fn assign_plan(
     a: &AssignIn,
     alias: &str,
     chooses: bool,
-) -> Result<(Binding, Vec<(Target, Value)>), &'static str> {
+) -> Result<(Binding, Offered), &'static str> {
     let view = alias_view(seen, alias);
     current(seen, &view, a.revision)?;
     if a.computers.is_empty() {
