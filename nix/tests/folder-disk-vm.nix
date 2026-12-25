@@ -109,18 +109,18 @@ pkgs.testers.runNixOSTest {
         "test"
         "setpriv"
       ]
-      ++ [ "d /mnt/films 0755 root root" ];
+      ++ [ "d /mnt/films 0755 root root" ]
+      # The file its installer writes; empty is every default.
+      ++ [
+        "d /var/lib/daedalus-agent 0755 root root -"
+        "f /var/lib/daedalus-agent/config.toml 0600 root root -"
+      ];
     services.dockerRegistry.enable = true;
     virtualisation.containers.registries.settings.registry = [
       {
         location = "localhost:5000";
         insecure = true;
       }
-    ]
-    # The file its installer writes; empty is every default.
-    ++ [
-      "d /var/lib/daedalus-agent 0755 root root -"
-      "f /var/lib/daedalus-agent/config.toml 0600 root root -"
     ];
     systemd.services = {
       podman-metube = {
