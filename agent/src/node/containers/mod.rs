@@ -168,7 +168,7 @@ pub fn places() -> Result<Places, String> {
     places_at(&dir())
 }
 
-fn places_at(dir: &Path) -> Result<Places, String> {
+pub fn places_at(dir: &Path) -> Result<Places, String> {
     match std::fs::read(dir.join("places.json")) {
         Ok(b) => serde_json::from_slice(&b).map_err(|e| {
             format!("the record of where folders are cannot be read, so nothing is touched: {e}")
@@ -697,12 +697,36 @@ fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) ->
     settled
 }
 
-/// The agent leaves this machine (`uninstall`, its service stopped): as when
-/// it is switched off.
-pub fn uninstall() -> Result<(), String> {
+/// Daedalus leaves this machine (remove/), its service stopped. The apps are
+/// asked to end first, and ended if podman or the record is broken. The
+/// folders they had are not touched here.
+pub fn depart(keep: bool) -> Result<(), String> {
     switch(false).map_err(|e| e.to_string())?;
-    let mut r = Containers::new(os::Podman::new(Shutdown::new()), load(&dir())?);
-    leave(&mut r)
+    let mut m = os::Podman::new(Shutdown::new());
+    m.leave();
+    if m.answers() {
+        match load(&dir()) {
+            Ok(state) => {
+                let mut r = Containers::new(m, state);
+                if let Err(e) = r.off() {
+                    tracing::warn!(error = %e, "containers: the apps are ended without podman");
+                }
+                m = r.m;
+            }
+            Err(e) => tracing::warn!(error = %e, "containers: the apps are ended without it"),
+        }
+    }
+    m.depart(keep)?;
+    if keep {
+        // What ran is gone, with podman or without it.
+        if let Ok(mut state) = load(&dir()) {
+            (state.current, state.previous, state.next) = (None, None, None);
+            state.images.clear();
+            state.ports.clear();
+            save(&state)?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -513,6 +513,18 @@ impl Linux {
         Ok(())
     }
 
+    /// Off, with its own program or without it, and not started again.
+    pub fn end(&self) -> Result<(), String> {
+        if self.stop().is_ok() && !self.dir.join("machine.json").exists() {
+            return Ok(());
+        }
+        super::leaving::bootout_everywhere(&label())?;
+        match std::fs::remove_file(self.dir.join("job.plist")) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        }
+    }
+
     /// Stopped, and all of it gone but the disk with the data.
     pub fn keep_data(&self) -> Result<(), String> {
         self.stop()?;

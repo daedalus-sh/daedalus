@@ -42,6 +42,16 @@ fn with(text: &str, names: &[String]) -> String {
     out
 }
 
+/// None of ours, or why they are still there.
+#[cfg(target_os = "macos")]
+pub fn none() -> Result<(), String> {
+    say(&[]);
+    match std::fs::read_to_string("/etc/hosts") {
+        Ok(text) if with(&text, &[]) != text => Err("/etc/hosts could not be written".into()),
+        _ => Ok(()),
+    }
+}
+
 /// Nothing is written while it is right already.
 #[cfg(target_os = "macos")]
 pub fn say(names: &[String]) {

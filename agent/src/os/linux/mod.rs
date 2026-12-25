@@ -23,6 +23,7 @@ pub mod containers;
 mod here;
 pub mod inside;
 pub mod jobs;
+mod leaving;
 pub mod lemonade;
 mod net;
 mod power;
@@ -241,6 +242,23 @@ pub const OPTIONAL_ASSETS: &[(&str, &str, &str)] = &[];
 /// The login is a file in the profile here, never a keychain item.
 pub fn claude_keychain_login() -> bool {
     false
+}
+
+/// Every process there is.
+fn processes() -> impl Iterator<Item = u32> {
+    let all = std::fs::read_dir("/proc").into_iter().flatten().flatten();
+    all.filter_map(|e| e.file_name().to_str()?.parse().ok())
+}
+
+/// Whether a process is one of `which`.
+fn runs(which: impl Fn(u32) -> bool) -> bool {
+    processes().any(which)
+}
+
+/// Whose a process is.
+fn uid_of_process(pid: u32) -> Option<u32> {
+    let m = std::fs::metadata(format!("/proc/{pid}")).ok()?;
+    Some(std::os::unix::fs::MetadataExt::uid(&m))
 }
 
 /// Every process's parent, from one pass over /proc: pid → ppid.

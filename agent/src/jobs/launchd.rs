@@ -172,3 +172,11 @@ pub fn parse_launchctl_list(text: &str, prefix: &str) -> Vec<(String, u32)> {
         })
         .collect()
 }
+
+/// `launchctl list`: every job whose label starts with `prefix`, whether or
+/// not it has a process now.
+pub fn loaded_jobs(text: &str, prefix: &str) -> Vec<String> {
+    let labels = text.lines().filter_map(|l| l.split('\t').nth(2));
+    let ours = labels.map(str::trim).filter(|l| l.starts_with(prefix));
+    ours.map(String::from).collect()
+}
