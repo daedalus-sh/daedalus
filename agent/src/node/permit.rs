@@ -23,6 +23,7 @@ use anyhow::{bail, Result};
 use crate::core::allow::{Allow, Entry};
 use crate::core::config::{self, Config, ALLOW_VERSION};
 use crate::core::shared::Shared;
+use crate::node::checks;
 use crate::util::LockExt;
 
 /// One edit of the file at a time.
@@ -88,10 +89,25 @@ pub fn set_at(path: &Path, entry: Entry, on: bool) -> Result<()> {
     config::set_allow_at(path, &list)
 }
 
+/// Whether `entry` may be switched on here: the computer has it to give, and
+/// what it needs (node/checks/). One that is on already stays so.
+pub fn may(path: &Path, entry: Entry) -> Result<()> {
+    if !entry.offered() {
+        bail!("this computer has no \"{}\" to switch on", entry.label());
+    }
+    let list = config::load_at(path)?.allow.unwrap_or_default();
+    if !list.iter().any(|n| n.trim() == entry.name()) {
+        if let Some(why) = checks::stops(entry) {
+            bail!("{why}");
+        }
+    }
+    Ok(())
+}
+
 /// `allow.set`: the file, then the running service.
 pub fn switch(shared: &Shared, path: &Path, entry: Entry, on: bool) -> Result<()> {
-    if on && !entry.offered() {
-        bail!("this computer has no \"{}\" to switch on", entry.label());
+    if on {
+        may(path, entry)?;
     }
     set_at(path, entry, on)?;
     reload(shared, path)?;

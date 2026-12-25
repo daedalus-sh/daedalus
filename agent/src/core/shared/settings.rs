@@ -135,10 +135,14 @@ impl SettingsBook {
     /// `allow` as the status page shows it (allow.rs `View`).
     pub fn allow_view(&self) -> View {
         let allow = self.allow();
+        let mut switches = allow.switches();
+        if !switches.is_empty() {
+            crate::node::checks::on_switches(&mut switches, &crate::os::here());
+        }
         View {
             entries: allow.entries(),
             complete: true,
-            switches: allow.switches(),
+            switches,
             unknown: allow.unknown().to_vec(),
             policy_refused: self.policy.lock_ok().refused.clone(),
             commands_refused: self.refused.lock_ok().clone(),

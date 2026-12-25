@@ -5,6 +5,8 @@
 //! (santree.rs), the apps it runs in containers (containers/) and its own
 //! updates (update/).
 
+/// Whether this computer can do what it is asked, before anything is changed.
+pub mod checks;
 // Apps from the plan, on a machine with only the agent.
 pub mod containers;
 // Leaving the box, and a tunnel of this machine's own (tunnel/).

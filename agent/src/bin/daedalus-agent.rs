@@ -703,6 +703,9 @@ fn allow_cmd(args: &[String]) -> Result<()> {
             for s in switches {
                 let on = if s.on { "on" } else { "off" };
                 println!("{on:<4} {:<16} {}", s.entry, s.label);
+                for why in s.checks.iter().filter_map(|c| c.wrong.as_ref()) {
+                    println!("     {why}");
+                }
             }
             return Ok(());
         }
@@ -718,15 +721,10 @@ fn allow_cmd(args: &[String]) -> Result<()> {
         if !role().link {
             bail!("this computer keeps the home itself");
         }
-        if !entry.offered() {
-            bail!("this computer has no \"{}\" to switch on", entry.label());
-        }
-        daedalus_agent::node::permit::set_at(
-            &daedalus_agent::core::paths::config_path(),
-            entry,
-            on,
-        )
-        .context("switching it (as an administrator?)")?;
+        let path = daedalus_agent::core::paths::config_path();
+        daedalus_agent::node::permit::may(&path, entry)?;
+        daedalus_agent::node::permit::set_at(&path, entry, on)
+            .context("switching it (as an administrator?)")?;
         call::<String>(&LocalRequest::LinkReload)?;
     } else {
         call::<serde_json::Value>(&LocalRequest::AllowSet(AllowParams { entry, on }))?;

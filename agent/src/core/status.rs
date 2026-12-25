@@ -93,7 +93,7 @@ pub struct StatusDocument {
     /// the menu shows of a job. Null before the runners' first look.
     pub runners: Option<crate::node::runners::RunnersReport>,
     /// The apps it runs in containers and their switch (node/containers/);
-    /// null where the agent runs none: Windows, macOS, the controller.
+    /// null where the agent runs none: Windows, the controller.
     pub containers: Option<crate::node::containers::ContainersReport>,
     /// What this machine accepts from the box (core/allow.rs): config.toml's
     /// `allow`, what the box's policy asks that it refused, and the commands
@@ -150,6 +150,16 @@ pub fn document(shared: &Shared) -> StatusDocument {
     }
 }
 
+/// Without `state`, of what this computer was found to be only what stops
+/// something that is on.
+fn without_facts(mut allow: crate::core::allow::View) -> crate::core::allow::View {
+    for s in &mut allow.switches {
+        let on = s.on;
+        s.checks.retain(|c| on && c.wrong.is_some());
+    }
+    allow
+}
+
 /// The document as the server gets it: without `state` in `allow`
 /// (core/allow.rs), who the machine is, what it runs of the agent, and the
 /// list itself. Every field is named here, so a new one is decided too.
@@ -192,7 +202,7 @@ pub fn for_box(shared: &Shared, allow: &Allow) -> StatusDocument {
         santree: all.santree.filter(|_| allow.permits(Entry::Santree)),
         runners: all.runners.filter(|_| allow.permits(Entry::Runners)),
         containers: all.containers.filter(|_| allow.permits(Entry::Apps)),
-        allow: all.allow,
+        allow: without_facts(all.allow),
         controller: None,
         state: State::default(),
     }

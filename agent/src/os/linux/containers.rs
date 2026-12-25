@@ -17,6 +17,7 @@ use std::time::{Duration, Instant};
 use daedalus_plan::places::Places;
 use serde::Deserialize;
 
+use super::here::fix;
 use crate::exec::{self, locate, Text};
 use crate::node::containers::{
     answers, made, mint_secret, note_made, places, save, save_places, secret, secret_path,
@@ -49,8 +50,6 @@ const CNI: &str = "/var/lib/cni";
 
 /// The IDs a container can hold, the same count as podman's own default.
 const IDS: u32 = 65536;
-/// The oldest podman whose answers this reads (Debian 12's).
-const OLDEST: (u32, u32) = (4, 3);
 const TOOL: Duration = Duration::from_secs(60);
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -126,37 +125,15 @@ fn range_of(subuid: &str) -> Option<u32> {
     line.split(':').nth(1)?.trim().parse().ok()
 }
 
-/// How to install what is missing, for the distributions it is known for.
-fn install_words(os: &std::collections::HashMap<String, String>) -> &'static str {
-    let like = format!(
-        " {} {} ",
-        os.get("ID").map_or("", String::as_str),
-        os.get("ID_LIKE").map_or("", String::as_str)
-    );
-    if like.contains(" debian ") || like.contains(" ubuntu ") {
-        "sudo apt install -y podman uidmap slirp4netns passt aardvark-dns catatonit dbus-user-session"
-    } else if like.contains(" fedora ") {
-        "sudo dnf install -y podman"
-    } else {
-        "install podman, newuidmap and a D-Bus user session"
-    }
-}
-
-fn fix(what: &str) -> String {
-    format!("{what}. Run: {}", install_words(&super::os_release()))
-}
-
 /// The parts of `podman info` this needs.
 #[derive(Deserialize)]
 struct Info {
     host: Host,
-    version: Version,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Host {
     arch: String,
-    cgroup_version: String,
     #[serde(default)]
     network_backend: String,
     security: Security,
@@ -165,29 +142,12 @@ struct Host {
 struct Security {
     rootless: bool,
 }
-#[derive(Deserialize)]
-#[serde(rename_all = "PascalCase")]
-struct Version {
-    version: String,
-}
-
 /// `podman info`, with what the apps' user may limit: podman itself says
 /// what the unit it is asked from may.
 fn judge(info: &str, controllers: &str) -> Result<Ready, String> {
     let i: Info = serde_json::from_str(info).map_err(|e| format!("podman info answered: {e}"))?;
-    let mut parts = i.version.version.split('.').map(|p| p.parse().unwrap_or(0));
-    let version = (parts.next().unwrap_or(0), parts.next().unwrap_or(0));
-    if version < OLDEST {
-        return Err(format!(
-            "podman {} is too old: it takes {}.{} or newer",
-            i.version.version, OLDEST.0, OLDEST.1
-        ));
-    }
     if !i.host.security.rootless {
         return Err("podman does not run rootless here".into());
-    }
-    if i.host.cgroup_version != "v2" {
-        return Err("this machine uses cgroups v1, where limits need root".into());
     }
     if i.host.network_backend != "netavark" {
         return Err(fix("podman has no netavark, which joins an app's parts"));
@@ -228,9 +188,6 @@ impl Podman {
             return Err(
                 "running apps needs the installed service (sudo daedalus-agent install)".into(),
             );
-        }
-        if locate("podman").is_none() {
-            return Err(fix("podman is not installed"));
         }
         if account().is_none() {
             let shell = locate("nologin").unwrap_or_else(|| "/bin/false".into());
@@ -458,12 +415,6 @@ fn disk_id(source: &str) -> String {
 
 impl Machine for Podman {
     fn ready(&mut self) -> Result<Ready, String> {
-        if locate("podman").is_none() {
-            return Err(fix("podman is not installed"));
-        }
-        if locate("newuidmap").is_none() || locate("newgidmap").is_none() {
-            return Err(fix("podman cannot run rootless without newuidmap"));
-        }
         let info = self
             .podman(&["info".into(), "--format=json".into()], None, TOOL)
             .map_err(|e| format!("podman does not run rootless here: {e}"))?;
@@ -676,35 +627,18 @@ mod tests {
 
     #[test]
     fn a_podman_that_cannot_is_told_why() {
-        let info = |version: &str, rootless: bool, cgroup: &str| {
+        let info = |rootless: bool, network: &str| {
             format!(
-                r#"{{"host":{{"arch":"amd64",
-                "cgroupVersion":"{cgroup}","networkBackend":"netavark",
-                "security":{{"rootless":{rootless}}},"other":1}},
-                "version":{{"Version":"{version}"}}}}"#
+                r#"{{"host":{{"arch":"amd64","cgroupVersion":"v2","networkBackend":"{network}",
+                "security":{{"rootless":{rootless}}},"other":1}},"version":{{"Version":"4.3.1"}}}}"#
             )
         };
-        let ready = judge(&info("4.3.1", true, "v2"), "cpu memory pids\n").unwrap();
+        let ready = judge(&info(true, "netavark"), "cpu memory pids\n").unwrap();
         assert_eq!(ready.architecture, "amd64");
         assert_eq!(ready.controllers, ["cpu", "memory", "pids"]);
-        assert!(judge(&info("3.4.4", true, "v2"), "")
-            .unwrap_err()
-            .contains("too old"));
-        assert!(judge(&info("5.4.2", false, "v2"), "")
-            .unwrap_err()
-            .contains("rootless"));
-        assert!(judge(&info("5.4.2", true, "v1"), "")
-            .unwrap_err()
-            .contains("cgroups v1"));
-    }
-
-    #[test]
-    fn the_fix_is_the_distribution_s_own() {
-        let os = |t: &str| crate::telemetry::parse::linux_sys::os_release(t);
-        assert!(install_words(&os("ID=debian\n")).starts_with("sudo apt install"));
-        assert!(install_words(&os("ID=pop\nID_LIKE=\"ubuntu debian\"\n")).starts_with("sudo apt"));
-        assert!(install_words(&os("ID=fedora\n")).starts_with("sudo dnf"));
-        assert!(!install_words(&os("ID=arch\n")).contains("sudo"));
+        let no = |i: String| judge(&i, "").unwrap_err();
+        assert!(no(info(false, "netavark")).contains("rootless"));
+        assert!(no(info(true, "cni")).contains("netavark"));
     }
 
     #[test]

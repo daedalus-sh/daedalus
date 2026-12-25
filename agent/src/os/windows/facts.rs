@@ -99,3 +99,13 @@ pub fn memory_bytes() -> Option<u64> {
     unsafe { GlobalMemoryStatusEx(&mut m).ok()? };
     Some(m.ullTotalPhys)
 }
+
+/// The processor's kind as Windows itself has it, `AMD64` or `ARM64`: a program
+/// for the other one is told its own.
+pub fn processor() -> Option<String> {
+    read_sz(
+        HKEY_LOCAL_MACHINE,
+        w!(r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+        w!("PROCESSOR_ARCHITECTURE"),
+    )
+}

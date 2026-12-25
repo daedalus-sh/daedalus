@@ -3,6 +3,7 @@
 
 use super::state::{nothing, Made};
 use super::*;
+use crate::node::checks::Layer;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -59,6 +60,12 @@ struct World {
     /// Images for another processor.
     foreign: BTreeSet<String>,
     controllers: Vec<String>,
+    /// This computer; None is one with plenty.
+    here: Option<checks::Here>,
+    /// What an image downloads; one that is not here, next to nothing.
+    sizes: BTreeMap<String, Result<u64, String>>,
+    /// Bytes the disk has left at the next pull, and whether that one fails.
+    fills: Option<(u64, bool)>,
     /// The container the step now begun makes.
     making: Option<String>,
     /// The step the power goes at, and whether that step is done first.
@@ -185,6 +192,12 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
             Ok(String::new())
         }
         ["pull", ..] => {
+            if let Some((left, fails)) = w.fills.take() {
+                w.here.get_or_insert_with(checks::Here::plenty).disk = Some(left);
+                if fails {
+                    return no("write /var/tmp/x: no space left on device");
+                }
+            }
             w.images.insert(last);
             Ok(String::new())
         }
@@ -294,6 +307,17 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
 }
 
 impl Machine for Fake {
+    fn here(&mut self) -> checks::Here {
+        let here = self.0.borrow().here.clone();
+        here.unwrap_or_else(checks::Here::plenty)
+    }
+    fn layers(&mut self, image: &str, _: &str) -> Result<Vec<Layer>, String> {
+        let size = self.0.borrow().sizes.get(image).cloned().unwrap_or(Ok(1))?;
+        Ok(vec![Layer {
+            digest: image.into(),
+            size,
+        }])
+    }
     fn ready(&mut self) -> Result<Ready, String> {
         Ok(Ready {
             architecture: "amd64".into(),
@@ -1653,4 +1677,134 @@ fn a_boot_starts_the_parts_in_order_again() {
     holds_only(&f, &p, "after a boot");
     let [page, cache, database] = PARTS.map(|n| f.born(n));
     assert!(page > cache && page > database);
+}
+
+// ── room for it (node/checks/) ────────────────────────────────────────────
+
+/// `app`, which says it needs this much memory.
+fn hungry(id: &str, c: char, mb: u32) -> Value {
+    let mut a = app(id, c);
+    a["runs"]["web"]["limits"] = json!({"memoryMb": mb});
+    a
+}
+
+/// One app runs, and what this computer has is what `spoil` makes of plenty.
+fn one_runs(spoil: impl FnOnce(&mut checks::Here)) -> Fake {
+    let f = Fake::new();
+    run(&f, &plan(&[("a", app("a", '1'))])).unwrap();
+    let mut here = checks::Here::plenty();
+    spoil(&mut here);
+    f.0.borrow_mut().here = Some(here);
+    f.0.borrow_mut().did.clear();
+    f
+}
+
+fn pulled(f: &Fake) -> bool {
+    f.0.borrow().did.iter().any(|d| d.starts_with("pull"))
+}
+
+const MEMORY: u64 = checks::MB;
+
+#[test]
+fn an_app_that_needs_more_than_there_is_is_refused_and_the_others_run_on() {
+    let f = one_runs(|h| h.memory_for_apps = Some(500 * MEMORY));
+    let before = f.running();
+    let mut r = f.runner();
+    let two = plan(&[("a", app("a", '1')), ("b", hungry("b", '2', 768))]);
+    assert_eq!(
+        r.may_add(&two).unwrap_err(),
+        "b needs 768 MB of free memory. This computer has 500 MB free. Turn off another app, \
+         and try again. Nothing was started."
+    );
+    // Not one question to podman for it: on a Mac nothing was downloaded.
+    assert!(f.0.borrow().did.is_empty());
+    assert_eq!(f.running(), before);
+    // What it asks for is there: it runs.
+    let less = plan(&[("a", app("a", '1')), ("b", hungry("b", '2', 400))]);
+    assert_eq!(r.may_add(&less), Ok(()));
+    run(&f, &less).unwrap();
+    // The same app asking for more is asked for the rest alone.
+    let more = |mb| plan(&[("a", app("a", '1')), ("b", hungry("b", '2', mb))]);
+    assert_eq!(f.runner().may_add(&more(900)), Ok(()));
+    let why = f.runner().may_add(&more(1000)).unwrap_err();
+    assert!(why.starts_with("b needs 600 MB of free memory."), "{why}");
+}
+
+#[test]
+fn a_computer_with_no_room_left_still_takes_an_app_away() {
+    let f = Fake::new();
+    let both = plan(&[("a", app("a", '1')), ("b", app("b", '2'))]);
+    run(&f, &both).unwrap();
+    let mut here = checks::Here::plenty();
+    (here.disk, here.memory, here.memory_for_apps) = (Some(0), Some(0), Some(0));
+    f.0.borrow_mut().here = Some(here);
+    // What runs goes on, and going back and removing are never refused.
+    f.runner().keep().unwrap();
+    let one = plan(&[("a", app("a", '1'))]);
+    assert_eq!(f.runner().may_add(&one), Ok(()));
+    run(&f, &one).unwrap();
+    assert_eq!(f.running().len(), 1);
+    f.runner().undo().unwrap();
+    assert_eq!(f.running().len(), 2);
+}
+
+#[test]
+fn images_that_do_not_fit_are_refused_before_a_pull() {
+    let f = one_runs(|h| h.disk = Some(6 * checks::GB));
+    let two = plan(&[("a", app("a", '1')), ("b", locked("b", '2'))]);
+    f.0.borrow_mut().sizes = [(image('2'), Ok(checks::GB))].into();
+    assert_eq!(
+        run(&f, &two).unwrap_err(),
+        "b needs 7 GB of free disk. This computer has 6 GB free. Make room, and try again. \
+         Nothing was started."
+    );
+    // A size nobody can tell is not taken for a small one.
+    f.0.borrow_mut().sizes = [(image('2'), Err("it answered 503".into()))].into();
+    let why = run(&f, &two).unwrap_err();
+    assert!(
+        why.contains("could not be read: it answered 503. Nothing"),
+        "{why}"
+    );
+    assert!(!pulled(&f) && f.0.borrow().minted == 0);
+    assert_eq!(f.running().len(), 1);
+    // One that is here already is not brought, so nothing is asked of it.
+    f.0.borrow_mut().images.insert(image('2'));
+    run(&f, &two).unwrap();
+}
+
+#[test]
+fn a_disk_that_fills_between_the_check_and_the_start_stops_it_whole() {
+    let two = plan(&[("a", app("a", '1')), ("b", app("b", '2'))]);
+    let whole = |f: &Fake, why: String| {
+        assert!(why.starts_with("b needs 2 GB of free disk."), "{why}");
+        assert!(why.contains("This computer has 1 GB free."), "{why}");
+        assert!(why.ends_with("Nothing was started."), "{why}");
+        assert_eq!(f.running().len(), 1);
+        assert_eq!(f.0.borrow().disk.next, None);
+        // With room again, the same plan runs.
+        f.0.borrow_mut().here = None;
+        run(f, &two).unwrap();
+        assert_eq!(f.running().len(), 2);
+    };
+    // After it was checked.
+    let f = one_runs(|_| ());
+    let mut r = f.runner();
+    r.check(&two).unwrap();
+    f.0.borrow_mut().here.as_mut().unwrap().disk = Some(checks::GB);
+    whole(&f, r.apply().unwrap_err());
+    // While its image came, which came whole; and one that did not.
+    let f = one_runs(|_| ());
+    f.0.borrow_mut().fills = Some((checks::GB, false));
+    whole(&f, run(&f, &two).unwrap_err());
+    let f = one_runs(|_| ());
+    f.0.borrow_mut().fills = Some((checks::GB, true));
+    let why = run(&f, &two).unwrap_err();
+    assert!(
+        why.starts_with("b needs 3 GB of free disk. This computer has 1 GB free."),
+        "{why}"
+    );
+    // A pull that failed with room to spare says why itself.
+    let f = one_runs(|_| ());
+    f.0.borrow_mut().fills = Some((90 * checks::GB, true));
+    assert!(run(&f, &two).unwrap_err().contains("was not pulled"));
 }

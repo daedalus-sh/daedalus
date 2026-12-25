@@ -12,6 +12,7 @@
 //!   own log directory when it is not the service's, the tray's file name;
 //! - facts: the OS's name and version, the processor, the memory, the
 //!   machine's name (facts.rs);
+//! - checks: `here`, this computer as node/checks/ judges it, read only (here.rs);
 //! - network: the adapter the machine talks through, and one SRV lookup
 //!   (net.rs, discover.rs);
 //! - HTTPS: the TLS stack the one client uses (http.rs);
@@ -78,6 +79,8 @@ compile_error!("daedalus-agent builds for Windows, macOS and Linux");
 pub use imp::{default_data_dir, user_log_dir, user_state_dir, TRAY_EXE};
 // facts
 pub use imp::{cpu_name, hostname, memory_bytes, os_name, os_version};
+// this computer, for the checks (node/checks/)
+pub use imp::here;
 // network
 pub use imp::{primary_adapter, srv_lookup};
 // HTTPS

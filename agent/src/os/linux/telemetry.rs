@@ -361,7 +361,7 @@ fn sample_battery(s: &mut Sample) {
 }
 
 /// Total, free (root's) and available bytes of a mounted file system.
-fn statvfs(mount: &str) -> Option<(u64, u64, u64)> {
+pub(super) fn statvfs(mount: &str) -> Option<(u64, u64, u64)> {
     let c = std::ffi::CString::new(mount).ok()?;
     // SAFETY: a zeroed out-struct and a NUL-terminated path.
     let mut v: libc::statvfs = unsafe { std::mem::zeroed() };

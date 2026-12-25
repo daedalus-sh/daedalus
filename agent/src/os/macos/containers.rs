@@ -104,9 +104,8 @@ impl Podman {
         Err("the small Linux that runs apps stopped".into())
     }
 
-    /// Nothing is to run: whether this Mac could is said, and the Linux stops.
+    /// Nothing is to run: the Linux stops.
     pub fn resting(&mut self) -> Result<bool, String> {
-        super::linux::able()?;
         self.linux.stop()?;
         Ok(true)
     }
@@ -211,6 +210,16 @@ impl Machine for Podman {
             limit,
         };
         self.ask(&call, limit + LOOK)
+    }
+
+    /// The disk its Linux has, and the Mac under it: that one is only as big as
+    /// what was written to it.
+    fn room(&mut self) -> Option<u64> {
+        let ask = ["unshare", "stat", "-f", "--format=%a %S", BASE].map(String::from);
+        let said = self.podman(&ask, None, LOOK).ok()?;
+        let (blocks, size) = said.trim().split_once(' ')?;
+        let inside = blocks.parse::<u64>().ok()? * size.parse::<u64>().ok()?;
+        self.here().disk.map(|mac| mac.min(inside))
     }
 
     fn root(&self) -> String {

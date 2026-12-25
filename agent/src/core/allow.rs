@@ -50,6 +50,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::link::wire::Policy;
+use crate::node::checks::Check;
 
 /// One thing the box may ask of this machine (module doc).
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -256,6 +257,7 @@ impl Allow {
                 label: e.label(),
                 what: e.what(),
                 on: self.permits(e),
+                checks: Vec::new(),
             })
             .collect()
     }
@@ -336,6 +338,10 @@ pub struct Switch {
     pub label: String,
     pub what: String,
     pub on: bool,
+    /// What this computer needs for it, looked at (node/checks/). Empty where it
+    /// needs nothing, and from an agent before it.
+    #[serde(default)]
+    pub checks: Vec<Check>,
 }
 
 /// The most refused commands kept, one per entry and method.

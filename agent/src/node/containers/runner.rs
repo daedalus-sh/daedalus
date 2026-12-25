@@ -13,6 +13,10 @@
 //! A container, network or folder that is there and was not made here is a
 //! refusal, never something to take over.
 //!
+//! **There is room for it, or nothing is brought** (node/checks/): `may_add`
+//! before anything is asked of podman, `prepare` with the size of its images,
+//! and `apply` once more, since a disk may fill in between.
+//!
 //! **The parts of an app** share its network and start in order: one that
 //! names another in `dependsOn` starts when that one is ready. A part that
 //! dies later starts again by itself, and the others keep running.
@@ -23,6 +27,7 @@
 
 use super::render::{self, Here, Rendered, MACHINE, REVISION};
 use super::state::{nothing, Made, State};
+use crate::node::checks::{self, Added, Layer, MB};
 use daedalus_plan::document::{
     App, Checked, Filled, Folder, Need, Observed, Plan, Probe, Run, Runner, Source,
 };
@@ -65,6 +70,18 @@ pub enum Look {
 
 /// The process boundary: what the runner asks of the machine.
 pub trait Machine {
+    /// This computer as the checks see it.
+    fn here(&mut self) -> checks::Here {
+        crate::os::here()
+    }
+    /// Bytes free where images and folders are.
+    fn room(&mut self) -> Option<u64> {
+        self.here().disk
+    }
+    /// What there is to download of an image.
+    fn layers(&mut self, image: &str, architecture: &str) -> Result<Vec<Layer>, String> {
+        checks::layers(image, architecture)
+    }
     /// Whether it can run containers, or why not and what fixes it.
     fn ready(&mut self) -> Result<Ready, String>;
     /// `podman ARGS` as the apps' user; its stdout. `env` is given to a
@@ -171,6 +188,11 @@ struct Have {
     ours: bool,
     revision: String,
     running: bool,
+}
+
+/// A refusal of the checks, in their own words.
+fn nothing_started(why: &str) -> String {
+    format!("{why} Nothing was started.")
 }
 
 fn words(args: &[&str]) -> Vec<String> {
@@ -602,6 +624,70 @@ impl<M: Machine> Containers<M> {
             made.owner = Some(owner);
         }
         self.save()
+    }
+
+    /// The apps of `plan` that are new here, or have another image or more
+    /// memory than they had, with the memory they say they need more; and what
+    /// was given before and stays.
+    fn added(&self, plan: &Plan) -> (Added, u64) {
+        let memory = |a: &App| -> u64 {
+            let limits = a.runs.values().filter_map(|r| r.limits.as_ref());
+            limits
+                .filter_map(|l| l.memory_mb)
+                .map(u64::from)
+                .sum::<u64>()
+                * MB
+        };
+        let images =
+            |a: &App| -> BTreeSet<String> { a.runs.values().map(|r| r.image.clone()).collect() };
+        let (mut added, mut kept) = (Added::default(), 0);
+        for (id, app) in &plan.apps {
+            let had = self.state.current.as_ref().and_then(|p| p.apps.get(id));
+            let (now, before) = (memory(app), had.map_or(0, memory));
+            kept += now.min(before);
+            if had.is_none_or(|h| images(h) != images(app)) || now > before {
+                added.names.push(app.name.clone());
+                added.memory += now.saturating_sub(before);
+            }
+        }
+        (added, kept)
+    }
+
+    /// Whether this computer has what the apps `plan` adds need, before
+    /// anything of them is here. One that only takes apps away is not asked.
+    pub fn may_add(&mut self, plan: &Plan) -> Result<(), String> {
+        let (added, kept) = self.added(plan);
+        if added.names.is_empty() {
+            return Ok(());
+        }
+        let all = checks::adding(&self.m.here(), &added, kept);
+        checks::wrong(&all).map_or(Ok(()), |why| Err(nothing_started(&why)))
+    }
+
+    /// Whether the images of `plan` that are not here yet fit.
+    fn fits(&mut self, plan: &Plan, architecture: &str) -> Result<(), String> {
+        let mut bring = BTreeSet::new();
+        let runs = plan.apps.values().flat_map(|a| a.runs.values());
+        let images: BTreeSet<_> = runs.filter_map(|r| render::image(&r.image)).collect();
+        for image in &images {
+            if self.podman(&["image", "exists", image]).is_err() {
+                let layers = self.m.layers(image, architecture).map_err(|e| {
+                    nothing_started(&format!("How big {image} is could not be read: {e}."))
+                })?;
+                bring.extend(layers);
+            }
+        }
+        if bring.is_empty() {
+            return Ok(());
+        }
+        self.room_for(plan, &bring.into_iter().collect::<Vec<_>>())
+    }
+
+    fn room_for(&mut self, plan: &Plan, bring: &[Layer]) -> Result<(), String> {
+        let (added, _) = self.added(plan);
+        let (here, free) = (self.m.here(), self.m.room());
+        let c = checks::fits(&here, &added, bring, free);
+        c.wrong.map_or(Ok(()), |why| Err(nothing_started(&why)))
     }
 
     /// Set a loopback port aside for every address that has none.
@@ -1198,11 +1284,16 @@ impl<M: Machine> Runner for Containers<M> {
         if !no.is_empty() {
             return Err(refuse(no));
         }
+        self.fits(plan, &ready.architecture)?;
         self.make_secrets(plan)?;
         for (id, app) in &plan.apps {
             for (name, r) in &app.runs {
                 let image = render::image(&r.image).ok_or("no digest")?;
-                self.pull(&image).map_err(|e| refuse(vec![e]))?;
+                if let Err(e) = self.pull(&image) {
+                    // The disk may have filled meanwhile, which says more.
+                    self.fits(plan, &ready.architecture)?;
+                    return Err(refuse(vec![e]));
+                }
                 let built = self.podman(&[
                     "image",
                     "inspect",
@@ -1226,6 +1317,9 @@ impl<M: Machine> Runner for Containers<M> {
         let next = self.checked.take().ok_or("no plan was checked")?;
         if self.state.current.as_ref() == Some(&next) {
             return self.keep();
+        }
+        if !self.added(&next).0.names.is_empty() {
+            self.room_for(&next, &[])?;
         }
         self.state.next = Some(next.clone());
         self.save()?;

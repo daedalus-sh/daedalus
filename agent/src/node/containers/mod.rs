@@ -52,7 +52,9 @@ use daedalus_plan::document::{Plan, Runner};
 use daedalus_plan::places::Places;
 use serde::{Deserialize, Serialize};
 
+use crate::core::allow::Entry;
 use crate::core::shared::Shared;
+use crate::node::checks;
 use crate::os::containers as os;
 use crate::util::{mint_id, write_atomic, Access, LockExt, Shutdown};
 
@@ -545,8 +547,18 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
 
 /// The machine able, an interrupted plan taken back, the current one up.
 fn up(r: &mut Containers<os::Podman>) -> Result<(), String> {
-    if r.idle() && r.m.resting()? {
-        return Ok(());
+    let here = r.m.here();
+    if r.idle() {
+        let rests = r.m.resting()?;
+        // Said while nothing runs yet, so before the first app is brought.
+        if let Some(why) = checks::wrong(&checks::look(Entry::Apps, &here)) {
+            return Err(why);
+        }
+        if rests {
+            return Ok(());
+        }
+    } else if let Some(why) = checks::stops_what_runs(&here) {
+        return Err(why);
     }
     able(r)?;
     r.keep()
@@ -626,7 +638,12 @@ fn answer(hub: &ContainersHub, r: &mut Containers<os::Podman>, id: u32, ask: Ask
             said: cut,
         },
     );
-    let did = able(r).and_then(|()| match ask {
+    // Before a Mac brings its Linux for it.
+    let may = match &ask {
+        Ask::Check(p) | Ask::Apply(p) => r.may_add(p),
+        Ask::Undo | Ask::Place(_) => Ok(()),
+    };
+    let did = may.and_then(|()| able(r)).and_then(|()| match ask {
         Ask::Check(p) => r.check(&p).and_then(|_| r.waits(&p)),
         Ask::Apply(p) => r
             .check(&p)

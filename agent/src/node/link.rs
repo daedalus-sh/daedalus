@@ -1090,7 +1090,12 @@ fn take_provider_install(shared: &Arc<Shared>, p: Value) -> Result<Accepted, Api
         .lemonade
         .as_ref()
         .and_then(|l| l.pin.as_ref());
-    if let Some(why) = install::refusal(&params, &found, running, pin) {
+    // An update of one that is here is not a new thing asked of the computer.
+    let new = || {
+        let first = found.install.is_none();
+        first.then(|| crate::node::checks::stops(Entry::Providers))?
+    };
+    if let Some(why) = install::refusal(&params, &found, running, pin).or_else(new) {
         return Err(ApiError::new(ErrorCode::Unavailable, why));
     }
     if !shared.providers.begin_action() {

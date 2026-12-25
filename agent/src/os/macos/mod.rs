@@ -22,6 +22,7 @@
 pub mod bundle;
 pub mod containers;
 mod facts;
+mod here;
 pub mod jobs;
 pub mod launchd;
 pub mod lemonade;
@@ -38,6 +39,7 @@ pub use super::unix::{
     unseal, LocalSocket, Tree, CLAUDE_CLI_NAMES, CONFIG_ACCESS,
 };
 pub use facts::{cpu_name, hostname, memory_bytes, os_name, os_version};
+pub use here::here;
 pub use launchd as svc;
 pub use net::primary_adapter;
 pub use power::{converge_plan, os_uptime_secs, requests_report, Hold};

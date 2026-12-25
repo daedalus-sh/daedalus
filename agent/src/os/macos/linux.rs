@@ -29,8 +29,10 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use super::here::free_at;
 use crate::core::paths::data_dir;
 use crate::exec::{self, Text};
+use crate::node::checks::{self, GB};
 use crate::node::containers::calls::{Call, Hello, LONGEST, PROTOCOL};
 use crate::node::containers::Ready;
 use crate::util::{write_atomic, Access};
@@ -40,13 +42,6 @@ use crate::util::{write_atomic, Access};
 const REVISION: u32 = 2;
 /// helper.swift's `folderPlaces`: how many folders may be shared.
 const PLACES: usize = 16;
-/// The oldest macOS it is offered on.
-const MACOS: u64 = 26;
-const GB: u64 = 1 << 30;
-/// The first time, for the image, the apps' own images and what they keep.
-const FREE: u64 = 20 * GB;
-/// Every other time.
-const FREE_AGAIN: u64 = 2 * GB;
 /// How long a Linux has to answer once it is started.
 const UP: Duration = Duration::from_secs(90);
 /// A clean stop: helper.swift's own limit and more.
@@ -54,85 +49,6 @@ const DOWN: Duration = Duration::from_secs(180);
 const QUICK: Duration = Duration::from_secs(20);
 /// Its apps' user up and its podman asked.
 const SETUP: Duration = Duration::from_secs(60);
-
-// ── can this Mac ──────────────────────────────────────────────────────────
-
-struct Mac {
-    apple_silicon: bool,
-    /// False inside a virtual machine that cannot hold another.
-    virtualization: bool,
-    macos: String,
-    memory: u64,
-    free: u64,
-    /// The apps' disk is here already.
-    again: bool,
-}
-
-/// Why this Mac cannot run apps, in one sentence for a person.
-fn judge(m: &Mac) -> Result<(), String> {
-    let gb = |b: u64| b / GB;
-    let major = m.macos.split('.').next().and_then(|v| v.parse().ok());
-    let need = if m.again { FREE_AGAIN } else { FREE };
-    Err(if !m.apple_silicon {
-        "Apps need a Mac with Apple silicon, and this one has an Intel processor.".into()
-    } else if major.is_none_or(|v: u64| v < MACOS) {
-        format!(
-            "Update macOS to run apps here: they need macOS {MACOS}, and this Mac has {}.",
-            m.macos
-        )
-    } else if !m.virtualization {
-        "This Mac cannot run apps, because macOS does not let it run a small Linux.".into()
-    } else if m.memory < 8 * GB {
-        format!(
-            "Apps need a Mac with 8 GB of memory, and this one has {} GB.",
-            gb(m.memory)
-        )
-    } else if m.free < need {
-        format!(
-            "Apps need {} GB of free disk, and this Mac has {} GB.",
-            gb(need),
-            gb(m.free)
-        )
-    } else {
-        return Ok(());
-    })
-}
-
-fn sysctl_on(name: &str) -> bool {
-    super::stdout_of("/usr/sbin/sysctl", &["-n", name]).trim() == "1"
-}
-
-fn free_at(path: &Path) -> u64 {
-    use std::os::unix::ffi::OsStrExt;
-    let Some(c) = path
-        .ancestors()
-        .find(|p| p.exists())
-        .and_then(|p| std::ffi::CString::new(p.as_os_str().as_bytes()).ok())
-    else {
-        return 0;
-    };
-    // SAFETY: `c` ends in a zero and `fs` is a plain struct the call fills.
-    unsafe {
-        let mut fs: libc::statfs = std::mem::zeroed();
-        if libc::statfs(c.as_ptr(), &mut fs) != 0 {
-            return 0;
-        }
-        fs.f_bavail.saturating_mul(u64::from(fs.f_bsize))
-    }
-}
-
-/// Before anything is downloaded or started.
-pub fn able() -> Result<(), String> {
-    let d = home();
-    judge(&Mac {
-        apple_silicon: sysctl_on("hw.optional.arm64"),
-        virtualization: sysctl_on("kern.hv_support"),
-        macos: super::os_version(),
-        memory: super::memory_bytes().unwrap_or(0),
-        free: free_at(&d),
-        again: d.join("own/data.img").exists(),
-    })
-}
 
 /// A quarter of the Mac's memory, between 2 and 4 GB: what a Linux has used
 /// counts as used until it stops, so it is never much.
@@ -453,8 +369,9 @@ impl Linux {
                 if stopping() {
                     return Err("stopping".into());
                 }
-                if free_at(&self.dir) < pin.unpacked + pin.size + GB {
-                    return Err("there is no room for the Linux that runs apps".into());
+                let room = checks::room_for_linux(&super::here(), pin.unpacked + pin.size);
+                if let Some(why) = room {
+                    return Err(why);
                 }
                 fetch(&pin, &self.dir.join("images"), stopping)?;
             }
@@ -471,7 +388,6 @@ impl Linux {
         leaving: bool,
         stopping: &dyn Fn() -> bool,
     ) -> Result<BTreeMap<String, String>, String> {
-        able()?;
         self.make()?;
         let mut kept = self.image(leaving, stopping)?;
         loop {
@@ -510,7 +426,7 @@ impl Linux {
             image: self.dir.join("images").join(sha).display().to_string(),
             // Room it may take, not room it takes: half of what is free, once.
             data_gb: was.as_ref().map_or_else(
-                || (free_at(&self.dir) / GB / 2).clamp(16, 512),
+                || (free_at(&self.dir).unwrap_or(0) / GB / 2).clamp(16, 512),
                 |w| w.data_gb,
             ),
             caching: "cached".into(),
