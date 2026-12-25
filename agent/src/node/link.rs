@@ -1594,7 +1594,6 @@ fn converse(
                 let refused = asked
                     .filter(|_| state == NodeState::Approved)
                     .and_then(|a| refused_here(shared, a, &p));
-
                 let answer = match (asked, refused) {
                     (None, _) => Response::err(
                         Some(id),
