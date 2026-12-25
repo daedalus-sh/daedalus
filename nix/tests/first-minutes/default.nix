@@ -1,0 +1,231 @@
+# The first ten minutes of somebody with one computer (card 10.5), by a
+# program: a Linux where Daedalus was just installed keeps a home of its own,
+# gets an owner with a passkey in a real browser, runs an app and shows it on a
+# phone. Nothing here knows this home: no domain, no account, and no internet
+# but for the images and the meeting server, which `net` plays.
+#
+#   whole     the path, ten times from an empty disk, each with its time;
+#   stopped   the same with something going wrong at each step, and with
+#             somebody else on the network who wants the home first.
+#
+# Not flake checks (no VM builds in CI). Run them by hand:
+# `nix build --no-link .#vmtest-first-minutes .#vmtest-first-minutes-stopped -L`.
+{
+  pkgs,
+  agent,
+  meet,
+  phone,
+}:
+let
+  inherit (pkgs) lib;
+  names = lib.importJSON ../../../agent/names/names.json;
+  starters = (lib.importJSON ../../../agent/src/controller/home/starters.json).apps;
+
+  # The images a new home offers, whole, by the digest it names.
+  hashes = {
+    stirling-pdf = "sha256-PWfaZ+F/slAAs+/Pii8wY+LEsVTPtyqB2kYrO5FfQCE=";
+    metube = "sha256-cx0ke70SU0xzax6dAh2qQCnOjTFtXN9U8q666YZmcOQ=";
+    myspeed = "sha256-tw3KU5fT/gQ4Q+8bLuTduweusxdeB/IgnF4Mhl8WNV0=";
+  };
+  images = map (
+    { id, image, ... }:
+    {
+      name = lib.concatStringsSep "/" (lib.tail (lib.splitString "/" image.repository));
+      dir = pkgs.runCommand "${id}-image" {
+        nativeBuildInputs = [ pkgs.skopeo ];
+        SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+        outputHashMode = "recursive";
+        outputHash = hashes.${id};
+      } "skopeo copy --insecure-policy --all --preserve-digests --tmpdir $TMPDIR docker://${image.repository}@${image.digest} dir:$out";
+    }
+  ) starters;
+
+  # The meeting server answers by its real name, with a certificate of this test.
+  certificate = pkgs.runCommand "certificate" { nativeBuildInputs = [ pkgs.openssl ]; } ''
+    mkdir $out
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 3650 \
+      -subj "/CN=Test" -keyout ca.key -out $out/ca.pem
+    openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
+      -subj "/CN=${names.meeting}" -keyout $out/key.pem -out request.pem
+    echo "subjectAltName=DNS:${names.meeting}" >extra
+    openssl x509 -req -in request.pem -CA $out/ca.pem -CAkey ca.key -days 3650 \
+      -extfile extra -out $out/cert.pem
+  '';
+
+  net = {
+    imports = [ common ];
+    virtualisation = {
+      memorySize = 1024;
+      diskSize = 8192;
+    };
+    networking.firewall.enable = false;
+    services.dockerRegistry = {
+      enable = true;
+      listenAddress = "0.0.0.0";
+    };
+    systemd.services.images-are-here = {
+      wantedBy = [ "multi-user.target" ];
+      after = [ "docker-registry.service" ];
+      wants = [ "docker-registry.service" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        Restart = "on-failure";
+        RestartSec = "1s";
+        Environment = "HOME=/root";
+        ExecStart = map (
+          i:
+          "${lib.getExe pkgs.skopeo} copy --insecure-policy --all --preserve-digests --dest-tls-verify=false dir:${i.dir} docker://localhost:5000/${i.name}:1"
+        ) images;
+      };
+    };
+    systemd.services.meet = {
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig.ExecStart = "${lib.getExe meet} ${
+        pkgs.writeText "meet.json" (
+          builtins.toJSON {
+            listen = "127.0.0.1:8791";
+            url = "https://${names.meeting}";
+            homes = [ ];
+            rooms_for_all = true;
+            address_header = "X-Real-Ip";
+          }
+        )
+      }";
+    };
+    services.nginx = {
+      enable = true;
+      virtualHosts.${names.meeting} = {
+        onlySSL = true;
+        sslCertificate = "${certificate}/cert.pem";
+        sslCertificateKey = "${certificate}/key.pem";
+        locations."/" = {
+          proxyPass = "http://127.0.0.1:8791";
+          extraConfig = ''
+            proxy_set_header X-Real-Ip $remote_addr;
+            proxy_read_timeout 60s;
+          '';
+        };
+      };
+    };
+  };
+
+  common =
+    { nodes, ... }:
+    {
+      security.pki.certificateFiles = [ "${certificate}/ca.pem" ];
+      networking.extraHosts = "${nodes.net.networking.primaryIPAddress} ${names.meeting}";
+    };
+
+  # A Linux with podman and somebody's account, where Daedalus was just
+  # installed: the agent finds its tools where any Linux has them.
+  computer =
+    { nodes, ... }:
+    {
+      imports = [ common ];
+      environment.systemPackages = [
+        agent
+        pkgs.curl
+        pkgs.socat
+      ];
+      users.users.ana = {
+        isNormalUser = true;
+        uid = 1000;
+      };
+      users.users.bob.isNormalUser = true;
+      virtualisation = {
+        podman.enable = true;
+        containers.registries.settings.registry =
+          map
+            (prefix: {
+              inherit prefix;
+              location = "${nodes.net.networking.primaryIPAddress}:5000";
+              insecure = true;
+            })
+            [
+              "docker.io"
+              "ghcr.io"
+            ];
+      };
+      systemd.tmpfiles.rules =
+        map (t: "L+ /usr/bin/${t} - - - - /run/current-system/sw/bin/${t}") [
+          "bash"
+          "chown"
+          "mkdir"
+          "nsenter"
+          "setpriv"
+          "test"
+          "timeout"
+        ]
+        # What its installer writes: every default, and who installed it.
+        ++ [
+          "d /var/lib/${names.service} 0755 root root -"
+          "f /var/lib/${names.service}/config.toml 0644 root root -"
+          ''f /var/lib/${names.service}/session.json 0644 root root - {"user":"ana","uid":1000,"enabled_linger":false}''
+        ];
+      systemd.services.agent = {
+        wantedBy = [ "multi-user.target" ];
+        startLimitIntervalSec = 0;
+        path = [
+          "/run/wrappers"
+          "/run/current-system/sw"
+        ];
+        serviceConfig = {
+          ExecStart = "${lib.getExe' agent names.service} run";
+          Restart = "always";
+          RestartSec = 1;
+          ProtectHome = "read-only";
+          PrivateTmp = true;
+        };
+      };
+    };
+
+  browser = pkgs.writeShellApplication {
+    name = "browser";
+    runtimeInputs = [ pkgs.nodejs ];
+    runtimeEnv = {
+      PLAYWRIGHT = "${pkgs.playwright-driver}/index.js";
+      FONTCONFIG_FILE = pkgs.makeFontsConf { fontDirectories = [ pkgs.dejavu_fonts ]; };
+    };
+    text = ''
+      CHROMIUM=$(echo ${pkgs.playwright-driver.browsers}/chromium-*/chrome-linux64/chrome)
+      export CHROMIUM
+      exec node ${./browser.mjs} "$@"
+    '';
+  };
+
+  test =
+    name: script:
+    pkgs.testers.runNixOSTest {
+      inherit name;
+      skipTypeCheck = true;
+      skipLint = true;
+      nodes = {
+        inherit net;
+        desk = {
+          imports = [ computer ];
+          environment.systemPackages = [ browser ];
+          virtualisation = {
+            memorySize = 4096;
+            diskSize = 10240;
+            cores = 4;
+          };
+        };
+        # Somebody else on the same network: a phone, a stranger, a second computer.
+        other = {
+          imports = [ computer ];
+          environment.systemPackages = [ phone ];
+          virtualisation.memorySize = 1024;
+        };
+      };
+      testScript =
+        "AGENT = ${builtins.toJSON names.service}\nHOME = ${builtins.toJSON names.home}\n"
+        + "APPS = ${builtins.toJSON (map (a: a.id) starters)}\n"
+        + builtins.readFile ./common.py
+        + builtins.readFile script;
+    };
+in
+{
+  whole = test "first-minutes" ./whole.py;
+  stopped = test "first-minutes-stopped" ./stopped.py;
+}

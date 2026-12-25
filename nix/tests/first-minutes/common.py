@@ -1,0 +1,79 @@
+# What both tests of the first ten minutes do, step by step.
+import json
+import re
+import shlex
+import time
+
+PAGE = f"http://{HOME}.localhost"
+
+
+def ana(words, on=None):
+    """A command of the person whose computer this is."""
+    return f"su - ana -c {shlex.quote(words)}"
+
+
+def browse(step, *args, within=60, machine=None, profile=None):
+    """One window, opened, used and closed."""
+    env = f"WITHIN={within} " + (f"PROFILE=/home/ana/{profile} " if profile else "")
+    words = " ".join(shlex.quote(str(a)) for a in args)
+    out = (machine or desk).succeed(ana(f"{env}browser {step} {words}"), timeout=within + 60)
+    return json.loads(out.strip().split("\n")[-1])
+
+
+def link(said):
+    return re.search(r"http://\S+", said).group(0)
+
+
+def start_here():
+    """What the button in the window asks for, and the page it then opens."""
+    return link(desk.succeed(ana(f"{AGENT} home start")))
+
+
+def door():
+    return link(desk.wait_until_succeeds(ana(f"{AGENT} home"), timeout=60))
+
+
+def fresh():
+    """The computer as it was on the day it was bought."""
+    if desk.is_up():
+        desk.crash()
+    for disk in desk.state_dir.glob("*.qcow2"):
+        disk.unlink()
+    desk.start()
+    desk.wait_for_unit("agent.service")
+    desk.wait_until_succeeds(ana(f"{AGENT} status"), timeout=60)
+
+
+def phone(name="Ana's phone"):
+    """A phone comes by the code on the page; what it was given is the answer."""
+    desk.succeed("rm -f /tmp/code; systemctl reset-failed; true")
+    desk.succeed(
+        "systemd-run --unit=code --property=User=ana --setenv=HOME=/home/ana --setenv=WITHIN=90 "
+        "--collect --setenv=PATH=/run/current-system/sw/bin browser phone /tmp/code"
+    )
+    desk.wait_until_succeeds("test -s /tmp/code", timeout=60)
+    code = desk.succeed("cat /tmp/code").strip()
+    other.succeed("systemctl stop phone; rm -f /tmp/phone; true")
+    other.succeed(
+        "systemd-run --unit=phone --collect --property=StandardInputText= "
+        "--property=StandardOutput=file:/tmp/phone sh -c "
+        + shlex.quote(f"tail -f /dev/null | phone {shlex.quote(code)} {shlex.quote(name)}")
+    )
+    other.wait_until_succeeds("test -s /tmp/phone", timeout=90)
+    desk.wait_until_fails("systemctl is-active code", timeout=60)
+    return json.loads(other.succeed("cat /tmp/phone"))
+
+
+def by_phone(door, url, *more):
+    """What the phone gets at `url`, through one of its two ways."""
+    way = f"http://{door['username']}:{door['password']}@127.0.0.1:{door['port']}"
+    return other.succeed(
+        shlex.join(["curl", "-sS", "--fail", "-m", "20", "-p", "-x", way, *more, url])
+    )
+
+
+def window(on=None):
+    """What the Daedalus window on this computer has to show."""
+    ask = shlex.quote(json.dumps({"id": 1, "m": "dashboard"}))
+    out = (on or desk).succeed(ana(f"echo {ask} | socat -t 5 - UNIX-CONNECT:/var/lib/{AGENT}/run/agent.sock"))
+    return json.loads(out)["ok"]

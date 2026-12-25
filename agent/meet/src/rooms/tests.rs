@@ -110,7 +110,8 @@ fn a_new_home_opens_rooms_where_anyone_may_and_never_the_last_ones() {
             pass: r.pass(&Identity::generate()),
             ..Ask::default()
         };
-        r.rooms.open(ask, [10, 0, (n / 250) as u8, (n % 250) as u8].into(), r.now)
+        r.rooms
+            .open(ask, [10, 0, (n / 250) as u8, (n % 250) as u8].into(), r.now)
     };
     for n in 0..OF_OTHERS {
         others(n).unwrap();

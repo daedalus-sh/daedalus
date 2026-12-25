@@ -113,6 +113,13 @@ const STEPS = {
     await page.getByText(/has joined|may join/).waitFor()
     await page.keep()
   },
+  /** Says yes to whoever came by a code shown elsewhere. */
+  async mine() {
+    const page = await open(HOME)
+    await page.getByRole('button', { name: 'It is mine' }).click()
+    await page.getByText(/has joined|may join/).waitFor()
+    await page.keep()
+  },
   /** Any page, as a picture and its words. */
   async see(url, file) {
     const page = await open(url)
