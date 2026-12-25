@@ -160,9 +160,11 @@ step_plan() {
 }
 
 # check, apply or undo, its output in the log. On a failure the reply is the
-# log's tail, taken now: a later one appends to the same log.
+# log's tail, taken now: a later one appends to the same log. What it brought is
+# on the disk before it is called done: podman takes an image for whole that a
+# power cut left with empty files.
 step_runner() {
-  if log_run "$LOGFILE" runner "$@" "$FLAKE#$HOSTNAME"; then reply_ok; else reply_err "$(log_errtail "$LOGFILE")"; fi
+  if log_run "$LOGFILE" runner "$@" "$FLAKE#$HOSTNAME"; then sync; reply_ok; else reply_err "$(log_errtail "$LOGFILE")"; fi
 }
 
 # The named files, and nothing else; the operation in the trailer. The reply

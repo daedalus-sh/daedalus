@@ -1785,7 +1785,7 @@ fn images_that_do_not_fit_are_refused_before_a_pull() {
     f.0.borrow_mut().sizes = [(image('2'), Err("it answered 503".into()))].into();
     let why = run(&f, &two).unwrap_err();
     assert!(
-        why.contains("could not be read: it answered 503. Nothing"),
+        why.contains("could not be downloaded from example.org: it answered 503. Nothing"),
         "{why}"
     );
     assert!(!pulled(&f) && f.0.borrow().minted == 0);
