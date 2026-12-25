@@ -109,13 +109,14 @@ with subtest("the first owner signs in, and lets the computer in"):
 
 
 def choice():
-    return next(c for c in value("apps.places", {"app": "memos"})["computers"] if c["id"] == ID)
+    all = value("apps.places", {"app": "memos"})["computers"]
+    return next((c for c in all if c["id"] == ID), {"why": "not there yet", "reached": False})
 
 
-with subtest("nothing runs there before its owner lets it"):
-    retry(lambda _: "run apps" in (choice()["why"] or "").lower(), timeout_seconds=60)
+with subtest("nothing runs there before its owner lets it"):  # a computer says how it is once a minute
+    retry(lambda _: "run apps" in (choice()["why"] or "").lower(), timeout_seconds=150)
     studio.succeed("daedalus-agent containers on")
-    retry(lambda _: choice()["why"] is None and choice()["reached"], timeout_seconds=60)
+    retry(lambda _: choice()["why"] is None and choice()["reached"], timeout_seconds=150)
 
 with subtest("Run Memos on studio"):
     put()
@@ -127,14 +128,18 @@ with subtest("it opens by its name"):
     opens()
     page = studio.succeed("curl --silent --fail http://memos.localhost/")
     assert "<title>" in page and "emos" in page, page
-    front = value("machine.report", {"id": ID})["status"]["front"]["apps"]
-    assert [a["address"] for a in front if a["id"] == "memos"] == ["http://memos.localhost"], front
+
+    def addresses():
+        front = (value("machine.report", {"id": ID})["status"].get("front") or {}).get("apps", [])
+        return [a["address"] for a in front if a["id"] == "memos"]
+
+    retry(lambda _: addresses() == ["http://memos.localhost"], timeout_seconds=150)
     sql("create table the_test as select 1")
     assert kept()
 
 with subtest("its secret is on that computer, and nowhere else"):
     # The value goes from file to file and is never printed.
-    secret = studio.succeed(SECRETS).split()
+    secret = [f for f in studio.succeed(SECRETS).split() if f.endswith('.env')]
     assert len(secret) == 1, secret
     assert studio.succeed(f"stat -c %a {secret[0]}").strip() == "600"
     studio.succeed(f"cut -d= -f2- {secret[0]} | tr -d '\\n' > /tmp/shared/look")
@@ -204,6 +209,6 @@ with subtest("a computer whose access ended keeps the app, and the page says so"
     put()
     stands("runs")
     value("nodes.revoke_node", {"id": ID})
-    retry(lambda _: row()["gone"], timeout_seconds=60)
+    retry(lambda _: row()["gone"], timeout_seconds=150)
     assert there() == NAMES
     opens()

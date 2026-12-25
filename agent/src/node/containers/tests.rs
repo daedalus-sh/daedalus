@@ -230,6 +230,7 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
             w.folders.remove(path);
             Ok(String::new())
         }
+        ["unshare", "rmdir", "--", _] => Ok(String::new()),
         ["unshare", "chown", "-h", ids, "--", path] => match w.folders.get_mut(path) {
             Some(owner) => {
                 *owner = ids.into();

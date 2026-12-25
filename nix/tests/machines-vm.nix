@@ -41,7 +41,14 @@ in
             RemainAfterExit = true;
             User = user;
           };
-          script = "install -d -m 0700 ${store} ${real.serviceConfig.WorkingDirectory}";
+          # Its line to its computers is on from the first word of a meeting
+          # server; this one had it before the test, which has no internet.
+          script = ''
+            install -d -m 0700 ${store} ${real.serviceConfig.WorkingDirectory}
+            cd ${real.serviceConfig.WorkingDirectory}
+            test -e home-line.json ||
+              echo "{\"on\":true,\"address_key\":\"$(head -c 32 /dev/urandom | basenc --base64url | tr -d =)\"}" > home-line.json
+          '';
         };
         daedalus-export-publish = {
           inherit (config.systemd.services.daedalus-export-publish) script serviceConfig;

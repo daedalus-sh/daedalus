@@ -1224,6 +1224,11 @@ impl<M: Machine> Containers<M> {
             self.m
                 .podman(&args, None, PULL)
                 .map_err(|e| format!("its data is not all gone: {e}"))?;
+            // What held them, once it is empty; it stays while it is not.
+            let over = path.rsplit_once('/').map_or("", |(over, _)| over);
+            if over.starts_with(&within) {
+                let _ = self.podman(&["unshare", "rmdir", "--", over]);
+            }
             self.state.folders.remove(&path);
             self.save()?;
         }
