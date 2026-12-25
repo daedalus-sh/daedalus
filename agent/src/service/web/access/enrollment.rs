@@ -13,6 +13,7 @@ use super::{super::refuse, *};
 use crate::controller::{
     authority::Authority,
     enrollment::{host::Host, tickets::Tickets},
+    rotation::Keys,
     vpn::Provider,
 };
 use anyhow::ensure;
@@ -49,7 +50,7 @@ pub(super) struct Enrollment {
     authority: PathBuf,
     witness: PathBuf,
     file: PathBuf,
-    identity: Identity,
+    keys: Arc<Keys>,
     provider: Option<Vpn>,
     slot: Semaphore,
     tickets: Mutex<Tickets>,
@@ -159,8 +160,8 @@ impl Enrollment {
                 .filter(|p| p.is_absolute())
                 .ok_or_else(|| anyhow::anyhow!("missing enrollment path"))
         };
-        let identity =
-            crate::identity::load_at(&crate::core::paths::data_dir().join(crate::identity::FILE))?;
+        let keys = super::super::machines::api().and_then(|api| api.keys());
+        let keys = keys.ok_or_else(|| anyhow::anyhow!("no key of this home"))?;
         let provider = Provider::configured()?.map(|p| {
             let p = Arc::new(p);
             let vpn = p.clone();
@@ -175,7 +176,7 @@ impl Enrollment {
             authority: path("DAEDALUS_ENROLLMENT_AUTHORITY")?,
             witness: path("DAEDALUS_ENROLLMENT_WITNESS")?,
             file: path("DAEDALUS_CONTROLLER_STORE")?,
-            identity,
+            keys,
             provider,
             slot: Semaphore::new(1),
             tickets: Mutex::default(),
@@ -185,8 +186,9 @@ impl Enrollment {
     pub(super) fn tickets(&self) -> std::sync::MutexGuard<'_, Tickets> {
         self.tickets.lock().unwrap()
     }
-    pub(super) fn identity(&self) -> &Identity {
-        &self.identity
+    /// The home's key of today.
+    pub(super) fn identity(&self) -> Identity {
+        self.keys.forward()
     }
     pub(super) fn has_tunnels(&self) -> bool {
         self.provider.is_some()
@@ -222,11 +224,11 @@ impl Enrollment {
         match req {
             Request::Ask(a) => {
                 ensure!(tickets.unclaimed(&a.ticket, now()), "no such ticket");
-                answer(&a.answer(&self.identity)?)
+                answer(&a.answer(&self.identity())?)
             }
             Request::Claim(c) => {
                 ensure!(c.peer.is_none() || self.has_tunnels(), "no tunnel provider");
-                let claimed = tickets.claim(c, &self.identity, now())?;
+                let claimed = tickets.claim(c, &self.identity(), now())?;
                 let met = tickets.met(&c.ticket());
                 drop(tickets);
                 if let Some((session, id)) = met {
@@ -234,7 +236,7 @@ impl Enrollment {
                 }
                 answer(&claimed)
             }
-            Request::PickUp(p) => answer(&tickets.pick_up(p, &self.identity, now())?),
+            Request::PickUp(p) => answer(&tickets.pick_up(p, &self.identity(), now())?),
             _ => anyhow::bail!("not a ticket"),
         }
     }
@@ -250,7 +252,7 @@ impl Enrollment {
         action(&mut Host {
             authority: &self.authority,
             witness: &self.witness,
-            identity: &self.identity,
+            identity: &self.identity(),
             store: &mut store,
         })
     }
@@ -268,7 +270,7 @@ impl Enrollment {
         match req {
             Request::Probe => {
                 ensure!(self.provider.is_some(), "no tunnel provider");
-                let a = Authority::load(&self.authority, &self.identity)?;
+                let a = Authority::load(&self.authority, &self.identity())?;
                 host.store
                     .with_current_sessions(&self.witness, a.epoch(), |_| Ok(()))?;
                 Ok(refuse(StatusCode::NO_CONTENT))

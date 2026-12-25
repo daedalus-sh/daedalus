@@ -1,6 +1,7 @@
 //! Durable machine and device grants. The controller verifies possession before
 //! prepare and supplies the actual peer key on each subsequent call. There is
 //! no lookup by node id, network address, browser identity or tunnel key.
+pub mod belonging;
 mod device;
 pub mod devices;
 pub mod facts;

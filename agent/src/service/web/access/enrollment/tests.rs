@@ -160,7 +160,7 @@ pub(in crate::service::web::access) fn paired_store(
         authority: root,
         witness,
         file,
-        identity: server.clone(),
+        keys: Arc::new(Keys::fixed(server)?),
         provider: None,
         slot: Semaphore::new(1),
         tickets: Mutex::default(),

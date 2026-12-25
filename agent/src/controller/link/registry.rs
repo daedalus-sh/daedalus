@@ -39,6 +39,7 @@ use crate::node::providers::{ProviderKind, ProviderReport};
 use crate::telemetry::Telemetry;
 use crate::util::LockExt;
 use daedalus_core::jobs::{Job, JobHome};
+use daedalus_store::ownership::enrollment::grants::belonging::Belongs;
 
 /// How long `command` waits for the machine's acknowledgement.
 pub const ACK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -133,6 +134,8 @@ struct Conn {
     acks: HashMap<u64, SyncSender<Result<(), ApiError>>>,
     /// The six digits this waiting connection's machine shows.
     code: Option<String>,
+    /// The list of who belongs this computer has by now; None until it asked.
+    who: Option<[u8; 32]>,
 }
 
 /// A machine, as observed.
@@ -542,6 +545,8 @@ pub struct Registry {
     holds: Vec<Job>,
     /// The codes computers join by, where the home has them.
     meetings: Option<Arc<crate::controller::meeting::Meetings>>,
+    /// The list of who belongs (controller/who.rs).
+    who: Option<Arc<crate::controller::who::Home>>,
     /// The home's direct lines, once opened (controller/line.rs).
     line: std::sync::OnceLock<std::sync::Weak<crate::controller::line::HomeLine>>,
     /// One `set_desired` at a time: the allow-list is written and the set
@@ -571,6 +576,7 @@ impl Registry {
             allow: None,
             holds: vec![],
             meetings: None,
+            who: None,
             line: std::sync::OnceLock::new(),
             apply: Mutex::new(Vec::new()),
         }
@@ -588,6 +594,15 @@ impl Registry {
     pub fn with_jobs(mut self, holds: Vec<Job>) -> Self {
         self.holds = holds;
         self
+    }
+
+    /// Without it no computer has a direct line.
+    pub fn with_who(mut self, who: Arc<crate::controller::who::Home>) -> Self {
+        self.who = Some(who);
+        self
+    }
+    pub fn who(&self) -> Option<&Arc<crate::controller::who::Home>> {
+        self.who.as_ref()
     }
 
     pub fn with_meetings(mut self, meetings: crate::controller::meeting::Meetings) -> Self {
@@ -842,9 +857,9 @@ impl Registry {
     }
 
     /// Whether the computer with this key may speak over the direct line
-    /// (controller/line.rs): it is in the home, or an owner just said by a
-    /// code that it is theirs. Card 11.5's signed list takes this one's place.
-    /// No answer from the store is a no.
+    /// (controller/line.rs): it is on the list the home signs, or an owner
+    /// just said by a code that it is theirs. No answer from the store is a
+    /// no.
     pub fn may_speak(&self, key: &[u8; 32]) -> bool {
         // Asked again behind whoever writes: between being expected and being
         // in, a computer is for a moment neither.
@@ -854,20 +869,122 @@ impl Registry {
         }
     }
     fn speaks_now(&self, key: &[u8; 32]) -> bool {
-        let approved = {
+        {
             let reg = self.lock();
             let expected = reg.expected.get(key);
             if expected.is_some_and(|e| e.since.elapsed() < EXPECTED) {
                 return true;
             }
-            match reg.desired.get(&node_id_of(key)) {
-                Some(d) if d.public_key != *key || d.state != DesiredState::Approved => {
-                    return false
-                }
-                found => found.is_some(),
+            let decided = reg.desired.get(&node_id_of(key));
+            if decided.is_some_and(|d| d.public_key != *key || d.state != DesiredState::Approved) {
+                return false;
             }
+        }
+        let Some(who) = &self.who else {
+            return false;
         };
-        self.grants.speaks(key, approved)
+        match self.refresh_who() {
+            Ok(all) => all.iter().any(|b| b.key == *key && !b.device) && who.has_computer(key),
+            Err(e) => {
+                tracing::warn!(node = %node_id_of(key), error = format!("{e:#}"), "who belongs: not known now");
+                false
+            }
+        }
+    }
+
+    /// Who belongs now, signed where it changed, and told to every computer
+    /// that keeps the list. Called at every change and every second
+    /// (service/controller.rs), for one made elsewhere: a person switched
+    /// off takes their computers along.
+    pub fn refresh_who(&self) -> Result<Vec<Belongs>> {
+        let Some(who) = &self.who else {
+            return Ok(vec![]);
+        };
+        let all = who.refresh(|| self.belonging())?;
+        self.tell_who(who);
+        Ok(all)
+    }
+    fn belonging(&self) -> Result<Vec<Belongs>> {
+        #[cfg(any(test, feature = "testing"))]
+        if self.grants.open() {
+            let reg = self.lock();
+            let approved = reg
+                .desired
+                .iter()
+                .filter(|(_, d)| d.state == DesiredState::Approved);
+            return Ok(approved
+                .map(|(id, d)| Belongs {
+                    key: d.public_key,
+                    device: d.kind == NodeKind::Light,
+                    name: d.name.clone().unwrap_or_else(|| id.clone()),
+                })
+                .collect());
+        }
+        self.grants.belonging()
+    }
+    fn changed_who(&self) {
+        if let Err(e) = self.refresh_who() {
+            tracing::warn!(
+                error = format!("{e:#}"),
+                "who belongs: signed again within a second"
+            );
+        }
+    }
+    fn tell_who(&self, who: &crate::controller::who::Home) {
+        let Some((mark, told)) = who.list() else {
+            return;
+        };
+        let mut reg = self.lock();
+        for e in reg.nodes.values_mut() {
+            let conn = e.conn.as_mut();
+            if let Some(conn) = conn.filter(|c| c.who.is_some_and(|has| has != mark)) {
+                conn.who = Some(mark);
+                let _ = conn.tx.send(Out::Line(wire::event(name::WHO, &told)));
+            }
+        }
+    }
+
+    /// The link's `who`: which list this computer holds. It is told every
+    /// newer one from then on, over the same connection.
+    pub(super) fn hear_who(
+        &self,
+        id: &str,
+        conn_id: u64,
+        key: &[u8; 32],
+        p: Value,
+    ) -> Result<crate::who::Told, ApiError> {
+        if !self.is_approved(id) {
+            return Err(ApiError::new(
+                ErrorCode::Unavailable,
+                "this computer is not approved",
+            ));
+        }
+        let (told, mark) = self.answer_who(key, p)?;
+        let mut reg = self.lock();
+        let conn = reg.nodes.get_mut(id).and_then(|e| e.conn.as_mut());
+        if let Some(conn) = conn.filter(|c| c.id == conn_id) {
+            conn.who = Some(mark);
+        }
+        Ok(told)
+    }
+    /// The same, asked before any `hello` by a computer that belongs and
+    /// trusts another key than this home has.
+    pub(super) fn answer_who(
+        &self,
+        key: &[u8; 32],
+        p: Value,
+    ) -> Result<(crate::who::Told, [u8; 32]), ApiError> {
+        let Some(who) = &self.who else {
+            return Err(ApiError::new(ErrorCode::UnknownMethod, "no list here"));
+        };
+        let bad = |e: String| ApiError::new(ErrorCode::BadRequest, format!("who: {e}"));
+        let ask: crate::who::Ask = serde_json::from_value(p).map_err(|e| bad(e.to_string()))?;
+        let mut heard = who.hear(key, &ask).map_err(|e| bad(format!("{e:#}")))?;
+        if heard.2 {
+            self.changed_who();
+            heard = who.hear(key, &ask).map_err(|e| bad(format!("{e:#}")))?;
+        }
+        Ok((heard.0, heard.1))
     }
 
     /// Where a computer's `sessions` talk goes: the session host, for one
@@ -962,6 +1079,8 @@ impl Registry {
             },
         );
         reg.close_waiting(&id);
+        drop(reg);
+        self.changed_who();
     }
 
     /// The owner behind `session`, their password just asked, approves the
@@ -1228,6 +1347,7 @@ impl Registry {
             bucket,
             acks: HashMap::new(),
             code: None,
+            who: None,
         });
         entry.touch();
         drop(reg);
@@ -1660,6 +1780,8 @@ impl Registry {
             }
         }
         reg.prune();
+        drop(reg);
+        self.changed_who();
         ok
     }
 

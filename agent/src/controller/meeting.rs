@@ -27,7 +27,7 @@ use daedalus_core::meeting::{
 };
 use zeroize::Zeroizing;
 
-use crate::identity::Identity;
+use super::rotation::Keys;
 use crate::meeting::{number, Server, Shown};
 use crate::util::LockExt;
 
@@ -121,7 +121,7 @@ pub struct View {
 
 /// The home, as a newcomer must know it.
 pub struct Home {
-    pub id: Identity,
+    pub keys: Arc<Keys>,
     pub name: String,
     /// Its pages: `https://host`.
     pub origin: String,
@@ -147,7 +147,7 @@ fn unix() -> i64 {
 impl Meetings {
     pub fn new(home: Home, server: Server) -> Self {
         // What the server's list of homes takes (nix/modules/meeting).
-        tracing::info!(home = %home.id.public_key_hex(), server = %server.name, "meeting: this home's key");
+        tracing::info!(home = %home.keys.forward().public_key_hex(), server = %server.name, "meeting: this home's key");
         Self {
             home,
             server,
@@ -294,17 +294,27 @@ impl Meetings {
             relays: vec![],
             direct: vec![self.home.at.clone()],
         };
-        Address::sign(&self.home.id, number::next(&self.home.number)?, reach)
+        Address::sign(
+            &self.home.keys.forward(),
+            number::next(&self.home.number)?,
+            reach,
+        )
     }
 
     fn meet(&self, id: &str, linked: bool, stop: &Arc<AtomicBool>) -> Result<()> {
+        let ours = self.home.keys.forward();
         let me = Me {
-            id: &self.home.id,
+            id: &ours,
             name: &self.home.name,
             system: System::HERE,
             address: Some(self.note()?),
         };
-        let pass = Pass::sign(&self.home.id, &self.server.name, For::Room, unix())?;
+        let pass = Pass::sign(
+            &self.home.keys.forward(),
+            &self.server.name,
+            For::Room,
+            unix(),
+        )?;
         let make = if linked { Code::linked } else { Code::typed };
         let meeting = room::invite(self.server.post(stop.clone()), pass, me, make, |code| {
             let text = code.show(&self.server.name).to_string();

@@ -34,7 +34,7 @@ async fn meets() -> Result<Option<Meets>> {
     });
     let _program = meet::start(serde_json::from_value(config)?).await?;
     let home = Home {
-        id: f.server.clone(),
+        keys: Arc::new(crate::controller::rotation::Keys::fixed(&f.server)?),
         name: "The House".into(),
         origin: ORIGIN.into(),
         at: "box.example.org:7788".into(),

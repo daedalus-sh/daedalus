@@ -41,7 +41,7 @@ impl<'a> Controller<'a> {
         Authority {
             epoch: self.epoch,
             site: self.site,
-            controller: self.identity.public_key().to_bytes(),
+            controller: self.controller,
         }
     }
 

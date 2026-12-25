@@ -1299,6 +1299,10 @@ fn the_api_steers_the_machines() {
     let cshared = Arc::new(
         cshared.with_controller(crate::core::shared::ControllerParts {
             keys: Arc::new(Keys::fixed(&cid).unwrap()),
+            who: Arc::new(crate::controller::who::Home::open(
+                &scratch("api-who"),
+                Arc::new(Keys::fixed(&cid).unwrap()),
+            )),
             listen: Some("127.0.0.1:0".into()),
             advertise: vec![],
             nodes: Some(Arc::clone(&registry)),
@@ -1590,7 +1594,9 @@ fn a_signed_rotation_re_pins_every_machine_in_its_config() {
     assert_eq!(keys.info(), None);
 
     // The rotation: both are told, both re-pin where their pin was.
-    let info = keys.start(Duration::from_secs(3600)).unwrap();
+    let info = keys
+        .start(Duration::from_secs(3600), |_, _| Ok(()))
+        .unwrap();
     assert_eq!(info.from_fingerprint, old.fingerprint());
     let new = keys.forward();
     let new_pin = pin_of(&new);
@@ -1762,7 +1768,9 @@ fn a_rotation_the_trusted_key_did_not_sign_is_refused() {
     // statement: the handshake with the pinned key fails first.
     let idir = scratch("rot-impostor-ctl");
     let ikeys = Arc::new(Keys::load(&idir).unwrap());
-    ikeys.start(Duration::from_secs(3600)).unwrap();
+    ikeys
+        .start(Duration::from_secs(3600), |_, _| Ok(()))
+        .unwrap();
     let impostor = listen_with(
         "127.0.0.1:0".parse().unwrap(),
         ikeys,

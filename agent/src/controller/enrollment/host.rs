@@ -46,6 +46,7 @@ impl Host<'_> {
                         identity: self.identity,
                         epoch: a.epoch(),
                         site: &a.site,
+                        controller: a.controller,
                     },
                     at,
                 )
@@ -67,6 +68,7 @@ impl Host<'_> {
                         identity: self.identity,
                         epoch: a.epoch(),
                         site: &a.site,
+                        controller: a.controller,
                     },
                     at,
                 )

@@ -29,3 +29,4 @@ pub mod roster;
 pub mod rotation;
 pub mod session_host;
 pub mod vpn;
+pub mod who;

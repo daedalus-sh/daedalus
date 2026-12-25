@@ -26,6 +26,8 @@ pub struct Controller<'a> {
     pub identity: &'a Identity,
     pub epoch: &'a str,
     pub site: &'a str,
+    /// The host record's (controller/authority.rs).
+    pub controller: [u8; 32],
 }
 
 /// Confirmed in a signed-in owner session. Only a full public key is accepted.

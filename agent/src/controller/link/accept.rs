@@ -39,6 +39,9 @@ const WAITING_WINDOW: Duration = Duration::from_secs(10);
 /// How often the digits are drawn again when another waiting machine shows
 /// the same ones.
 const CODE_DRAWS: usize = 8;
+/// How long a computer has to ask for the list of who belongs before it is
+/// told of a new key the old way (rotation.rs): the list carries that too.
+const WHO_FIRST: Duration = Duration::from_secs(2);
 /// How often a phone that only says it is there is written down as heard.
 const KEEP_EVERY: Duration = Duration::from_secs(60);
 
@@ -140,10 +143,19 @@ fn refuse(tls: &mut Tls, id: Option<u64>, e: ApiError) {
     tls.close();
 }
 
-/// Everything before admission (module doc): the `hello` request's id and
-/// the checked hello, or the refusal already sent.
-fn pre_admission(tls: &mut Tls, deadline: Instant) -> Option<(u64, Hello)> {
-    tls.set_max_line(MAX_HELLO_LINE);
+/// What a connection says first.
+enum First {
+    Hello(Hello),
+    /// Which list of who belongs a computer holds, and nothing else: it
+    /// trusts another key than this home's (node/who.rs).
+    Who(Value),
+}
+
+/// Everything before admission (module doc): the first request's id and what
+/// it says, checked, or the refusal already sent. A key that is `known` may
+/// say a long one.
+fn pre_admission(tls: &mut Tls, deadline: Instant, known: bool) -> Option<(u64, First)> {
+    tls.set_max_line(if known { MAX_LINE } else { MAX_HELLO_LINE });
     let first = loop {
         match tls.recv() {
             Ok(Recv::Line(l)) => break l,
@@ -157,6 +169,9 @@ fn pre_admission(tls: &mut Tls, deadline: Instant) -> Option<(u64, Hello)> {
     };
     let (req_id, p) = match Incoming::parse(&first) {
         Ok(Incoming::Request(Request { id, m, p })) if m == name::HELLO => (id, p),
+        Ok(Incoming::Request(Request { id, m, p })) if known && m == name::WHO => {
+            return Some((id, First::Who(p)))
+        }
         Ok(Incoming::Request(Request { id, .. })) => {
             refuse(
                 tls,
@@ -204,7 +219,7 @@ fn pre_admission(tls: &mut Tls, deadline: Instant) -> Option<(u64, Hello)> {
             h.check().map(|()| h)
         });
     match hello {
-        Ok(h) => Some((req_id, h)),
+        Ok(h) => Some((req_id, First::Hello(h))),
         Err(e) => {
             refuse(
                 tls,
@@ -307,11 +322,28 @@ fn serve_connection(
         return;
     }
 
-    let Some((req_id, hello)) = pre_admission(&mut tls, deadline) else {
-        return;
+    let known = registry.decided_key(&key);
+    let hello = match pre_admission(&mut tls, deadline, known) {
+        None => return,
+        Some((req_id, First::Hello(hello))) => (req_id, hello),
+        Some((req_id, First::Who(p))) => {
+            let node = node_id_of(&key);
+            tracing::info!(%peer, %node, "link: a computer asks who belongs");
+            if !registry.may_speak(&key) {
+                let e = ApiError::new(ErrorCode::Forbidden, "not a computer of this home");
+                return refuse(&mut tls, Some(req_id), e);
+            }
+            let answer = match registry.answer_who(&key, p) {
+                Ok((told, _)) => Response::ok(req_id, &told),
+                Err(e) => Response::err(Some(req_id), e),
+            };
+            let _ = tls.send(&serde_json::to_string(&answer).unwrap_or_default());
+            return tls.close_gracefully(CLOSE_LINGER);
+        }
     };
+    let (req_id, hello) = hello;
     // Unknown keys count against their address; a decided key never does.
-    if !registry.decided_key(&key) && !registry.allow_unknown(bucket) {
+    if !known && !registry.allow_unknown(bucket) {
         tracing::info!(%peer, node = %node_id_of(&key), "link: too many unknown keys from this address");
         return refuse(
             &mut tls,
@@ -319,13 +351,7 @@ fn serve_connection(
             busy("no more unknown computers from this address for now; try again in a few minutes"),
         );
     }
-    let Ok(grant) = (|| -> Result<_> {
-        anyhow::ensure!(
-            registry.grants.serves(&served.fingerprint),
-            "wrong enrollment authority"
-        );
-        registry.opening(&key, &hello)
-    })() else {
+    let Ok(grant) = registry.opening(&key, &hello) else {
         // A temporary loss of authority is not a revocation notice. The
         // agent must not erase a valid installed profile on this refusal.
         return refuse(
@@ -358,11 +384,13 @@ fn serve_connection(
             welcome.app_url = std::env::var("DAEDALUS_WEB_HOST")
                 .ok()
                 .map(|h| format!("https://{h}"));
-            if grant.waits() {
+            let ours = keys.served(&served.fingerprint);
+            if let (true, Some(ours)) = (grant.waits(), ours) {
+                let ours = ours.public_key().to_bytes();
                 // Two rows never show the same digits: who tries keys until
                 // theirs match a neighbour's is drawn new ones instead.
                 for _ in 0..CODE_DRAWS {
-                    let Some((nonce, code)) = registry.grants.pairing(&key) else {
+                    let Some((nonce, code)) = registry.grants.pairing(&key, &ours) else {
                         break;
                     };
                     if registry.show_code(&id, conn_id, code) {
@@ -449,6 +477,7 @@ fn converse(
     let mut heard = Instant::now();
     let mut said = Instant::now();
     let mut rotation_sent: Option<u64> = None;
+    let mut asked_who = false;
     let mut kept: Option<Instant> = None;
     loop {
         if stop() {
@@ -480,8 +509,11 @@ fn converse(
         if pending && opened.elapsed() > limits.pending_ttl {
             return "pending past its time; it may connect again";
         }
-        // A rotation under way reaches a machine under the old key once.
-        if let (None, Some(st)) = (
+        // A rotation under way reaches a machine under the old key once, and
+        // by the list where it keeps one.
+        let by_word = asked_who || opened.elapsed() < WHO_FIRST;
+        if let (false, None, Some(st)) = (
+            by_word,
             rotation_sent,
             served
                 .statement
@@ -630,6 +662,22 @@ fn converse(
                     Ok(Incoming::Request(Request { id: rid, m, p })) if m == name::LINE => {
                         let line = match registry.tell_line(id, key, p) {
                             Ok(told) => Response::ok(rid, &told),
+                            Err(e) => Response::err(Some(rid), e),
+                        };
+                        if tls
+                            .send(&serde_json::to_string(&line).unwrap_or_default())
+                            .is_err()
+                        {
+                            return "a write failed";
+                        }
+                        said = Instant::now();
+                    }
+                    Ok(Incoming::Request(Request { id: rid, m, p })) if m == name::WHO => {
+                        let line = match registry.hear_who(id, conn_id, key, p) {
+                            Ok(told) => {
+                                asked_who = true;
+                                Response::ok(rid, &told)
+                            }
                             Err(e) => Response::err(Some(rid), e),
                         };
                         if tls

@@ -79,7 +79,7 @@ fn town(name: &str, bend: Bend) -> Result<Option<Town>> {
     let site = site_with(name, &[], |registry, home| {
         key = home.public_key_hex();
         let home = Home {
-            id: home.clone(),
+            keys: Arc::new(Keys::fixed(home).unwrap()),
             name: "The House".into(),
             origin: "https://home.example.org".into(),
             at: "home.example.org:7788".into(),

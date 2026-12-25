@@ -282,6 +282,10 @@ impl Api {
     pub fn registry(&self) -> Option<&Arc<crate::controller::link::Registry>> {
         self.shared.nodes()
     }
+    /// The home's keys, for what its web front signs.
+    pub fn keys(&self) -> Option<Arc<crate::controller::rotation::Keys>> {
+        self.shared.controller.as_ref().map(|c| Arc::clone(&c.keys))
+    }
 
     /// The registry's `turn_away`, asked by the same door.
     pub fn turn_away_machine(&self, id: &str, key: &[u8; 32]) -> Result<bool> {
@@ -414,8 +418,11 @@ impl Api {
                     ));
                 }
                 c.keys
-                    .start(grace)
+                    .start(grace, |_, new| c.who.new_key(new, None))
                     .map_err(|e| ApiError::new(ErrorCode::Unavailable, e))?;
+                if let Some(nodes) = &c.nodes {
+                    let _ = nodes.refresh_who();
+                }
                 to_value(&c.info())
             }
             R::SantreeStatus => {

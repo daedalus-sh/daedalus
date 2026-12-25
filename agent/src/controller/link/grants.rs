@@ -71,6 +71,7 @@ pub(super) struct HostConfig {
     pub(super) authority: PathBuf,
     pub(super) witness: PathBuf,
     pub(super) file: PathBuf,
+    /// Any key this home had since the record: the words lead there.
     pub(super) identity: Identity,
 }
 
@@ -177,7 +178,7 @@ impl HostConfig {
         let scope = daedalus_store::ownership::enrollment::grants::Authority {
             epoch: a.epoch(),
             site: &a.site,
-            controller: self.identity.public_key().to_bytes(),
+            controller: a.controller,
         };
         ensure!(
             self.file.symlink_metadata()?.is_file(),
@@ -286,33 +287,35 @@ impl Guard {
         }
         anyhow::bail!("no enrollment authority on this host")
     }
+    /// The link's own tests: the app's set decides alone.
+    #[cfg(any(test, feature = "testing"))]
+    pub(super) fn open(&self) -> bool {
+        self.host.is_none() && self.open
+    }
     pub(super) fn enabled(&self) -> bool {
         self.host.is_some()
     }
-    pub(super) fn serves(&self, fingerprint: &str) -> bool {
-        self.host
-            .as_ref()
-            .is_none_or(|h| h.identity.fingerprint() == fingerprint)
+    /// Who belongs now, for the list the home signs (controller/who.rs).
+    /// Without an authority nobody does.
+    pub(super) fn belonging(
+        &self,
+    ) -> Result<Vec<daedalus_store::ownership::enrollment::grants::belonging::Belongs>> {
+        let Some(h) = &self.host else {
+            return Ok(vec![]);
+        };
+        patient(|| {
+            let mut db = Store::enrollment_reader(&h.file)?;
+            h.session(&mut db).inspect(|c, now| {
+                let a = c.authority();
+                c.store.belonging(&a, now)
+            })
+        })
     }
     pub(super) fn binding(&self, key: &[u8; 32]) -> Result<Binding> {
         if let Some(h) = &self.host {
             return h.binding(key, None).map(|v| v.0);
         }
         self.unguarded()
-    }
-
-    /// Whether the computer with this key is in the home. `approved` is what
-    /// the app's set says, which stands alone without an authority.
-    pub(super) fn speaks(&self, key: &[u8; 32], approved: bool) -> bool {
-        #[cfg(any(test, feature = "testing"))]
-        if self.host.is_none() {
-            return approved && self.open;
-        }
-        let _ = approved;
-        matches!(
-            patient(|| self.binding(key)),
-            Ok(Binding::Enrolled(_) | Binding::Preserved)
-        )
     }
 
     // The greeting comes from the TLS client that proved this exact key.
@@ -397,17 +400,13 @@ impl Guard {
     }
 
     /// The six digits for a waiting connection of `key`, and the nonce they
-    /// come from: drawn now, so after the key was proved. Every connection
-    /// here was served this authority's own key (`serves`).
-    pub(super) fn pairing(&self, key: &[u8; 32]) -> Option<(String, String)> {
-        if let Some(h) = &self.host {
+    /// come from: drawn now, so after the key was proved. `served` is the
+    /// home's key that connection saw.
+    pub(super) fn pairing(&self, key: &[u8; 32], served: &[u8; 32]) -> Option<(String, String)> {
+        if self.host.is_some() {
             let mut nonce = [0; 32];
             rand_core::RngCore::fill_bytes(&mut rand_core::OsRng, &mut nonce);
-            let code = daedalus_core::pairing_code::pairing_code(
-                &h.identity.public_key().to_bytes(),
-                key,
-                &nonce,
-            );
+            let code = daedalus_core::pairing_code::pairing_code(served, key, &nonce);
             return Some((hex::encode(nonce), code));
         }
         None

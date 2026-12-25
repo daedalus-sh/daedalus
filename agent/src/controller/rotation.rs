@@ -96,6 +96,7 @@ struct Inner {
 pub struct Keys {
     dir: Option<PathBuf>,
     inner: Mutex<Inner>,
+    starting: Mutex<()>,
     /// Open connections by the fingerprint of the key they were served.
     connections: Mutex<HashMap<String, usize>>,
 }
@@ -200,6 +201,7 @@ impl Keys {
                 current_cert: crate::link::tls::certified(id)?,
                 next: None,
             }),
+            starting: Mutex::default(),
             connections: Mutex::new(HashMap::new()),
         })
     }
@@ -292,6 +294,7 @@ impl Keys {
                 current,
                 next,
             }),
+            starting: Mutex::default(),
             connections: Mutex::new(HashMap::new()),
         };
         keys.tick();
@@ -310,33 +313,70 @@ impl Keys {
             .map_or_else(|| l.current.clone(), |n| n.id.clone())
     }
 
+    /// The key served now whose public half is `key`, if it is one of ours.
+    pub fn holding(&self, key: &[u8; 32]) -> Option<Identity> {
+        let l = self.lock();
+        let next = l.next.as_ref().map(|n| &n.id);
+        let mut ours = [Some(&l.current), next].into_iter().flatten();
+        ours.find(|id| id.public_key().as_bytes() == key).cloned()
+    }
+
+    /// The key served now under this fingerprint.
+    pub fn served(&self, fingerprint: &str) -> Option<Identity> {
+        let l = self.lock();
+        let next = l.next.as_ref().map(|n| &n.id);
+        let mut ours = [Some(&l.current), next].into_iter().flatten();
+        ours.find(|id| id.fingerprint() == fingerprint).cloned()
+    }
+
+    /// The key that retires while a rotation runs, else the one there is.
+    pub fn current(&self) -> Identity {
+        self.lock().current.clone()
+    }
+
     /// Start a rotation with `grace` before the old key retires (module
-    /// doc). Refused while one runs, and for a fixed key.
-    pub fn start(&self, grace: Duration) -> Result<RotationInfo, String> {
+    /// doc). Refused while one runs, and for a fixed key. `word` tells the
+    /// computers, given the old key and the new one (controller/who.rs), and
+    /// runs once the new key is on disk and before the rotation counts: a
+    /// key is never retired without its word.
+    pub fn start(
+        &self,
+        grace: Duration,
+        word: impl FnOnce(&Identity, &Identity) -> Result<()>,
+    ) -> Result<RotationInfo, String> {
         let Some(dir) = &self.dir else {
             return Err("your home's key is fixed; it has no data directory to rotate in".into());
         };
-        let mut l = self.lock();
-        if let Some(n) = &l.next {
+        // The word asks for the keys, so they are not locked meanwhile.
+        let _one = self.starting.lock_ok();
+        if let Some(n) = &self.lock().next {
             return Err(format!(
                 "a rotation already runs; the old key retires at {}",
                 n.record.retires_at
             ));
         }
+        let current = self.current();
         let next_path = dir.join(NEXT_FILE);
         let _ = std::fs::remove_file(&next_path);
         let id = crate::identity::load_or_create_at(&next_path).map_err(|e| format!("{e:#}"))?;
-        let record = record_for(&l.current, &id, grace);
+        let record = record_for(&current, &id, grace);
         let cert = crate::link::tls::certified(&id).map_err(|e| format!("{e:#}"))?;
-        write_record(dir, &record).map_err(|e| format!("writing {ROTATION_FILE}: {e}"))?;
+        word(&current, &id).map_err(|e| {
+            let _ = std::fs::remove_file(&next_path);
+            format!("{e:#}")
+        })?;
+        // The word stands by now: without its record the rotation runs all the
+        // same, and the next start writes it again.
+        if let Err(e) = write_record(dir, &record) {
+            tracing::warn!(error = %e, "{ROTATION_FILE} not written; the rotation runs from memory");
+        }
         tracing::warn!(
-            from = %l.current.fingerprint(),
+            from = %current.fingerprint(),
             to = %id.fingerprint(),
             retires_at = %record.retires_at,
             "controller key rotation started"
         );
-        l.next = Some(Next { cert, id, record });
-        drop(l);
+        self.lock().next = Some(Next { cert, id, record });
         Ok(self.info().expect("a rotation runs"))
     }
 
@@ -514,12 +554,17 @@ mod tests {
         let old = keys.forward();
         assert!(keys.info().is_none());
         assert!(keys.statement_for(&old.fingerprint()).is_none());
-        let info = keys.start(Duration::from_secs(3600)).unwrap();
+        let info = keys
+            .start(Duration::from_secs(3600), |_, _| Ok(()))
+            .unwrap();
         assert_eq!(info.from_fingerprint, old.fingerprint());
         let new = keys.forward();
         assert_ne!(new.public_key_hex(), old.public_key_hex());
         // One at a time.
-        assert!(keys.start(GRACE_MIN).unwrap_err().contains("already runs"));
+        assert!(keys
+            .start(GRACE_MIN, |_, _| Ok(()))
+            .unwrap_err()
+            .contains("already runs"));
         // The statement is the old key's, for the new one.
         let st = keys.statement_for(&old.fingerprint()).unwrap();
         assert_eq!(st.new_public_key, new.public_key_hex());
@@ -637,7 +682,10 @@ mod tests {
     #[test]
     fn a_fixed_key_never_rotates() {
         let keys = Keys::fixed(&Identity::from_seed([9; 32])).unwrap();
-        assert!(keys.start(GRACE_DEFAULT).unwrap_err().contains("fixed"));
+        assert!(keys
+            .start(GRACE_DEFAULT, |_, _| Ok(()))
+            .unwrap_err()
+            .contains("fixed"));
         assert!(!keys.tick());
     }
 }

@@ -156,9 +156,12 @@ mod tests {
         let id = crate::identity::Identity::from_seed([3; 32]);
         let registry =
             crate::controller::link::Registry::new(Arc::clone(&shared.events), Default::default());
+        let keys = Arc::new(crate::controller::rotation::Keys::fixed(&id).unwrap());
+        let dir = std::env::temp_dir();
         Arc::new(
             shared.with_controller(crate::core::shared::ControllerParts {
-                keys: Arc::new(crate::controller::rotation::Keys::fixed(&id).unwrap()),
+                who: Arc::new(crate::controller::who::Home::open(&dir, Arc::clone(&keys))),
+                keys,
                 listen: None,
                 advertise: Vec::new(),
                 nodes: Some(Arc::new(registry)),

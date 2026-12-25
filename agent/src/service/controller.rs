@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 
-use crate::controller::{line, link, metrics_page, rotation, session_host};
+use crate::controller::{line, link, metrics_page, rotation, session_host, who};
 use crate::core::config::Config;
 use crate::core::paths;
 use crate::core::shared::{ControllerParts, Shared};
@@ -36,8 +36,12 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
         "the computer that keeps the settings is updated by its host and joins nobody"
     );
     let listen = cfg.controller_listen();
+    // Before anything asks for the enrollment authority: after a rotation the
+    // words are what makes the new key this home's (controller/authority.rs).
+    let who = who::Home::open(&paths::data_dir(), Arc::clone(&keys));
     let mut parts = ControllerParts {
         keys,
+        who: Arc::new(who),
         listen: listen.map(|a| a.to_string()),
         advertise: cfg
             .controller
@@ -56,11 +60,12 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
     registry = registry.with_enrollment_guard(parts.keys.forward())?;
     crate::controller::enrollment::cleanup::start(parts.keys.forward(), stop)?;
     registry = registry.with_jobs(cfg.holds.clone());
+    registry = registry.with_who(Arc::clone(&parts.who));
     // Joining by a code needs to say where the home is.
     let host = std::env::var("DAEDALUS_WEB_HOST").ok();
     if let (Some(host), Some(at)) = (host, parts.advertise.first()) {
         let home = crate::controller::meeting::Home {
-            id: parts.keys.forward(),
+            keys: Arc::clone(&parts.keys),
             name: crate::core::facts::hostname(),
             origin: format!("https://{host}"),
             at: at.clone(),
@@ -73,6 +78,7 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
         registry = registry.with_allow_list(host.allow_list.to_path_buf());
     }
     let registry = Arc::new(registry);
+    keep_the_list(&registry, stop)?;
     // The session host this box runs, when nix names one: its status
     // followed, its key handed to santree machines (session_host.rs). Never
     // a reason not to start.
@@ -89,6 +95,30 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
     }
     parts.nodes = Some(registry);
     Ok(ControllerStart { parts, listen })
+}
+
+/// Signs who belongs again within a second of any change (link/registry.rs).
+fn keep_the_list(registry: &Arc<link::Registry>, stop: &Shutdown) -> Result<()> {
+    let (registry, stop) = (Arc::clone(registry), stop.clone());
+    std::thread::Builder::new()
+        .name("who".into())
+        .spawn(move || {
+            let mut failing = false;
+            loop {
+                match registry.refresh_who() {
+                    Err(e) if !failing => {
+                        failing = true;
+                        tracing::error!(error = format!("{e:#}"), "who belongs: not signed");
+                    }
+                    Err(_) => {}
+                    Ok(_) => failing = false,
+                }
+                if stop.wait(std::time::Duration::from_secs(1)) {
+                    return;
+                }
+            }
+        })?;
+    Ok(())
 }
 
 /// The machines' links on `addr`, where the controller listens for them.

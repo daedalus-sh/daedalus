@@ -234,7 +234,7 @@ impl Enrollment {
 
     fn offer(&self, origin: &str, session: [u8; 32], whom: For) -> Result<Response<Body>> {
         let at = now();
-        let ticket = daedalus_core::joining::Ticket::new(origin, self.identity())?;
+        let ticket = daedalus_core::joining::Ticket::new(origin, &self.identity())?;
         let Ok(id) = self.tickets().open(session, whom, ticket.id(), at) else {
             return Ok(fail(
                 StatusCode::TOO_MANY_REQUESTS,

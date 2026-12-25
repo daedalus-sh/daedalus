@@ -49,6 +49,8 @@ pub struct ControllerParts {
     pub keys: Arc<crate::controller::rotation::Keys>,
     pub listen: Option<String>,
     pub advertise: Vec<String>,
+    /// The list of who belongs, signed here (controller/who.rs).
+    pub who: Arc<crate::controller::who::Home>,
     pub nodes: Option<Arc<crate::controller::link::Registry>>,
     pub session_host: Option<Arc<crate::controller::session_host::SessionHost>>,
 }

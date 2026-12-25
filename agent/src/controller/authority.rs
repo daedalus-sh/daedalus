@@ -27,6 +27,8 @@ pub struct Authority {
     pub site: String,
     epoch: String,
     pub generation: i64,
+    /// The record's: every grant names it, also after the home got a new key.
+    pub controller: [u8; 32],
 }
 fn valid(s: &str) -> bool {
     s.len() == 32
@@ -55,6 +57,14 @@ pub(super) fn new_record(
     })?;
     Ok(format!("{body}\n{}\n", hex::encode(Sha256::digest(&body))))
 }
+/// Whether the record of the key `then` is this home's, whose key is `now`:
+/// the same one, or the words of who belongs lead there (controller/who.rs).
+fn ours(then: &[u8; 32], now: &[u8; 32]) -> bool {
+    then == now || {
+        let who = crate::who::load(&crate::core::paths::data_dir());
+        who.is_ok_and(|who| who.is_some_and(|who| who.leads(then, now)))
+    }
+}
 impl Authority {
     pub fn load(root: &Path, identity: &Identity) -> Result<Self> {
         let (guard, bytes) = host::open(root)?;
@@ -73,8 +83,13 @@ impl Authority {
                 && r.version == 1
                 && r.generation > 0
                 && valid(&r.site)
-                && valid(&r.nonce)
-                && r.controller == identity.public_key_hex(),
+                && valid(&r.nonce),
+            "authority mismatch"
+        );
+        let mut controller = [0; 32];
+        hex::decode_to_slice(&r.controller, &mut controller)?;
+        ensure!(
+            ours(&controller, &identity.public_key().to_bytes()),
             "authority mismatch"
         );
         Ok(Self {
@@ -82,6 +97,7 @@ impl Authority {
             site: r.site,
             epoch: format!("enrollment-v1-{}-{checksum}", r.generation),
             generation: r.generation,
+            controller,
         })
     }
     pub fn epoch(&self) -> &str {

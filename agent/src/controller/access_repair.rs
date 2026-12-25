@@ -60,7 +60,7 @@ pub fn run(step: &str) -> Result<()> {
             &witness,
             host.epoch(),
             &host.site,
-            &identity.public_key().to_bytes(),
+            &host.controller,
             now()?,
         ),
         _ => bail!("usage: daedalus-agent access repair check|list|record|seal"),

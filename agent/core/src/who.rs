@@ -231,6 +231,12 @@ impl Who {
         self.heads.iter().any(|h| digest(&h.holder) == *pin)
     }
 
+    /// Whether the chain names `from` as the holder, and `to` then or later.
+    pub fn leads(&self, from: &[u8; 32], to: &[u8; 32]) -> bool {
+        let at = self.heads.iter().position(|h| h.holder == *from);
+        at.is_some_and(|at| self.heads[at..].iter().any(|h| h.holder == *to))
+    }
+
     /// The same words with another list.
     pub fn with_members(&self, home: &Identity, members: Vec<Member>, now: u64) -> Result<Self> {
         let mut next = self.clone();
@@ -306,6 +312,13 @@ impl Who {
                 (By::Holder, _) => false,
             },
         }
+    }
+
+    /// Whether this one goes on where the holder lost its own and began again:
+    /// `ours` has no word yet and the same holder signs both. Its key could
+    /// have signed any word here itself, so nobody gains by it.
+    pub fn restores(&self, ours: &Self) -> bool {
+        self.whole.origin != ours.whole.origin && ours.is_first() && self.holder() == ours.holder()
     }
 
     /// The digest of the whole, to say which one a computer holds.

@@ -78,6 +78,7 @@ fn ctrl<'a>(s: &'a mut Store, id: &'a Identity) -> Controller<'a> {
     Controller {
         store: s,
         identity: id,
+        controller: id.public_key().to_bytes(),
         site: SITE,
         epoch: EPOCH,
     }
@@ -753,6 +754,7 @@ fn outside_witness_blocks_restoring_live_grants_after_revocation() -> Result<()>
     let mut c = Controller {
         store: &mut old,
         identity: &server,
+        controller: a.controller,
         site: &a.site,
         epoch: a.epoch(),
     };
