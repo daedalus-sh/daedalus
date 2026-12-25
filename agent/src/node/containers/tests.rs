@@ -377,6 +377,9 @@ impl Machine for Fake {
         let here = self.0.borrow().here.clone();
         here.unwrap_or_else(checks::Here::plenty)
     }
+    fn free_at(&mut self, _: &str) -> Option<u64> {
+        None
+    }
     fn layers(&mut self, image: &str, _: &str) -> Result<Vec<Layer>, String> {
         let size = self.0.borrow().sizes.get(image).cloned().unwrap_or(Ok(1))?;
         Ok(vec![Layer {
@@ -1835,6 +1838,24 @@ fn an_app_that_needs_more_than_there_is_is_refused_and_the_others_run_on() {
     assert_eq!(f.runner().may_add(&more(900)), Ok(()));
     let why = f.runner().may_add(&more(1000)).unwrap_err();
     assert!(why.starts_with("b needs 600 MB of free memory."), "{why}");
+}
+
+/// A disk that is full while apps run says so by name, whatever podman says,
+/// and the words go with the disk's room.
+#[test]
+fn a_disk_that_fills_under_what_runs_is_said_and_forgotten() {
+    let f = one_runs(|h| h.disk = Some(0));
+    let mut r = f.runner();
+    let now = report(&mut r, Some("podman ps: no space left on device".into()));
+    let why = now.problem.clone().unwrap();
+    assert!(
+        why.contains("the apps' data") && why.contains("Make room"),
+        "{why}"
+    );
+    // What runs is still seen, and it is looked at again soon.
+    assert!(now.apps[0].runs[0].running && !now.well());
+    f.0.borrow_mut().here = None;
+    assert_eq!(report(&mut r, None).problem, None);
 }
 
 #[test]

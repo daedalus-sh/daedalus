@@ -79,6 +79,10 @@ pub trait Machine {
     fn room(&mut self) -> Option<u64> {
         self.here().disk
     }
+    /// The same where a folder is that a person picked, or Daedalus's own.
+    fn free_at(&mut self, path: &str) -> Option<u64> {
+        crate::os::free_at(std::path::Path::new(path))
+    }
     /// What there is to download of an image.
     fn layers(&mut self, image: &str, architecture: &str) -> Result<Vec<Layer>, String> {
         // Podman may have been told that a registry is elsewhere.

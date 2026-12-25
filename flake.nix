@@ -211,6 +211,12 @@
           host = mkTestHost ./nix/tests/example-host;
           agent = self.packages.${system}.daedalus-agent;
         };
+        # The same two computers through crashes, full disks, sleep and power cuts.
+        vmtest-real-life = import ./nix/tests/real-life-vm.nix {
+          inherit pkgs;
+          host = mkTestHost ./nix/tests/example-host;
+          agent = self.packages.${system}.daedalus-agent;
+        };
         daedalus-agent = pkgs.callPackage ./nix/pkgs/daedalus-agent.nix { };
         daedalus-plan = pkgs.callPackage ./nix/pkgs/daedalus-plan.nix { };
         # The meeting server and relay (modules/meeting).

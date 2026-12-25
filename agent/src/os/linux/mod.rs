@@ -40,7 +40,7 @@ pub use super::unix::{
     monotonic_usec, on_interrupt, own_uid, pid_alive, seal, serve_local, try_lock_exclusive,
     unseal, LocalSocket, Tree, CLAUDE_CLI_NAMES, CONFIG_ACCESS,
 };
-pub use here::here;
+pub use here::{free_at, here};
 pub use net::{primary_adapter, srv_lookup};
 pub use power::{converge_plan, os_uptime_secs, requests_report, Hold};
 pub use systemd as svc;

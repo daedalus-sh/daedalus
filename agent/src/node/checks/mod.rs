@@ -263,6 +263,33 @@ pub fn fits(here: &Here, added: &Added, images: &[Layer], free: Option<u64>) -> 
     disk(here, &added.who(), needs, free)
 }
 
+/// With less than this left a disk is full: programs that write stop here and
+/// there before the last byte is gone.
+const FULL: u64 = 100 * MB;
+
+/// Which disk is full, and what to do: the system's, the one with the apps'
+/// data at `base`, or one a folder is kept on. None while all have room;
+/// what cannot be read is not said to be full.
+pub fn full(
+    here: &Here,
+    system: Option<u64>,
+    apps: (&str, Option<u64>),
+    others: &[(String, Option<u64>)],
+) -> Option<String> {
+    let is = |free: Option<u64>| free.is_some_and(|f| f < FULL);
+    let which = if is(system) {
+        format!("{}'s disk is full", here.this())
+    } else if is(apps.1) {
+        format!("The disk with the apps' data, {}, is full", apps.0)
+    } else {
+        let (at, _) = others.iter().find(|(_, free)| is(*free))?;
+        format!("The disk with {at} is full")
+    };
+    Some(format!(
+        "{which}. Make room on it, and everything goes on by itself."
+    ))
+}
+
 /// The room for the small Linux of a Mac, which is `needs` bytes with its download.
 #[cfg(target_os = "macos")]
 pub fn room_for_linux(here: &Here, needs: u64) -> Option<String> {
