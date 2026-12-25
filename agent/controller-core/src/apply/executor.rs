@@ -107,6 +107,25 @@ fn filled(doc: &Value) -> Option<Value> {
     Some(out)
 }
 
+/// An account trusted already keeps the committed name: a draft trusts and
+/// untrusts by number, and one written before a rename must not put the old
+/// name back.
+fn keep_names(base: &Value, out: &mut Value) {
+    let held = base["github"]["trustedAccounts"].as_array();
+    let Some(Value::Array(accounts)) = out.pointer_mut("/github/trustedAccounts") else {
+        return;
+    };
+    for account in accounts {
+        let known = held
+            .into_iter()
+            .flatten()
+            .find(|h| h["id"] == account["id"]);
+        if let Some(known) = known {
+            *account = known.clone();
+        }
+    }
+}
+
 /// The desired document: `base` with each editable field taken from the
 /// draft (the app's `siteEdit`). No draft is the base itself.
 pub fn desired(base: &Value, draft: Option<&Value>) -> Option<Value> {
@@ -119,6 +138,7 @@ pub fn desired(base: &Value, draft: Option<&Value>) -> Option<Value> {
         let path: Vec<&str> = field.split('.').collect();
         set(&mut out, &path, get(draft, &path))?;
     }
+    keep_names(base, &mut out);
     Some(out)
 }
 

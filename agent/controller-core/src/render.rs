@@ -577,7 +577,20 @@ mod tests {
             preview::changes(&before, &after).unwrap(),
             Vec::<&str>::new()
         );
+        // The file is written sorted, so an order is no change.
         after["modules"]["hiddenProjects"]["demo"] = json!(["b", "a"]);
+        assert_eq!(
+            preview::changes(&before, &after).unwrap(),
+            Vec::<&str>::new()
+        );
+        // Nor is a player who took another name.
+        before["modules"]["players"] = json!({"game": [{"name": "New", "uuid": "u", "op": true}]});
+        after["modules"]["players"] = json!({"game": [{"name": "Old", "uuid": "u", "op": true}]});
+        assert_eq!(
+            preview::changes(&before, &after).unwrap(),
+            Vec::<&str>::new()
+        );
+        after["modules"]["hiddenProjects"]["demo"] = json!(["b", "c"]);
         after["network"]["dailyResetAt"] = json!("04:01");
         after["identity"]["timezone"] = json!("Europe/London");
         assert_eq!(

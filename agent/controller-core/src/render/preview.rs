@@ -54,11 +54,13 @@ fn moves(a: &Site, b: &Site) -> Vec<Moved> {
     compare!("oidc.clientId", oidc.client_id);
     compare!("oidc.name", oidc.name);
     compare!("commits.author", commits.author);
-    compare!("modules.enabled", modules.enabled);
-    compare!("modules.web", modules.web);
-    compare!("modules.players", modules.players);
-    compare!("modules.hiddenProjects", modules.hidden_projects);
-    compare!("github.trustedAccounts", github.trusted_accounts);
+    // These five have words of their own: without any, nothing changed. An order or a name
+    // GitHub or the game's maker owns is not a change.
+    for field in labels::WORDED {
+        if !labels::words(field, a, b).is_empty() {
+            changed.push((field, None));
+        }
+    }
     changed
 }
 

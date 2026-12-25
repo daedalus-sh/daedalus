@@ -638,3 +638,40 @@ fn a_draft_the_move_left_holding_the_moved_keys_is_no_change() {
         ["n8n at its own name", "n8n exposed as the host says"]
     );
 }
+
+/// 2026-12-24: a hand edit gave a trusted account its new name while a draft
+/// held the old one, and the bar showed a change with "Nothing to apply" in it.
+#[test]
+fn a_draft_older_than_a_hand_edit_of_a_name_is_no_change() {
+    let mut f = Fixture::new();
+    let mut draft = committed();
+    f.committed["github"] = json!({"app": null, "trustedAccounts": [
+        {"login": "other", "id": 9}, {"login": "new-name", "id": 7}]});
+    draft["github"] = json!({"app": null, "trustedAccounts": [
+        {"login": "old-name", "id": 7}, {"login": "other", "id": 9}]});
+    f.draft = Some(draft);
+    let shown = preview(&f.inputs(None)).unwrap();
+    assert!(
+        shown.preview.changed.is_empty(),
+        "{}",
+        serde_json::to_string(&shown.preview).unwrap()
+    );
+    assert!(matches!(
+        crate::render::preview::unchanged_site(&f.committed, &shown.desired, None, None),
+        Some(true)
+    ));
+
+    // The same name with another number is another account, and a real edit
+    // beside the old name does not write that name back.
+    f.draft.as_mut().unwrap()["github"]["trustedAccounts"] = json!([
+        {"login": "old-name", "id": 7}, {"login": "other", "id": 10}]);
+    let shown = preview(&f.inputs(None)).unwrap();
+    assert_eq!(
+        shown.preview.changed[0].fields,
+        ["github: other trusted", "github: other untrusted"]
+    );
+    assert_eq!(
+        shown.desired["github"]["trustedAccounts"][0],
+        json!({"login": "new-name", "id": 7})
+    );
+}
