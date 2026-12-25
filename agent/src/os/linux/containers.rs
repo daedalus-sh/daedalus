@@ -18,7 +18,8 @@ use serde::Deserialize;
 
 use crate::exec::{self, locate, Text};
 use crate::node::containers::{
-    places, put_secret, save, save_places, secret, switched_on, Look, Machine, Ready, State,
+    made, note_made, places, put_secret, save, save_places, secret, secret_path, switched_on, Look,
+    Machine, Ready, State,
 };
 use crate::telemetry::parse::linux_sys::{mountinfo, Mount};
 use crate::util::{mint_id, write_atomic, Access, Shutdown};
@@ -580,6 +581,18 @@ impl Machine for Podman {
     fn mint(&mut self, app: &str, name: &str, variable: &str) -> Result<(), String> {
         let value: String = (0..4).map(|_| mint_id()).collect();
         put_secret(app, name, &format!("{variable}={value}\n"))
+    }
+
+    fn made(&mut self, app: &str, name: &str) -> Option<String> {
+        made(app, name)
+    }
+
+    fn note_made(&mut self, app: &str, name: &str) -> Result<(), String> {
+        note_made(app, name)
+    }
+
+    fn secret_path(&self, app: &str, name: &str) -> String {
+        secret_path(app, name)
     }
 
     fn port_free(&mut self, port: u16) -> bool {

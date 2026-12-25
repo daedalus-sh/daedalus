@@ -84,8 +84,14 @@ pub trait Machine {
     fn save(&mut self, state: &State) -> Result<(), String>;
     /// A secret's lines, `NAME=value`; None when it is not on this machine.
     fn secret(&mut self, app: &str, name: &str) -> Result<Option<String>, String>;
-    /// Make a secret's value and keep it.
+    /// Make a secret's value and keep it, on the disk when this returns.
     fn mint(&mut self, app: &str, name: &str, variable: &str) -> Result<(), String>;
+    /// When it was made here (RFC 3339, or empty when the note does not
+    /// say); None when nothing says that it ever was.
+    fn made(&mut self, app: &str, name: &str) -> Option<String>;
+    /// Note that the value that is there was made here.
+    fn note_made(&mut self, app: &str, name: &str) -> Result<(), String>;
+    fn secret_path(&self, app: &str, name: &str) -> String;
     fn port_free(&mut self, port: u16) -> bool;
     /// A GET of `http://HOST PATH` came back under 500.
     fn answers(&mut self, host: &str, path: &str) -> bool;
@@ -100,7 +106,7 @@ pub struct Containers<M> {
     /// As it is on disk.
     saved: State,
     checked: Option<Plan>,
-    /// Apps that wait for a folder, and the words for a person.
+    /// Apps that wait for a folder or a secret, and the words for a person.
     pub waiting: BTreeMap<String, String>,
 }
 
@@ -308,7 +314,66 @@ impl<M: Machine> Containers<M> {
         ))
     }
 
-    /// The apps of `plan` that have to wait for a folder, and why.
+    /// A secret's value is here, and is one.
+    fn holds(&mut self, app: &str, name: &str) -> Result<bool, String> {
+        let text = self.m.secret(app, name)?.unwrap_or_default();
+        let value = |l: &str| l.split_once('=').is_some_and(|(_, v)| !v.is_empty());
+        Ok(text.lines().any(value))
+    }
+
+    /// Every secret of `plan` that is made here: made if it never was, and
+    /// noted once its value is there. One that was made and is gone is left
+    /// alone (`lost`).
+    fn make_secrets(&mut self, plan: &Plan) -> Result<(), String> {
+        for (id, app) in &plan.apps {
+            for (name, s) in &app.secrets {
+                let (Source::Generated, Some(variable)) = (s.source, &s.variable) else {
+                    continue;
+                };
+                let noted = self.m.made(id, name).is_some();
+                match self.holds(id, name) {
+                    Ok(true) => {}
+                    Ok(false) if !noted => self.m.mint(id, name, variable)?,
+                    // Its app waits, and the others do not.
+                    _ => continue,
+                }
+                // The value is there, so the app may run; the next look
+                // writes what could not be written now.
+                if !noted {
+                    if let Err(e) = self.m.note_made(id, name) {
+                        tracing::warn!(app = %id, secret = %name, error = %e, "containers: not noted that this secret was made");
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// Why an app cannot start without a secret that was made here, if one
+    /// is gone.
+    fn lost(&mut self, id: &str, app: &App) -> Option<String> {
+        for (name, s) in &app.secrets {
+            if s.source != Source::Generated {
+                continue;
+            }
+            match self.holds(id, name) {
+                Ok(true) => continue,
+                Ok(false) => {}
+                Err(why) => return Some(why),
+            }
+            if let Some(when) = self.m.made(id, name) {
+                let on = crate::time::day(&when).map_or(String::new(), |d| format!(" on {d}"));
+                return Some(format!(
+                    "Its secret \"{name}\" is missing. Daedalus made it{on} and will not make another, because the old one opens what the app has kept. Bring {} back from a copy, and the app starts by itself.",
+                    self.m.secret_path(id, name)
+                ));
+            }
+        }
+        None
+    }
+
+    /// The apps of `plan` that have to wait, for a folder or a secret that
+    /// is gone, and why.
     pub fn waits(&mut self, plan: &Plan) -> Result<BTreeMap<String, String>, String> {
         let (root, places) = (self.m.root(), self.m.places()?);
         let mut waiting = BTreeMap::new();
@@ -322,6 +387,11 @@ impl<M: Machine> Containers<M> {
                 if let Some(why) = why {
                     waiting.insert(id.clone(), why);
                     break;
+                }
+            }
+            if !waiting.contains_key(id) {
+                if let Some(why) = self.lost(id, app) {
+                    waiting.insert(id.clone(), why);
                 }
             }
         }
@@ -471,6 +541,7 @@ impl<M: Machine> Containers<M> {
         let have = self.containers(&plan.machine)?;
         let networks = self.networks(&plan.machine)?;
         let (root, places) = (self.m.root(), self.m.places()?);
+        self.make_secrets(plan)?;
         self.waiting = self.waits(plan)?;
         // Every folder before any app: one app's may be lent to another.
         for (id, app) in &plan.apps {
@@ -796,7 +867,6 @@ impl<M: Machine> Runner for Containers<M> {
 
         let containers = self.containers(&plan.machine)?;
         let networks = self.networks(&plan.machine)?;
-        let mut mint = Vec::new();
         for (id, app) in &plan.apps {
             if networks.get(&render::network(id)) == Some(&false) {
                 let net = render::network(id);
@@ -817,12 +887,11 @@ impl<M: Machine> Runner for Containers<M> {
             }
             for (name, s) in &app.secrets {
                 let at = format!("apps.{id}.secrets.{name}");
-                if self.m.secret(id, name)?.is_some() {
-                    continue;
-                }
                 match (s.source, &s.variable) {
-                    (Source::Generated, Some(v)) => mint.push((id, name, v)),
+                    // Made below, or waited for (`lost`).
+                    (Source::Generated, Some(_)) => {}
                     (Source::Generated, None) => no.push(format!("{at}: it names no variable")),
+                    _ if self.m.secret(id, name)?.is_some() => {}
                     _ => no.push(format!("{at}: its value is not on this computer")),
                 }
             }
@@ -853,9 +922,7 @@ impl<M: Machine> Runner for Containers<M> {
         if !no.is_empty() {
             return Err(refuse(no));
         }
-        for (app, name, variable) in mint {
-            self.m.mint(app, name, variable)?;
-        }
+        self.make_secrets(plan)?;
         for (id, app) in &plan.apps {
             for (name, r) in &app.runs {
                 let image = render::image(&r.image).ok_or("no digest")?;

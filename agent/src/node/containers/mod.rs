@@ -27,7 +27,14 @@
 //! **Secrets.** The plan has their names. A value is the lines `NAME=value`
 //! in `<data>/containers/secrets/<app>/<secret>.env`, root's alone: whoever
 //! brings an entered one here writes that file before the plan is checked
-//! (`put_secret`); one the machine makes is made there once.
+//! (`put_secret`); one the machine makes is made there once, and
+//! `<secret>.made` beside it says when. The value goes first, on the disk
+//! before its note, and before the app starts: a cut in between leaves a
+//! value nobody noted, which is used and noted at the next look. The other
+//! way round it would leave a note for a value no app ever had. A note whose
+//! value is gone stops the app (`Containers::waits`): another value would not
+//! open what the app has kept. The two are in one folder of the app's, so
+//! they are copied, brought back and removed together.
 //!
 //! **What was meant is on disk first** (state.rs, runner.rs): an agent killed
 //! at any point goes back to the last plan that ran, at its next start. The
@@ -171,10 +178,55 @@ pub fn secret(app: &str, name: &str) -> Result<Option<String>, String> {
 
 /// Keep a secret's lines, `NAME=value`.
 pub fn put_secret(app: &str, name: &str, lines: &str) -> Result<(), String> {
-    let file = secret_file(&dir(), app, name);
+    put_secret_at(&dir(), app, name, lines)
+}
+
+fn put_secret_at(dir: &Path, app: &str, name: &str, lines: &str) -> Result<(), String> {
+    let file = secret_file(dir, app, name);
     std::fs::create_dir_all(file.parent().unwrap_or(&file))
         .and_then(|()| write_atomic(&file, lines.as_bytes(), Access::Private))
-        .map_err(|e| format!("apps.{app}.secrets.{name} was not kept: {e}"))
+        .map_err(|e| format!("apps.{app}.secrets.{name} was not kept: {e}"))?;
+    // `write_atomic` flushed the app's folder; those above it may be new too.
+    for above in file.ancestors().skip(2).take(3) {
+        if let Ok(d) = std::fs::File::open(above) {
+            let _ = d.sync_all();
+        }
+    }
+    Ok(())
+}
+
+/// Where a secret's value is, for the words that ask for it back.
+pub fn secret_path(app: &str, name: &str) -> String {
+    secret_file(&dir(), app, name).display().to_string()
+}
+
+/// When this machine made a secret, as its note says; None only when there is
+/// no note. One that cannot be read is still a note.
+pub fn made(app: &str, name: &str) -> Option<String> {
+    made_at(&dir(), app, name)
+}
+
+fn made_at(dir: &Path, app: &str, name: &str) -> Option<String> {
+    match std::fs::read_to_string(secret_file(dir, app, name).with_extension("made")) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        note => Some(note.unwrap_or_default().trim().into()),
+    }
+}
+
+/// Note that a secret's value was made here, at the time its file has.
+pub fn note_made(app: &str, name: &str) -> Result<(), String> {
+    note_made_at(&dir(), app, name)
+}
+
+fn note_made_at(dir: &Path, app: &str, name: &str) -> Result<(), String> {
+    let file = secret_file(dir, app, name);
+    let when = std::fs::metadata(&file)
+        .and_then(|m| m.modified())
+        .map_err(|e| e.to_string())?;
+    let when = when.duration_since(SystemTime::UNIX_EPOCH);
+    let when = crate::time::rfc3339_of(when.map_or(0, |d| d.as_secs()));
+    let note = file.with_extension("made");
+    write_atomic(&note, format!("{when}\n").as_bytes(), Access::Private).map_err(|e| e.to_string())
 }
 
 // ── the hub ───────────────────────────────────────────────────────────────

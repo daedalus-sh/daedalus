@@ -53,6 +53,27 @@ pub fn rfc3339_of(secs: u64) -> String {
     )
 }
 
+/// The day of an RFC 3339 time, as a person writes it: `3 May 2026`.
+pub fn day(s: &str) -> Option<String> {
+    let days = epoch_ms(s)? / 86_400_000;
+    let (y, m, d) = civil_from_days(i64::try_from(days).ok()?);
+    let month = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    Some(format!("{d} {} {y}", month[usize::try_from(m - 1).ok()?]))
+}
+
 /// `YYYY-MM-DDTHH:MM:SS[.fff]Z` as milliseconds since the epoch, whole
 /// seconds (the fraction is dropped).
 pub fn epoch_ms(s: &str) -> Option<u64> {
@@ -115,6 +136,9 @@ mod tests {
         ] {
             assert_eq!(epoch_ms(bad), None, "{bad}");
         }
+        assert_eq!(day("2026-05-03T23:59:59Z").unwrap(), "3 May 2026");
+        assert_eq!(day("2024-12-31T00:00:00Z").unwrap(), "31 December 2024");
+        assert_eq!(day(""), None);
         // The two directions agree, across leap days and centuries.
         for secs in [0, 951_868_801, 1_790_503_200, 4_107_542_399] {
             assert_eq!(epoch_ms(&rfc3339_of(secs)), Some(secs * 1000));

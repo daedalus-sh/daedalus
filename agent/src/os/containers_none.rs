@@ -72,6 +72,15 @@ impl Machine for Podman {
     fn mint(&mut self, _: &str, _: &str, _: &str) -> Result<(), String> {
         Err(WHY.into())
     }
+    fn made(&mut self, _: &str, _: &str) -> Option<String> {
+        None
+    }
+    fn note_made(&mut self, _: &str, _: &str) -> Result<(), String> {
+        Err(WHY.into())
+    }
+    fn secret_path(&self, _: &str, _: &str) -> String {
+        String::new()
+    }
     fn port_free(&mut self, _: u16) -> bool {
         false
     }
