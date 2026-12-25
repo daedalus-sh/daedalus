@@ -82,8 +82,10 @@ fn a_large_upload_passes_and_is_never_held() {
         let _ = i;
     }
     assert_eq!(read(to).body, SIZE.to_string());
+    // Other tests use memory in this process meanwhile; one that was held is
+    // three times this.
     #[cfg(target_os = "linux")]
-    assert!(most < before + 200, "{before} MB, then {most} MB");
+    assert!(most < before + 1024, "{before} MB, then {most} MB");
 }
 
 /// An app that goes in the middle of an upload, while everything on the way

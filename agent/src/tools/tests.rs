@@ -414,6 +414,14 @@ fn copies_that_do_not_answer_and_a_picked_file_that_disappears() {
     assert_eq!(s.look().picked_gone, None);
 }
 
+/// Not a test: the program that runs in the next one. A copy of a system's
+/// own is stopped by macOS.
+#[test]
+#[ignore]
+fn sleeps() {
+    std::thread::sleep(Duration::from_secs(60));
+}
+
 #[test]
 fn a_tool_that_runs_keeps_its_program() {
     use std::io::Read;
@@ -425,14 +433,12 @@ fn a_tool_that_runs_keeps_its_program() {
     s.want(Some(vec![all[0].clone()]));
     s.look();
     // A real program, so its file is what the system says runs: a copy of
-    // `sleep` where 1.0.0 is.
+    // this one where 1.0.0 is.
     let program = s.dir.join("home/state/codex/1.0.0/bin/codex");
-    let sleep = crate::exec::locate("sleep").unwrap();
-    // Under its own name: some systems have one program for all of these.
-    let beside = program.with_file_name("sleep");
-    std::fs::copy(sleep, &beside).unwrap();
+    let beside = program.with_file_name("runs");
+    std::fs::copy(std::env::current_exe().unwrap(), &beside).unwrap();
     let mut child = std::process::Command::new(&beside)
-        .arg("60")
+        .args(["--ignored", "--exact", "tools::tests::sleeps"])
         .stdout(std::process::Stdio::piped())
         .spawn()
         .unwrap();
@@ -489,7 +495,10 @@ fn what_is_not_to_be_touched_is_not() {
     let held = crate::os::lock_exclusive(&root.join("lock")).unwrap();
     assert!(s.look().problem.unwrap().contains("another program"));
     drop(held);
-    assert_eq!(s.look().ours, ours("1.0.0", None));
+    // A program another test starts right now has the lock until it runs.
+    let started = std::time::Instant::now();
+    while s.look().problem.is_some() && started.elapsed() < Duration::from_secs(10) {}
+    assert_eq!(s.codex().ours, ours("1.0.0", None));
 }
 
 #[test]
