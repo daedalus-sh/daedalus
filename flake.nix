@@ -204,6 +204,7 @@
         # The meeting server and relay (modules/meeting).
         meet = pkgs.callPackage ./nix/pkgs/meet.nix { };
         session-host = pkgs.callPackage ./nix/pkgs/session-host.nix { };
+        prove-images = pkgs.callPackage ./nix/pkgs/prove-images.nix { };
         # `nix run github:uru-sh/daedalus#init`, on a fresh NixOS.
         init = pkgs.callPackage ./nix/pkgs/daedalus-init.nix { };
       };
@@ -269,6 +270,10 @@
           host = mkTestHost ./nix/tests/all-modules;
         };
         tools = import ./nix/tests/tools.nix {
+          inherit pkgs;
+          host = mkTestHost ./nix/tests/all-modules;
+        };
+        tested = import ./nix/tests/tested {
           inherit pkgs;
           host = mkTestHost ./nix/tests/all-modules;
         };
