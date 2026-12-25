@@ -71,6 +71,7 @@
         "export.nix"
         "git/git.nix"
         "hc-ping/hc-ping.nix"
+        "homes.nix"
         "identity.nix"
         "isolation.nix"
         "machine-state.nix"

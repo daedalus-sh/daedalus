@@ -195,4 +195,17 @@ assert fails (
     ]
   )
 );
+# The rows the control plane reads: every name leads to something with a home.
+assert
+  let
+    homes = host.config.fleet.export.domains.homes.data;
+  in
+  homes.homes.metube == {
+    home = host.config.networking.hostName;
+    number = 1;
+  }
+  && homes.addresses."metube.${host.config.fleet.baseDomain}".app == "metube"
+  && lib.all (a: homes.homes ? ${a.app} && homes.homes ? "door/${a.door}") (
+    lib.attrValues homes.addresses
+  );
 pkgs.writeText "plan" "ok"
