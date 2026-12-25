@@ -16,6 +16,7 @@ use daedalus_core::{
 use hyper::Request;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+#[cfg(not(windows))]
 mod meeting;
 
 const ORIGIN: &str = "https://box.example.org";
