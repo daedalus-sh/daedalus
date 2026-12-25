@@ -241,7 +241,7 @@ let
       # own directory unless a worktree is asked for.
       defaultThreadEnvMode = unlocked "local";
       addProjectBaseDirectory = unlocked projectsRoot;
-      # Upstream's own default for Claude. Without one, `t3 thread start`
+      # Without a default, `t3 thread start`
       # (and anything scripted on it) has to name a model every time.
       defaultModelSelection = unlocked {
         instanceId = "claudeAgent";
