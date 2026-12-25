@@ -171,7 +171,7 @@ Refused: `{"no": …}` with
 | status | `no` | |
 |---|---|---|
 | 400 | `unreadable` | not a request of this version |
-| 403 | `not_served` | no good pass from a home served here |
+| 403 | `not_served` | no good pass, or this server opens rooms for its own homes alone |
 | 404 | `no_room` | no such room, its ten minutes are over, or not your seat |
 | 409 | `taken` | somebody already joined by this code |
 | 410 | `left` | the other computer left |
@@ -180,7 +180,8 @@ Refused: `{"no": …}` with
 
 Limits of the program we ship: 1024 rooms; four messages a side; 8 rooms at once
 and 30 in ten minutes for a home; 30 tries in ten minutes for a network address
-(an IPv6 /64 is one). Rooms live in memory, are never logged, and go when both
+(an IPv6 /64 is one). Where any home may open rooms (`rooms_for_all`), those
+on no list have 512 of them together. Rooms live in memory, are never logged, and go when both
 have left or after ten minutes.
 
 `/relay`, `/ping` and `/generate_204` are iroh's relay protocol, version 3 only.

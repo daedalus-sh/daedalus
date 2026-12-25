@@ -12,6 +12,8 @@
 # The host brings:
 #   fleet.modules.meeting.enable   the switch (default off)
 #   fleet.modules.meeting.homes    whose computers it serves (default nobody)
+#   fleet.modules.meeting.roomsForAll  any other home may add its phones and
+#                                  computers by a code (default off)
 
 {
   config,
@@ -34,6 +36,7 @@ let
       listen = "0.0.0.0:${toString port}";
       url = "https://${config.fleet.webApps.meeting.hostname}";
       inherit (cfg) homes;
+      rooms_for_all = cfg.roomsForAll;
       # Through the tunnel every caller has the tunnel's address, and
       # Cloudflare names the real one; at home the proxy does.
       address_header = if cfg.exposeRemotely then "CF-Connecting-IP" else "X-Real-Ip";
@@ -63,6 +66,11 @@ in
       default = [ ];
       example = [ "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a" ];
       description = "The homes it serves, by their ed25519 public keys in hex. Nobody else opens a room or uses the relay.";
+    };
+    roomsForAll = lib.mkOption {
+      type = lib.types.bool;
+      default = false;
+      description = "Any other home may show a code here too, as a new one must: it is on nobody's list. The relay stays for `homes`, and half of the rooms do.";
     };
     exposeRemotely = lib.mkOption {
       type = lib.types.bool;
