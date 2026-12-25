@@ -42,10 +42,12 @@ def session():
 
 
 def full(leave_mb):
-    """Something else fills the disk but for so much."""
+    """Something else fills the disk but for so much, the part kept for root included."""
     desk.succeed("rm -f /var/filler; sync")
-    free = int(desk.succeed("df --output=avail -m /var | tail -1"))
-    desk.succeed(f"fallocate -l {free - leave_mb}M /var/filler")
+    free = int(desk.succeed("echo $(( $(stat -f -c '%f * %S' /var) / 1048576 ))"))
+    desk.succeed(f"fallocate -l {free - 64}M /var/filler")
+    desk.succeed("dd if=/dev/zero of=/var/filler bs=64k oflag=append conv=notrunc 2>/dev/null || true; sync")
+    desk.succeed(f"truncate -s -{leave_mb}M /var/filler; sync")
 
 
 with subtest("before Start here nothing of a home is there, and nothing listens"):
@@ -56,7 +58,11 @@ with subtest("before Start here nothing of a home is there, and nothing listens"
 
 with subtest("a full disk when the home is made: it says so, and goes on by itself"):
     full(0)
-    desk.execute(ana(f"timeout 20 {AGENT} home start"))
+    said = desk.fail(ana(f"timeout 20 {AGENT} home start 2>&1"))
+    assert "The disk of this computer is full" in said, said
+    # Room for the settings, and not for the home.
+    desk.succeed("truncate -s -300K /var/filler; sync")
+    desk.succeed(ana(f"timeout 20 {AGENT} home start"))
     retry(lambda _: "The disk of this computer is full" in (window()["home"]["problem"] or ""), timeout_seconds=60)
     print("FULL", window()["home"])
     desk.succeed("rm /var/filler")
@@ -80,8 +86,7 @@ with subtest("nobody else becomes the owner"):
     other.fail(f"curl -sS -m 5 -H 'Host: {HOME}.localhost' http://{ip}:7788/access/api/session")
     # Nor behind that port, with the code in hand and a key of its own.
     code = url.split("#")[1]
-    said = other.fail(f"phone --knock {ip}:7788 {HOME}.localhost {code} 2>&1")
-    print("KNOCK", said)
+    knock(f"{ip}:7788", code)
     assert not session()["ownerExists"]
     # From this computer: somebody else's account is shown nothing.
     for who in ["nobody", "bob"]:
@@ -174,7 +179,7 @@ with subtest("a phone, and one that nobody let in"):
     boot = json.loads(by_phone(its["pages"], its["app"] + "/operations/bootstrap", "-H", f"Authorization: Bearer {its['token']}"))
     assert boot["signedIn"] is True, boot
     ip = desk.succeed("ip -4 -o addr show eth1").split()[3].split("/")[0]
-    print("KNOCK", other.fail(f"phone --knock {ip}:7788 {HOME}.localhost 2>&1"))
+    knock(f"{ip}:7788")
     # The home starts again under it: the phone finds it by itself.
     kill()
     door()

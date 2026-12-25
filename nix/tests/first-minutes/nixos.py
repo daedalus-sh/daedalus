@@ -19,8 +19,7 @@ door_answers()
 begun = time.monotonic()
 
 with subtest("nobody on the network can become its owner"):
-    knocked = other.fail(f"phone --knock {server_ip}:7788 {HOME}.localhost aaaaaaaa-aaaaaaaa-aaaaaaaa-aaaaaaaa 2>&1")
-    print("KNOCK " + knocked)
+    knock(f"{server_ip}:7788", "aaaaaaaa-aaaaaaaa-aaaaaaaa-aaaaaaaa")
     # Its page is there for the whole network, as on every server, and takes no owner without the code.
     ask = shlex.join(["curl", "-sk", "-m", "10", "-o", "/dev/null", "-w", "%{http_code}", "--resolve", f"{PAGES}:443:{server_ip}",
         "-H", f"origin: https://{PAGES}", "-H", "sec-fetch-site: same-origin", "-H", "content-type: application/json",

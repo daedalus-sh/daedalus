@@ -170,14 +170,17 @@ pub fn later(shared: &Arc<Shared>, stop: &Shutdown, why: &anyhow::Error) -> Resu
     Ok(())
 }
 
-/// Why, for a person.
-fn sentence(why: &anyhow::Error) -> String {
-    let full = why.chain().any(|e| {
+fn full(why: &anyhow::Error) -> bool {
+    why.chain().any(|e| {
         e.downcast_ref::<std::io::Error>()
             .is_some_and(|e| e.kind() == std::io::ErrorKind::StorageFull)
             || e.to_string().contains("disk is full")
-    });
-    match full {
+    })
+}
+
+/// Why, for a person.
+fn sentence(why: &anyhow::Error) -> String {
+    match full(why) {
         true => "The disk of this computer is full. Free some space: your home goes on by itself."
             .into(),
         false => format!("Your home does not start yet: {why:#}. It is tried again."),
@@ -212,7 +215,12 @@ pub fn start(shared: &Shared, path: &Path) -> Result<()> {
         !shared.link.linked() && shared.joins.view().is_none(),
         "this computer is joining a home: end that first"
     );
-    config::keep_home_at(path, LISTEN)?;
+    config::keep_home_at(path, LISTEN).map_err(|e| match full(&e) {
+        true => {
+            anyhow::anyhow!("The disk of this computer is full. Free some space, then start again.")
+        }
+        false => e,
+    })?;
     tracing::info!("home: started here");
     shared.stop.stop();
     Ok(())

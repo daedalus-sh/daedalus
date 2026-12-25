@@ -66,6 +66,13 @@ def phone(name="Ana's phone", machine=None, home=None):
     return json.loads(other.succeed("cat /tmp/phone"))
 
 
+def knock(address, *code):
+    """Somebody without a pass calls a home's one open port. The home answers, and lets nothing in."""
+    said = other.fail(shlex.join(["phone", "--knock", address, f"{HOME}.localhost", *code]) + " 2>&1")
+    print("KNOCK", said)
+    assert "GET /access/api/session: " in said, said
+
+
 def by_phone(door, url, *more):
     """What the phone gets at `url`, through one of its two ways."""
     way = f"http://{door['username']}:{door['password']}@127.0.0.1:{door['port']}"

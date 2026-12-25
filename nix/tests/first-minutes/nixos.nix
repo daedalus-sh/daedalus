@@ -16,7 +16,7 @@
   app,
 }:
 let
-  address = "192.168.1.3";
+  address = "192.168.1.4";
   # First on the runner's path, so its `nix` answers as well.
   rebuild =
     plans:
