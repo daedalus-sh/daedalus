@@ -964,8 +964,8 @@ true` is published as a draft, which no agent is offered: try it, then
 
 The Mac's bundle is put together by [`macos/package.sh`](macos/package.sh),
 codesigned (Developer ID, hardened runtime; identifiers
-`me.toscanini.daedalus-agent` and `me.toscanini.daedalus-agent-tray`, fixed
-for good), notarized and stapled, and checked as a Mac would; the secrets
+`me.toscanini.daedalus-agent`, `me.toscanini.daedalus-agent-linux` and
+`me.toscanini.daedalus-agent-tray`, fixed for good), notarized and stapled, and checked as a Mac would; the secrets
 are the `release` environment's `APPLE_*`. The PR check packages it signed
 ad hoc and runs the app's smoke test.
 

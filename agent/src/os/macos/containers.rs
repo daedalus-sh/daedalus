@@ -16,8 +16,8 @@ use daedalus_plan::places::Places;
 use super::linux::{Linux, Off};
 use crate::node::containers::calls::Call;
 use crate::node::containers::{
-    answers, dir, load, made, mint_secret, note_made, places, save, save_places, secret, secret_path,
-    switched_on, Look, Machine, Ready, State, BASE, FILES, PRIVATE,
+    answers, dir, load, made, mint_secret, note_made, places, save, save_places, secret,
+    secret_path, switched_on, Look, Machine, Ready, State, BASE, FILES, PRIVATE,
 };
 use crate::os::unix::look_at;
 use crate::util::Shutdown;
