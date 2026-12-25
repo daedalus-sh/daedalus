@@ -240,6 +240,12 @@ impl Server {
                 }
             }
             (&Method::GET, "/healthz") => plain(200, "text/plain", "ok"),
+            // For a person who opens the address.
+            (&Method::GET, "/") => plain(
+                200,
+                "text/plain",
+                "Two computers of one home meet here by a code. There is nothing to see.",
+            ),
             _ => match self.relay.answer(request).await {
                 Some(response) => response,
                 None => plain(404, "text/plain", "nothing here"),

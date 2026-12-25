@@ -279,12 +279,17 @@ fn the_figures_and_the_health_have_no_names() {
     assert!(a.is_ok() && b.is_ok());
     let get = |url: String| ureq::get(&url).call().unwrap().into_string().unwrap();
     assert_eq!(get(format!("{}/healthz", p.url)), "ok");
+    // One sentence for a person, and nothing else.
+    assert_eq!(
+        get(format!("{}/", p.url)),
+        "Two computers of one home meet here by a code. There is nothing to see."
+    );
     let figures = get(format!("http://{}/", p._running.metrics.unwrap()));
     assert!(figures.contains("meet_rooms_opened_total 1\n"), "{figures}");
     assert!(figures.contains("meet_rooms_joined_total 1\n"), "{figures}");
     assert!(!figures.contains(&home.public_key_hex()));
     // On the port the world reaches there are none.
-    for path in ["/metrics", "/", "/meet/v2/open"] {
+    for path in ["/metrics", "/meet/v2/open"] {
         assert!(ureq::get(&format!("{}{path}", p.url)).call().is_err());
     }
 }
