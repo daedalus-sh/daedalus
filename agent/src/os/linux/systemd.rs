@@ -621,7 +621,8 @@ mod tests {
 
     #[test]
     fn a_home_is_the_one_of_that_name_alone() {
-        let passwd = "root:x:0:0:root:/root:/bin/bash\nana:x:1000:1000:Ana,,,:/srv/ana:/bin/sh\nbroken\n";
+        let passwd =
+            "root:x:0:0:root:/root:/bin/bash\nana:x:1000:1000:Ana,,,:/srv/ana:/bin/sh\nbroken\n";
         assert_eq!(home_of(passwd, "ana"), Some("/srv/ana".into()));
         assert_eq!(home_of(passwd, "an"), None);
         assert_eq!(home_of(passwd, "broken"), None);

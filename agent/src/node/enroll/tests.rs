@@ -166,7 +166,9 @@ fn an_approved_machine_gets_a_tunnel_and_leaving_takes_it_down() {
     // Leaving, with the box out of reach: everything of it goes.
     std::fs::write(&f.policy, "{}").unwrap();
     s.link.set_status(|l| l.connected = false);
-    assert!(leave(&s, &f).unwrap().ends_with(STILL_LISTED));
+    assert!(leave(&s, &f)
+        .unwrap()
+        .ends_with(crate::remove::STILL_LISTED));
     assert_eq!(s.settings.raw_policy(), paths::node_policy(false, None));
     let allow = s.settings.allow();
     assert!(crate::core::allow::Entry::all().all(|e| !allow.permits(e)));
@@ -178,7 +180,7 @@ fn an_approved_machine_gets_a_tunnel_and_leaving_takes_it_down() {
     assert!(matches!(s.link.dialer(), Dialer::Direct));
     assert!(!s.link.keys().0.paired());
     // Left already is no error.
-    assert!(!leave(&s, &f).unwrap().contains(STILL_LISTED));
+    assert!(!leave(&s, &f).unwrap().contains(crate::remove::STILL_LISTED));
     let _ = std::fs::remove_dir_all(dir);
 }
 

@@ -156,10 +156,6 @@ fn install(
     ))
 }
 
-/// What a home that was not told goes on doing.
-pub const STILL_LISTED: &str =
-    "It lists this computer until you remove it there, in Computers.";
-
 /// `link.leave`: tell the controller, then forget the box (module
 /// doc). Logged out already is no error.
 pub fn leave(shared: &Shared, files: &Files) -> Result<String, ApiError> {
@@ -188,7 +184,7 @@ pub fn leave(shared: &Shared, files: &Files) -> Result<String, ApiError> {
     Ok(if told || !paired {
         "logged out: this computer no longer reaches your home".into()
     } else {
-        format!("Your home was not told. {STILL_LISTED}")
+        format!("Your home was not told. {}", crate::remove::STILL_LISTED)
     })
 }
 

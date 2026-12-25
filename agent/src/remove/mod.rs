@@ -612,6 +612,9 @@ pub fn say(line: &str) {
     let _ = writeln!(std::io::stdout(), "{line}");
 }
 
+/// What a home that was not told goes on doing.
+pub const STILL_LISTED: &str = "It lists this computer until you remove it there, in Computers.";
+
 /// The home forgets this computer. Empty: there was no home to tell.
 fn tell_home() -> String {
     if !paired() {
@@ -619,10 +622,7 @@ fn tell_home() -> String {
     }
     match call_within::<String>(&LocalRequest::LinkLeave, DEADLINE) {
         Ok(said) => said,
-        Err(e) => format!(
-            "Your home was not told ({e}). {}",
-            crate::node::enroll::STILL_LISTED
-        ),
+        Err(e) => format!("Your home was not told ({e}). {}", STILL_LISTED),
     }
 }
 
