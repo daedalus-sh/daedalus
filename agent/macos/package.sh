@@ -13,7 +13,9 @@
 #
 # Signing: with APPLE_SIGNING_IDENTITY set, Developer ID with the hardened
 # runtime and a timestamp — the service with its fixed identifier
-# (me.toscanini.daedalus-agent), then the bundle (its Info.plist's,
+# (me.toscanini.daedalus-agent), the program that runs the apps' small Linux
+# with its own (…-linux) and Apple's virtualization right (linux/helper.sh
+# compiles it here, for Apple silicon alone), then the bundle (its Info.plist's,
 # me.toscanini.daedalus-agent-tray), which the updater's fence and launchd's
 # records both key on; without it, ad hoc (a check's build: it runs, and
 # `codesign --verify` holds). With APPLE_API_KEY_PATH, APPLE_API_KEY_ID and
@@ -75,6 +77,9 @@ else
 fi
 codesign --force --options runtime "$stamp" --identifier me.toscanini.daedalus-agent \
   --sign "$identity" "$app/Contents/MacOS/daedalus-agent"
+linux="$app/Contents/MacOS/daedalus-agent-linux"
+"$here/linux/helper.sh" "$linux" "$identity" "$stamp"
+chmod 755 "$linux"
 codesign --force --options runtime "$stamp" --sign "$identity" "$app"
 codesign --verify --deep --strict --verbose=2 "$app"
 

@@ -254,6 +254,11 @@ jobs:
           grep -qx 'Identifier=me.toscanini.daedalus-agent' <<< "$said"
           said="$(codesign -dv "$app" 2>&1)"
           grep -qx 'Identifier=me.toscanini.daedalus-agent-tray' <<< "$said"
+          linux="$app/Contents/MacOS/daedalus-agent-linux"
+          said="$(codesign -dv --entitlements - --xml "$linux" 2>&1)"
+          grep -qx 'Identifier=me.toscanini.daedalus-agent-linux' <<< "$said"
+          grep -q com.apple.security.virtualization <<< "$said"
+          "$linux" state "$RUNNER_TEMP/none" | grep -q '"running":false'
           "$app/Contents/MacOS/daedalus-agent" version
           # The menu and the window built in the window server, then gone.
           DAEDALUS_AGENT_SMOKE=1 "$app/Contents/MacOS/daedalus-agent-tray"
@@ -494,7 +499,11 @@ jobs:
           codesign --verify --deep --strict --verbose=2 "$app"
           codesign --verify --strict -R "$(req me.toscanini.daedalus-agent-tray)" "$app"
           codesign --verify --strict -R "$(req me.toscanini.daedalus-agent)" "$app/Contents/MacOS/daedalus-agent"
-          for target in "$app" "$app/Contents/MacOS/daedalus-agent"; do
+          linux="$app/Contents/MacOS/daedalus-agent-linux"
+          codesign --verify --strict -R "$(req me.toscanini.daedalus-agent-linux)" "$linux"
+          said="$(codesign -d --entitlements - --xml "$linux" 2>&1)"
+          grep -q com.apple.security.virtualization <<< "$said"
+          for target in "$app" "$app/Contents/MacOS/daedalus-agent" "$linux"; do
             said="$(codesign -dv "$target" 2>&1)"
             grep -E '^(Identifier|TeamIdentifier|Timestamp|Runtime Version)=' <<< "$said"
             grep -qx "TeamIdentifier=$team" <<< "$said"

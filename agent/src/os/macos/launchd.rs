@@ -417,6 +417,10 @@ pub fn uninstall_app() -> Result<()> {
 /// The daemon stopped, both plists and the operator's record removed.
 fn remove_jobs_and_record() -> Result<()> {
     let _ = launchctl(&["bootout", &format!("system/{DAEMON_LABEL}")]);
+    // By the program beside this one, so before the app goes.
+    if let Err(e) = crate::node::containers::uninstall() {
+        println!("the apps it ran are not all removed: {e}");
+    }
     for p in [daemon_plist(), tray_plist()] {
         if p.exists() {
             std::fs::remove_file(&p).with_context(|| format!("removing {}", p.display()))?;
