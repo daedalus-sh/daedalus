@@ -19,6 +19,7 @@ import { Runners } from './jobs'
 import { Code, Details, type LineRow, Lines, Nothing, Wrong } from './kit'
 import { State } from './overview'
 import { dotOf } from './runs'
+import { ToolsHere } from './tools-here'
 import type { View } from './view'
 
 const RESTARTS = {
@@ -35,6 +36,7 @@ export function Work({ v }: { v: View }) {
   return (
     <>
       <Claude v={v} />
+      <ToolsHere v={v} />
       <Apps v={v} />
       <Runners v={v} />
       <Games v={v} />

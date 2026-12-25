@@ -3,7 +3,6 @@
 //! roster, the shot runner's ledger on disk, and T3 Code's status file.
 use super::super::machines;
 use super::super::reports::{self, date_parse, J};
-use super::gaming::answer;
 use super::{arr, b, field, items, n, o, pending_gap, s, text, Facts, Load, NULL};
 use crate::api::wire::ApiRequest;
 use std::path::{Path, PathBuf};

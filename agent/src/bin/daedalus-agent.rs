@@ -75,6 +75,7 @@ fn main() {
         // host/lib.sh `outcome` runs it, never a person.
         "outcome" => outcome(rest),
         "allow" => allow_cmd(rest),
+        "tools" => tools_cmd(rest),
         "containers" => containers_cmd(rest),
         // The agent in the small Linux of a Mac: its unit starts it.
         #[cfg(target_os = "linux")]
@@ -122,6 +123,8 @@ fn print_help() {
          update [--apply]     check the release feed now; --apply installs the release your home asks for, else the newest\n  \
          session              the Claude session without a tray; what the Linux user unit runs\n  \
          allow [on NAME | off NAME]\n                       what your home may use this computer for: nothing until it is\n                       switched on here; without words, the list (Windows: as an administrator)\n  \
+         tools                the tools of your home's list, as they stand here\n  \
+         tools pick NAME FILE | forget NAME\n                       which file a tool is on this computer, when it was not found\n  \
          containers on|off|status\n                       (Linux, macOS) whether this computer runs apps for your home, and which run\n  \
          containers check FILE | apply FILE | undo\n                       (Linux, macOS; root) a computer's plan: could it run, run it, go back\n  \
          containers place APP FOLDER [PATH]\n                       (Linux, macOS; root) where a folder of an app is kept, and on which disk;\n                       without PATH, with Daedalus again. Nothing is moved\n  \
@@ -692,6 +695,42 @@ fn update_cmd(args: &[String]) -> Result<()> {
 
 /// `allow`: what the server may have of this machine, switched by its owner
 /// (node/permit.rs). On Windows the file is written here, by an administrator.
+/// `tools`: how they stand here; `pick` and `forget` say which file a tool
+/// is, for the person who asks and at the computer alone.
+fn tools_cmd(args: &[String]) -> Result<()> {
+    use daedalus_agent::core::status::StatusDocument;
+    use daedalus_agent::ipc::local::call;
+    use daedalus_agent::tools::{pick, root};
+    config::load_for_user()?;
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (tool, file) = match words[..] {
+        [] | ["status"] => {
+            let Some(report) = call::<StatusDocument>(&LocalRequest::Status)?.tools else {
+                bail!("no session looked at them yet; sign in, and ask again in a moment");
+            };
+            for t in report.tools {
+                let ours = t.ours.map(|o| format!("{} (kept by Daedalus)", o.version));
+                let copies = t.copies.iter().map(|c| {
+                    let version = c.version.as_deref().unwrap_or("says no version");
+                    format!("{version} ({}) {}", c.how, c.path)
+                });
+                let all: Vec<_> = ours.into_iter().chain(copies).collect();
+                println!("{:<14} {:<14} {}", t.id, t.name, all.join("; "));
+                for why in t.problem.iter().chain(&t.doing) {
+                    println!("{:<14} {why}", "");
+                }
+            }
+            return Ok(());
+        }
+        ["pick", tool, file] => (tool, Some(std::path::absolute(file)?)),
+        ["forget", tool] => (tool, None),
+        _ => bail!("usage: daedalus-agent tools [pick NAME FILE | forget NAME]"),
+    };
+    pick(&root(), tool, file.as_deref()).map_err(anyhow::Error::msg)?;
+    println!("written down; it is looked at in a moment");
+    Ok(())
+}
+
 fn allow_cmd(args: &[String]) -> Result<()> {
     use daedalus_agent::core::allow::{Entry, View};
     use daedalus_agent::core::status::StatusDocument;
