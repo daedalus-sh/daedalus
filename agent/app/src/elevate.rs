@@ -7,8 +7,16 @@ use daedalus_agent::node::pair::{parse_pasted, Pairing};
 /// Pair this machine with the box a pasted line names. The paste is checked
 /// first, so only a fingerprint and a host:port reach the command line.
 pub fn pair(text: &str) -> Result<String, String> {
-    let p = parse_pasted(text).map_err(|e| format!("{e:#}"))?;
-    crate::os::pair_elevated(&agent_exe()?, &pair_args(&p), &p)
+    run(&parse_pasted(text).map_err(|e| format!("{e:#}"))?)
+}
+
+/// The same with the key and the address a meeting gave (meeting/join.rs).
+pub fn trust(key: &str, at: &str) -> Result<String, String> {
+    run(&Pairing::new(key, Some(at)).map_err(|e| format!("{e:#}"))?)
+}
+
+fn run(p: &Pairing) -> Result<String, String> {
+    crate::os::pair_elevated(&agent_exe()?, &pair_args(p), p)
         .map_err(|e| format!("Not paired: {e}"))
 }
 

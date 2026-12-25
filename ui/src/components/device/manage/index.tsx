@@ -2,6 +2,7 @@ import { useRouter } from '@tanstack/react-router'
 import { useState } from 'react'
 import { accessoryOf } from '../../../lib/agent/accessory'
 import { called } from '../../../lib/agent/updates'
+import { client } from '../../../lib/client'
 import type { Machine, MachinesData } from '../../../lib/dashboard/machines'
 import { num } from '../../../lib/format'
 import { osName } from '../../../lib/os-name'
@@ -14,18 +15,21 @@ import { deviceTo } from '../../shell/open'
 import { Button } from '../../ui/button'
 import { useAction } from '../../use-action'
 import { AccessRows, NoList, usePaired } from '../access'
-import { Details, type LineRow, Lines, Nothing, OpenRow, Setting, Wrong } from '../kit'
+import { Details, Fold, type LineRow, Lines, Nothing, OpenRow, Setting, Wrong } from '../kit'
 import { State } from '../overview'
 import { DevicePhoto } from '../photo'
 import { AddPhone } from './add-phone'
+import { AppCode } from './app-code'
 import { Approve } from './approve'
 import { Install } from './install'
 import { LetAppIn } from './let-app-in'
+import { Meet, useMeeting } from './meet'
 import { RotateKey, RotationState } from './rotate'
 import { SessionHostRestart, sessionHostRow } from './session-host'
 
-// Who may come in and how. A computer asks with one line and waits here with six digits; a phone,
-// or the app on a computer, uses a code. Both are let in with an owner's password.
+// Who may come in and how. All join by one code (meet.tsx) where the home has a meeting server.
+// Without it a computer asks with one line and waits here with six digits, and a phone, or the app
+// on a computer, uses a code of its own. Each is let in with an owner's password.
 
 /** Who waits, and who is here: what moves while one joins. */
 const standing = (d: MachinesData) =>
@@ -74,34 +78,60 @@ export function Manage({ d, app = null }: { d: MachinesData; app?: string | null
       {waiting.map((m) => (
         <Waiting key={m.pending?.id} m={m} d={d} />
       ))}
-      {!asking && (
-        <div className="mb-11 grid gap-x-14 gap-y-11 @min-[56rem]/page:grid-cols-2">
-          <section data-place="computers/manage#A computer" className="min-w-0">
-            <h2 className="m-0 mb-1 text-section">A computer</h2>
-            <Install controller={d.controller} />
-          </section>
-          <section data-place="computers/manage#A phone or tablet" className="min-w-0">
-            <h2 className="m-0 mb-1 text-section">A phone, or the app</h2>
-            <p className="m-0 mb-4 text-body text-muted-foreground">
-              Its key is made on it and never leaves it.
-            </p>
-            <NoList why={paired.why} path={PATH} />
-            {paired.list !== null && (
-              <AddPhone
-                tunnels={paired.list.tunnels}
-                joining={paired.list.joining}
-                people={paired.people}
-                onChanged={paired.load}
-              />
-            )}
-          </section>
-        </div>
-      )}
+      {!asking && <Add d={d} paired={paired} />}
       {d.listError !== null && <Wrong>The list could not be read: {d.listError}</Wrong>}
       <Joined d={d} phones={paired.list?.phones ?? null} />
       <Rest d={d} paired={paired} />
       <Unanswered d={d} />
       <Door d={d} />
+    </>
+  )
+}
+
+/** By a code, where the home has one; else, and folded under it, by the ways that need none. */
+function Add({ d, paired }: { d: MachinesData; paired: ReturnType<typeof usePaired> }) {
+  const { m, set } = useMeeting(paired.why !== 'owner')
+  const joining = paired.list?.joining?.state
+  const ways = (
+    <div className="grid gap-x-14 gap-y-11 @min-[56rem]/page:grid-cols-2">
+      <section data-place="computers/manage#A computer" className="min-w-0">
+        <h2 className="m-0 mb-1 text-section">A computer</h2>
+        <Install controller={d.controller} />
+      </section>
+      <section data-place="computers/manage#A phone or tablet" className="min-w-0">
+        <h2 className="m-0 mb-1 text-section">A phone, or the app</h2>
+        <p className="m-0 mb-4 text-body text-muted-foreground">
+          Its key is made on it and never leaves it.
+        </p>
+        <NoList why={paired.why} path={PATH} />
+        {paired.list !== null && (
+          <AddPhone
+            tunnels={paired.list.tunnels}
+            joining={paired.list.joining}
+            people={paired.people}
+            onChanged={paired.load}
+          />
+        )}
+      </section>
+    </div>
+  )
+  const folded = (
+    <Fold
+      title="Add one without a code"
+      className="mb-11"
+      open={joining === 'open' || joining === 'waiting' || joining === 'approved'}
+    >
+      <div className="mt-4">{ways}</div>
+    </Fold>
+  )
+  const plain = <div className="mb-11">{ways}</div>
+  if (client.computer !== null)
+    return <AppCode computer={client.computer} on={folded} off={plain} />
+  if (m === null || !m.on) return plain
+  return (
+    <>
+      <Meet now={m.now} set={set} />
+      {folded}
     </>
   )
 }

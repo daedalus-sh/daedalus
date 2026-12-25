@@ -141,6 +141,12 @@
           "markdownDescription": "Enables the bootstrap command without any pre-configured scope."
         },
         {
+          "description": "Enables the code command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-code",
+          "markdownDescription": "Enables the code command without any pre-configured scope."
+        },
+        {
           "description": "Enables the computer command without any pre-configured scope.",
           "type": "string",
           "const": "allow-computer",
@@ -175,6 +181,12 @@
           "type": "string",
           "const": "deny-bootstrap",
           "markdownDescription": "Denies the bootstrap command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the code command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-code",
+          "markdownDescription": "Denies the code command without any pre-configured scope."
         },
         {
           "description": "Denies the computer command without any pre-configured scope.",

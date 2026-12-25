@@ -2,7 +2,7 @@ import { useEffect, useId, useState } from 'react'
 import { type Person, post, session } from '../../../lib/browser-sign-in'
 import { copyText } from '../../../lib/copy-text'
 import { isRecord } from '../../../lib/is-record'
-import { type Joining, LEVEL_OPTIONS, type Level, qrPath } from '../../../lib/phones'
+import { type Joining, LEVEL_OPTIONS, type Level } from '../../../lib/phones'
 import { FIELD } from '../../access/frame'
 import { Until } from '../../ago'
 import { ASIDE, Band, CONTROL_H, ERROR_NOTE, FIELD_LABEL, NOTE_SHOWN } from '../../settings/shared'
@@ -10,6 +10,7 @@ import { Button } from '../../ui/button'
 import { Input } from '../../ui/input'
 import { Picker } from '../../ui/picker'
 import { useAction } from '../../use-action'
+import { Qr } from './qr'
 
 // How a phone, or the app on a computer, joins: a code to scan or paste, six digits to compare and an
 // owner's password. The controller holds every rule (agent/src/service/web/access/phones.rs). The
@@ -174,20 +175,10 @@ function Code({
   onChanged: () => Promise<void>
 }) {
   const { run, busy, error, notice, what } = useAction()
-  const { size, d } = qrPath(link)
   return (
     <Band>
       <div className="flex flex-wrap items-start gap-x-5 gap-y-3">
-        <svg
-          role="img"
-          aria-label="The code to scan"
-          viewBox={`0 0 ${String(size)} ${String(size)}`}
-          shapeRendering="crispEdges"
-          className="size-64 flex-none rounded-xl"
-        >
-          <rect width={size} height={size} fill="#fff" />
-          <path d={d} fill="#000" />
-        </svg>
+        <Qr text={link} />
         <div className={BODY}>
           <p className={NOTE_SHOWN}>
             <b className="font-medium text-foreground">Do this at home, on the same Wi-Fi.</b> After

@@ -6,6 +6,10 @@ use daedalus_agent::core::logring;
 use daedalus_agent::ipc::local::{
     call, call_within, AllowParams, ApplyParams, LocalRequest, SwitchParams, DEADLINE,
 };
+use daedalus_agent::meeting::{
+    join::{is_code, AnswerParams, CodeParams, Stage, View as Meet},
+    ShowParams,
+};
 use daedalus_agent::node::settings::{Key, View};
 use daedalus_agent::VERSION;
 use serde::Deserialize;
@@ -45,6 +49,12 @@ pub fn read(app: &App, after: &After) -> Value {
         Ok(d) => (None, d),
         Err(e) => (Some(e), Value::Null),
     };
+    // Null while it joins nothing.
+    let meet = if app.smoke || error.is_some() {
+        None
+    } else {
+        call::<Option<Meet>>(&LocalRequest::JoinView).unwrap_or_default()
+    };
     let may_change = serde_json::from_value::<View>(dashboard["status"]["settings"].clone())
         .is_ok_and(|s| crate::model::may_change_here(&s));
     json!({
@@ -62,6 +72,7 @@ pub fn read(app: &App, after: &After) -> Value {
         "prefs": app.prefs(),
         "device": app.device.way().map(|w| json!({"host": w.origin.host_str()})),
         "joining": app.device.joining(),
+        "meet": meet,
         "boxUrl": app.box_url(),
     })
 }
@@ -120,6 +131,14 @@ pub enum Asked {
         tunnel: bool,
     },
     CancelJoin,
+    /// Whether the home a code led to is theirs.
+    Answer {
+        mine: bool,
+    },
+    /// Both said yes: an administrator makes this computer trust that home.
+    FinishJoin,
+    /// Stop meeting a home, or put away how it came out.
+    EndMeet,
     Quit,
 }
 
@@ -185,6 +204,11 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
             app.open_box(&format!("{}?{}", to.path(), to.query().unwrap_or_default()));
         }
         Asked::CancelJoin => app.device.cancel(),
+        Asked::Answer { mine } => {
+            return switch(&LocalRequest::JoinAnswer(AnswerParams { mine }));
+        }
+        Asked::FinishJoin => return finish().map(Some),
+        Asked::EndMeet => return switch(&LocalRequest::JoinEnd),
         Asked::Quit => crate::quit(handle),
     }
     Ok(None)
@@ -218,12 +242,37 @@ fn show_status() -> Result<(), String> {
     Ok(())
 }
 
-/// The one box to join, in either of the two texts the box gives: a device's
-/// link lets this app in, a pairing line joins the computer itself.
+/// The home's code, to type on another computer or scan with a phone; with no
+/// `show`, only whether there can be one. Matches `Shown` in computer.ts.
+pub fn code(show: bool) -> Result<Value, String> {
+    call_within(&LocalRequest::Code(ShowParams { show }), DEADLINE).map_err(|e| e.to_string())
+}
+
+/// What the meeting left: the home's key and address, as `pair` takes them.
+fn finish() -> Result<String, String> {
+    let view: Option<Meet> = call(&LocalRequest::JoinView).map_err(|e| e.to_string())?;
+    let home = view
+        .filter(|v| v.stage == Stage::Joined)
+        .and_then(|v| v.home)
+        .ok_or("nothing to finish: enter a new code")?;
+    let said = crate::elevate::trust(&home.key, &home.at)?;
+    // The service may be starting again under its new key.
+    let _ = call::<()>(&LocalRequest::JoinEnd);
+    Ok(said)
+}
+
+/// The one field, for each text a home gives: its code joins this computer, a
+/// device's link lets this app in, a line with a key joins the computer too.
 pub fn join(app: &App, text: &str, tunnel: bool) -> Result<Option<String>, String> {
     let text = text.trim();
     if text.starts_with("daedalus://") {
         return app.device.join(text, tunnel && cfg!(unix)).map(|()| None);
+    }
+    if is_code(text) {
+        let code = text.to_string();
+        return call::<()>(&LocalRequest::JoinBegin(CodeParams { code }))
+            .map(|()| None)
+            .map_err(|e| format!("Not joined: {e}"));
     }
     crate::elevate::pair(text).map(Some)
 }
@@ -260,6 +309,15 @@ mod tests {
             })
         ));
         assert!(matches!(read(r#"{"do":"log_out"}"#), Ok(Asked::LogOut)));
+        assert!(matches!(
+            read(r#"{"do":"answer","mine":true}"#),
+            Ok(Asked::Answer { mine: true })
+        ));
+        assert!(matches!(
+            read(r#"{"do":"finish_join"}"#),
+            Ok(Asked::FinishJoin)
+        ));
+        assert!(matches!(read(r#"{"do":"end_meet"}"#), Ok(Asked::EndMeet)));
         assert!(read(r#"{"do":"allow","entry":"everything","on":true}"#).is_err());
         assert!(read(r#"{"do":"run","path":"/bin/sh"}"#).is_err());
         assert!(read(r#"{"do":"open_box","path":"/","url":"x"}"#).is_err());

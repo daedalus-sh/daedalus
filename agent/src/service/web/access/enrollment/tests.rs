@@ -15,7 +15,7 @@ use std::{
     sync::atomic::{AtomicUsize, Ordering},
 };
 
-pub(in crate::service::web::access) struct Scratch(PathBuf);
+pub(in crate::service::web::access) struct Scratch(pub(in crate::service::web::access) PathBuf);
 impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);

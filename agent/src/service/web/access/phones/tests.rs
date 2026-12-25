@@ -16,6 +16,8 @@ use daedalus_core::{
 use hyper::Request;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+mod meeting;
+
 const ORIGIN: &str = "https://box.example.org";
 const PASSWORD: &str = "a long fixture password";
 
@@ -32,6 +34,7 @@ struct Fixture {
     people: Arc<People>,
     peers: Arc<Peers>,
     owner: Token,
+    server: Identity,
     _dir: Scratch,
 }
 
@@ -92,6 +95,7 @@ fn box_with(tunnels: bool) -> Result<Option<Fixture>> {
         people,
         peers,
         owner: owner.unwrap(),
+        server,
         _dir: dir,
     }))
 }
@@ -147,7 +151,10 @@ impl Fixture {
         Ok(serde_json::from_slice(&bytes).unwrap())
     }
     async fn scan(&self, ticket: Ticket, name: &str) -> Result<Phone, u16> {
-        let (id, tunnel) = (Identity::generate(), LocalKey::generate());
+        self.scan_as(Identity::generate(), ticket, name).await
+    }
+    async fn scan_as(&self, id: Identity, ticket: Ticket, name: &str) -> Result<Phone, u16> {
+        let tunnel = LocalKey::generate();
         let (ask, asking) = ticket.ask();
         let shown: Shown = self.phone(ASK, &ask).await?;
         let (claim, claiming) = asking

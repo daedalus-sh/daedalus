@@ -1,11 +1,11 @@
 //! The Daedalus desktop app: the box's own screens in a window, and a small
 //! menu. The background service is another process, and runs without it.
 //!
-//! The page holds no key. It has five commands: what may be done here
+//! The page holds no key. Its commands: what may be done here
 //! (`bootstrap`), an action by its declared name (`act`), both also from what
-//! was kept (keep.rs), this computer
-//! (`computer`, `ask_computer`), and joining a box (`join`). Rust adds who
-//! this device is, and the box decides what it may do.
+//! was kept (keep.rs), this computer (`computer`, `ask_computer`, `report`),
+//! joining a home (`join`), and that home's code for others (`code`). Rust
+//! adds who this device is, and the home decides what it may do.
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod backing;
@@ -128,6 +128,7 @@ fn run() -> Result<()> {
             computer,
             ask_computer,
             join,
+            code,
             report
         ])
         .register_asynchronous_uri_scheme_protocol("box", |ctx, req, answer| {
@@ -300,7 +301,7 @@ fn set_prefs(app: &AppHandle, state: &App, c: &prefs::Change) -> Result<(), Stri
     prefs::save(&p).map_err(|e| format!("Not saved: {e:#}"))
 }
 
-// ── the page's six commands ─────────────────────────────────────────────
+// ── the page's commands ─────────────────────────────────────────────
 
 /// Off the event loop: each of these waits on a socket or a person.
 async fn apart<T: Send + 'static>(
@@ -369,6 +370,11 @@ async fn ask_computer(app: AppHandle, what: machine::Asked) -> Result<Option<Str
 #[tauri::command]
 async fn join(app: AppHandle, text: String, tunnel: bool) -> Result<Option<String>, String> {
     apart(move || machine::join(&app.state(), &text, tunnel)).await
+}
+
+#[tauri::command]
+async fn code(show: bool) -> Result<Value, String> {
+    apart(move || machine::code(show)).await
 }
 
 /// `box://localhost/<route, encoded once>`: one of the box's pictures.

@@ -318,14 +318,17 @@ export const PLACE = (group: string) => `device/settings#${group}`
 export function Fold({
   title,
   className,
+  open,
   children,
 }: {
   title: ReactNode
   className?: string
+  /** Held open while something in it goes on. */
+  open?: boolean
   children: ReactNode
 }) {
   return (
-    <details className={cn('group/fold text-ui', className)}>
+    <details open={open} className={cn('group/fold text-ui', className)}>
       <summary className="-ml-0.5 inline-flex min-h-8 cursor-pointer list-none items-center gap-1 rounded-sm text-muted-foreground transition-colors duration-[120ms] hover:text-foreground max-rail:min-h-11 [&::-webkit-details-marker]:hidden">
         <ChevronRight
           aria-hidden="true"

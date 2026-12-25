@@ -1,6 +1,6 @@
 // The desktop app (agent/app). The page holds no key: it names an action, and
 // the app's own side adds who this device is and sends it.
-import type { ThisComputer } from './computer.ts'
+import type { ShownCode, ThisComputer } from './computer.ts'
 import { keptBy, read, type Said, until } from './said.ts'
 import type { Client } from './types.ts'
 
@@ -67,6 +67,7 @@ export function desktop(): Client | null {
       read: (after) => invoke<ThisComputer>('computer', { after }),
       report: () => invoke('report'),
       ask: (what) => invoke<string | null>('ask_computer', { what }),
+      code: (show) => invoke<ShownCode>('code', { show }),
       join: (text, tunnel) => invoke<string | null>('join', { text, tunnel }),
     },
     phone: null,

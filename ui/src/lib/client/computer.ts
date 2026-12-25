@@ -22,7 +22,26 @@ export type ThisComputer = {
     | { step: 'asking' }
     | { step: 'waiting'; digits: string }
     | { step: 'failed'; why: string }
+  /** A home it was told a code of; null while there is none. */
+  meet: MeetView | null
   boxUrl: string | null
+}
+
+/** Matches `View` in agent/src/meeting/join.rs. */
+export type MeetView = {
+  stage: 'looking' | 'met' | 'waiting' | 'joined' | 'ended'
+  home?: { name: string; key: string; at: string }
+  why?: string
+}
+
+/** The home's code, and whether it can have one now. Matches `Shown` in agent/src/meeting/mod.rs. */
+export type ShownCode = {
+  on: boolean
+  /** To type, and to scan; `until` is Unix seconds. */
+  code?: string
+  link?: string
+  until?: number
+  why?: string
 }
 
 /** All that may be asked here: a fixed list on the other side too. */
@@ -37,6 +56,8 @@ export type Ask =
   | { do: 'open_url'; url: string }
   /** The server's page that lets this app in, in the browser, which sends its link back. */
   | { do: 'let_in'; tunnel: boolean }
+  /** Whether the home its code led to is theirs. */
+  | { do: 'answer'; mine: boolean }
   /** A zip, in base64: saved with the downloads. */
   | { do: 'save_report'; data: string }
   | {
@@ -53,6 +74,8 @@ export type Ask =
         | 'uninstall'
         | 'forget_device'
         | 'cancel_join'
+        | 'finish_join'
+        | 'end_meet'
         | 'quit'
     }
 
@@ -63,6 +86,8 @@ export type Computer = {
   report(): Promise<{ name: string; text: string }[]>
   /** Words to show, if any. Rejects with why not. */
   ask(what: Ask): Promise<string | null>
+  /** The home's code, for another computer or a phone; without `show`, only whether there can be one. */
+  code(show: boolean): Promise<ShownCode>
   /** The one text the box gives, to let this app or this computer in. */
   join(text: string, tunnel: boolean): Promise<string | null>
 }

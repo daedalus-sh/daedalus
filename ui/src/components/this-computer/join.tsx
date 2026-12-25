@@ -8,6 +8,7 @@ import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Switch } from '../ui/switch'
 import { OwnTheme } from './frame'
+import { Meet } from './meet'
 import { Said } from './said'
 import { type Here, useComputer } from './use-computer'
 import { canSignIn, isJoined, linkWords } from './words'
@@ -19,6 +20,7 @@ export function Join() {
 
 function JoinPage({ computer }: { computer: Computer }) {
   const { here, said } = useComputer(computer)
+  const meeting = here !== null && here.c.meet !== null && here.c.meet.stage !== 'ended'
   return (
     <main
       className="grid min-h-dvh place-items-center bg-background px-6 py-10 text-foreground"
@@ -28,14 +30,15 @@ function JoinPage({ computer }: { computer: Computer }) {
       {here !== null && (
         <div className="grid w-full max-w-[30rem] gap-6">
           <img src="/icon.svg" alt="" className="size-14" />
-          <div>
-            <h1 className="m-0 text-sub">Join your home</h1>
-            <p className="m-0 mt-2 text-body text-muted-foreground">
-              On another computer, open Daedalus, then Computers › Add and manage. Add{' '}
-              {here.c.dashboard?.status.hostname ?? 'this computer'}, and paste here what it gives
-              you.
-            </p>
-          </div>
+          {!meeting && (
+            <div>
+              <h1 className="m-0 text-sub">Join your home</h1>
+              <p className="m-0 mt-2 text-body text-muted-foreground">
+                Where your home is open, go to Computers › Add and manage, and enter here the code
+                it shows.
+              </p>
+            </div>
+          )}
           <JoinForm here={here} />
         </div>
       )}
@@ -83,6 +86,7 @@ export function JoinForm({ here }: { here: Here }) {
         </div>
       </div>
     )
+  if (c.meet !== null && c.meet.stage !== 'ended') return <Meet here={here} meet={c.meet} />
   if (canSignIn(c) && !byHand)
     return (
       <div className="flex flex-col items-start gap-4">
@@ -113,7 +117,7 @@ export function JoinForm({ here }: { here: Here }) {
         </p>
       )}
       <label htmlFor={field} className="flex flex-col gap-2 text-ui text-muted-foreground">
-        What your home gave you
+        The code, or what your home gave you
         <Input
           id={field}
           value={text}
@@ -137,6 +141,7 @@ export function JoinForm({ here }: { here: Here }) {
         <OpenManage here={here} />
       </div>
       {c.joining?.step === 'failed' && <p className={ERROR_NOTE}>{c.joining.why}</p>}
+      {c.meet?.why !== undefined && <p className={ERROR_NOTE}>It did not join: {c.meet.why}.</p>}
     </form>
   )
 }
