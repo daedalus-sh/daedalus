@@ -19,6 +19,8 @@ pub mod inventory;
 pub mod jobs;
 pub mod line;
 pub mod link;
+/// What the home asks on the line: an app, or the models here.
+pub mod models;
 pub mod pair;
 /// What this machine allows, switched at the machine.
 pub mod permit;

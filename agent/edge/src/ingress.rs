@@ -56,15 +56,21 @@ fn probe(socket: &std::path::Path, host: &str) -> io::Result<()> {
 }
 
 pub fn run() -> io::Result<()> {
+    carry(SOCKET, 64, IDLE)
+}
+
+/// Carries every connection to this container's port to one socket of the
+/// controller, `slots` at once.
+pub(crate) fn carry(socket: &'static str, slots: usize, idle: Duration) -> io::Result<()> {
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()?
-        .block_on(serve())
+        .block_on(serve(socket, slots, idle))
 }
 
-async fn serve() -> io::Result<()> {
+async fn serve(socket: &'static str, slots: usize, idle: Duration) -> io::Result<()> {
     let listener = TcpListener::bind(("0.0.0.0", 8080)).await?;
-    let slots = Arc::new(Semaphore::new(64));
+    let slots = Arc::new(Semaphore::new(slots));
     loop {
         // An accept error (EMFILE, ENFILE, ENOBUFS, a reset connection) is
         // about one connection or a passing shortage, never the listener:
@@ -83,8 +89,8 @@ async fn serve() -> io::Result<()> {
         tokio::spawn(async move {
             let _slot = slot;
             let _ = timeout(Duration::from_secs(3600), async {
-                let mut upstream = UnixStream::connect(SOCKET).await?;
-                relay(&mut client, &mut upstream, IDLE).await
+                let mut upstream = UnixStream::connect(socket).await?;
+                relay(&mut client, &mut upstream, idle).await
             })
             .await;
         });

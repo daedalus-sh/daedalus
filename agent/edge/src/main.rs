@@ -8,6 +8,7 @@ mod feed;
 mod host;
 mod ingress;
 mod listener;
+mod models;
 mod modules;
 mod outbound;
 mod registration;
@@ -73,6 +74,9 @@ fn main() -> io::Result<()> {
     if role.as_deref() == Some("--check-sources") {
         return UnixStream::connect(sources::SOCKET).map(drop);
     }
+    if role.as_deref() == Some("--check-models") {
+        return models::check();
+    }
     if role.as_deref() == Some("--check-feeds") {
         return feed::live::check();
     }
@@ -92,6 +96,7 @@ fn main() -> io::Result<()> {
         Some("--deploy-reporter") => Some(reporting::daemon),
         Some("--deploy-reader") => Some(deploy::daemon),
         Some("--sources-reader") => Some(sources::daemon),
+        Some("--models") => Some(models::run),
         Some("--runner-reader") => Some(runners::daemon),
         Some("--metrics-reader") => Some(daily::daemon),
         _ => None,

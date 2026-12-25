@@ -252,6 +252,11 @@ impl ControllerDoors {
         super::web::runners::live::start();
         let webhook = super::webhook::start(ready)?;
         let scheduler = super::web::deploy::scheduler::Worker::start(ready)?;
+        // The names given to computers, before the sync writes where they are.
+        super::web::nodes::answers::start(
+            shared.controller.as_ref().and_then(|c| c.nodes.as_ref()),
+            &paths::data_dir(),
+        );
         // The gateway sync, run here.
         super::web::nodes::gateway::start();
         // Where nix names a web socket, the private UI is behind it: a

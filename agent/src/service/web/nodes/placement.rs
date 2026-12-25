@@ -37,15 +37,20 @@ use super::super::machine_writes::{write_box_subgen, write_model_policy, Grant, 
 use super::super::machines::{api, call, with_reader};
 use super::super::operations::{ignored, input, output, Context, OpError, Reply};
 use super::box_providers::value_of;
+use super::answers;
 use super::gateway::{inputs, site_dir, stored_bindings, with_store, Http, Inputs};
 use super::{light, rows};
 use crate::api::wire::{ApiRequest, NodesBind, NodesTableRow, NodesWriteFile};
 use crate::controller::api::Api;
 use crate::controller::decisions::exec::gateway as slot;
+use crate::controller::models::Last;
 use crate::integrations::{find, ALL};
-use daedalus_controller_core::litellm::{offers, permits, Gateway, Policies, Row, Summary};
+use daedalus_controller_core::litellm::{
+    offers, permits, Gateway, Model, Policies, Read, Row, Summary,
+};
+use daedalus_controller_core::models::{Candidate, Not};
 use daedalus_controller_core::nodes_file::base_of;
-use daedalus_controller_core::render::nodes::{Binding, Bindings};
+use daedalus_controller_core::render::nodes::{Binding, Bindings, Computer, COMPUTERS};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 use std::borrow::Cow;
@@ -255,6 +260,22 @@ struct AliasOut {
     /// the writer waits for).
     conflict: Option<String>,
     offers: Vec<OfferOut>,
+    /// The computers it was given to, in the person's order, as they are now.
+    computers: Vec<ComputerOut>,
+    /// Who answered the last request, and why it.
+    last: Option<Last>,
+}
+
+/// A computer that may answer for a name.
+#[derive(Serialize, Clone, PartialEq, Debug)]
+#[serde(rename_all = "camelCase")]
+struct ComputerOut {
+    #[serde(flatten)]
+    target: Target,
+    /// Why it cannot answer now; null: it can, or that is not known here.
+    not: Option<&'static str>,
+    /// How its wake-up call goes.
+    waking: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -266,6 +287,8 @@ struct GatewayOut {
     /// Why the gateway's routes could not be read.
     error: Option<String>,
     last_sync: Option<Summary>,
+    /// It asks this server which computer answers, for every request.
+    chooses: bool,
 }
 
 #[derive(Serialize)]
@@ -275,6 +298,8 @@ struct Out {
     machines: Vec<MachineOut>,
     gateway: GatewayOut,
     aliases: Vec<AliasOut>,
+    /// The outside models a name may turn to.
+    outside: Vec<String>,
     kept: Vec<Kept>,
 }
 
@@ -324,6 +349,9 @@ struct Seen {
     built: Bindings,
     /// What the last sync left undone, by alias.
     waits: HashMap<String, String>,
+    /// The computers of each name, as the choice sees them now; none on a
+    /// server that does not choose.
+    live: HashMap<String, Vec<Candidate>>,
 }
 
 async fn built_bindings(export: Option<&Path>) -> Bindings {
@@ -384,7 +412,9 @@ async fn seen(ctx: &Context) -> Result<Seen, OpError> {
             Err(_) => (true, vec![], Some("the gateway could not be asked".into())),
         },
     };
+    let live = tokio::task::spawn_blocking(answers::live).await;
     Ok(Seen {
+        live: live.unwrap_or_default(),
         read,
         held,
         gateway_error,
@@ -505,6 +535,32 @@ fn features(seen: &Seen) -> Vec<FeatureOut> {
         .collect()
 }
 
+impl Seen {
+    fn read_of(&self, c: &Computer) -> Option<&Read> {
+        let mine = |r: &&Read| r.provider.machine == c.machine && r.provider.kind == c.kind;
+        self.read.reads.iter().find(mine)
+    }
+}
+
+impl From<Computer> for Target {
+    fn from(c: Computer) -> Self {
+        Self {
+            machine: c.machine,
+            kind: c.kind,
+            model: c.model,
+        }
+    }
+}
+impl From<Target> for Computer {
+    fn from(t: Target) -> Self {
+        Self {
+            machine: t.machine,
+            kind: t.kind,
+            model: t.model,
+        }
+    }
+}
+
 fn policies_of<'a>(seen: &'a Seen, machine: &str, kind: &str) -> Option<&'a Policies> {
     seen.read.policies.get(&format!("{machine}/{kind}"))
 }
@@ -598,17 +654,16 @@ fn aliases(seen: &Seen) -> Vec<AliasOut> {
                 .map(|(_, o)| o.clone())
                 .collect();
             let (revision, binding, pending) = stored(seen, &alias);
+            let live = seen.live.get(&alias);
+            let mut computers = vec![];
             if let Some(b) = &binding {
-                let target = b.machine.clone().map(|machine| Target {
-                    machine,
-                    kind: b.kind.clone(),
-                    model: b.model.clone(),
-                });
+                computers = b.computers().into_iter().map(|c| now(c.into(), live)).collect();
+                let target = computers.first().map(|c| c.target.clone());
                 for o in &mut mine {
-                    o.offer &= Some(o.target()) == target;
+                    o.offer &= computers.iter().any(|c| c.target == o.target());
                 }
                 let serving = active.as_ref().and_then(|a| a.target.clone()) == target;
-                chosen = target.filter(|t| {
+                let direct = |t: &Target| {
                     seen.read.reads.iter().any(|r| {
                         let p = &r.provider;
                         let policies = policies_of(seen, &p.machine, &p.kind);
@@ -617,6 +672,10 @@ fn aliases(seen: &Seen) -> Vec<AliasOut> {
                             && permits(p, policies, &t.model, &alias)
                             && (r.reading.reachable || !serving)
                     })
+                };
+                chosen = target.filter(|t| match live {
+                    Some(all) => all.iter().any(|c| c.able.is_ok()),
+                    None => direct(t),
                 });
                 conflict = seen.waits.get(&alias).cloned();
             }
@@ -624,14 +683,27 @@ fn aliases(seen: &Seen) -> Vec<AliasOut> {
                 revision,
                 binding,
                 pending,
+                last: answers::router().and_then(|r| r.last(&alias)),
                 alias,
                 chosen,
                 active,
                 conflict,
                 offers: mine,
+                computers,
             }
         })
         .collect()
+}
+
+/// A computer of a name, as it is now.
+fn now(target: Target, live: Option<&Vec<Candidate>>) -> ComputerOut {
+    let mine = |c: &&Candidate| c.machine == target.machine && c.kind == target.kind;
+    let not = live.and_then(|all| all.iter().find(mine)?.able.err());
+    ComputerOut {
+        not: not.map(Not::words),
+        waking: answers::router().and_then(|r| r.waking(&target.machine)),
+        target,
+    }
 }
 
 /// One alias as this read sees it, also one no offer names yet.
@@ -648,6 +720,8 @@ fn alias_view(seen: &Seen, alias: &str) -> AliasOut {
             active: None,
             conflict: None,
             offers: vec![],
+            computers: vec![],
+            last: None,
         })
 }
 
@@ -668,8 +742,10 @@ pub(in super::super) fn get_entry(
                 configured: seen.configured,
                 error: seen.gateway_error.clone(),
                 last_sync: slot::last(),
+                chooses: answers::router().is_some(),
             },
             aliases: aliases(&seen),
+            outside: answers::outside_names(),
             kept: kept().await?,
         })
     })
@@ -681,10 +757,13 @@ pub(in super::super) fn get_entry(
 #[serde(deny_unknown_fields)]
 struct AssignIn {
     alias: String,
-    machine: String,
-    kind: String,
-    model: String,
     revision: u64,
+    /// All that may answer, the preferred one first.
+    computers: Vec<Computer>,
+    /// Wake one of them when none is awake.
+    wake: bool,
+    /// The outside model that answers when none of them can.
+    outside: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -728,15 +807,11 @@ fn entry_with(seen: &Seen, t: &Target, patch: &[(&str, Value)]) -> Value {
 
 /// What an alias goes back to when a move fails: its binding, else the
 /// machine whose route the sync gave it.
-fn before(view: &AliasOut) -> Option<Target> {
-    match &view.binding {
-        Some(b) => b.machine.clone().map(|machine| Target {
-            machine,
-            kind: b.kind.clone(),
-            model: b.model.clone(),
-        }),
-        None => view.active.as_ref().and_then(|a| a.target.clone()),
-    }
+fn before(view: &AliasOut) -> Option<Binding> {
+    view.binding.clone().or_else(|| {
+        let served = view.active.as_ref()?.target.clone()?;
+        Some(Binding::default().with(vec![served.into()]))
+    })
 }
 
 /// Make `t` offer its model with `entry`: the one machine write of a move.
@@ -781,61 +856,108 @@ fn current(seen: &Seen, view: &AliasOut, revision: u64) -> Result<(), &'static s
     Ok(())
 }
 
-/// The checks of an assignment; the target and its policy entry.
-fn assign_plan(seen: &Seen, a: &AssignIn, alias: &str) -> Result<(Target, Value), &'static str> {
-    let view = alias_view(seen, alias);
-    current(seen, &view, a.revision)?;
-    let target = Target {
-        machine: a.machine.clone(),
-        kind: a.kind.clone(),
-        model: a.model.clone(),
-    };
-    let read = seen
-        .read
-        .reads
-        .iter()
-        .find(|r| r.provider.machine == a.machine && r.provider.kind == a.kind)
-        .ok_or("That machine offers no such provider.")?;
-    if !read
-        .reading
-        .models
-        .iter()
-        .any(|m| m.id == a.model && m.downloaded)
-    {
-        return Err("That machine has not reported this model as downloaded.");
+/// One computer that is new to a name: whether it can take it, and the
+/// policy entry it needs.
+fn offer_plan(seen: &Seen, c: &Computer, alias: &str) -> Result<Value, &'static str> {
+    let read = seen.read_of(c);
+    let read = read.ok_or("That computer offers no such models.")?;
+    let has = |m: &&Model| m.id == c.model && m.downloaded;
+    if !read.reading.models.iter().any(|m| has(&m)) {
+        return Err("That computer has not reported this model as downloaded.");
     }
     if !read.provider.offered {
-        return Err(if a.machine == "box" {
+        return Err(if c.machine == "box" {
             "The home computer's own speech model is not offered. Turn it on under Computers › What each does first."
         } else {
             "Models are off on that computer. Turn them on under Computers › What each does first."
         });
     }
-    if a.machine != "box" && refuses(allow_of(seen.nodes.get(&a.machine)), &["providers"]) {
-        return Err("That machine's own settings refuse to host models.");
+    if c.machine != "box" && refuses(allow_of(seen.nodes.get(&c.machine)), &["providers"]) {
+        return Err("That computer's own settings refuse to answer with its models.");
     }
-    if a.machine == "box" && a.model != "whisper" {
-        return Err("This home's subgen serves one model.");
+    if c.machine == "box" && c.model != "whisper" {
+        return Err("Your home itself has one model.");
     }
-    let entry = entry_with(
-        seen,
-        &target,
-        &[("alias", json!(alias)), ("offer", json!(true))],
-    );
-    Ok((target, entry))
+    let patch = [("alias", json!(alias)), ("offer", json!(true))];
+    Ok(entry_with(seen, &c.clone().into(), &patch))
 }
 
-/// The binding change for `alias`, chosen from `expected`: to `to`, or
-/// withdrawn (kind and model kept from what it served).
-fn bind_of(alias: &str, expected: u64, to: Option<&Target>, was: (String, String)) -> NodesBind {
-    let (kind, model) = to.map_or(was, |t| (t.kind.clone(), t.model.clone()));
+/// The checks of an assignment: what it binds, and the policy entry of each
+/// computer that does not offer its model yet. One that had the name keeps
+/// it, whatever state it is in.
+fn assign_plan(
+    seen: &Seen,
+    a: &AssignIn,
+    alias: &str,
+    chooses: bool,
+) -> Result<(Binding, Vec<(Target, Value)>), &'static str> {
+    let view = alias_view(seen, alias);
+    current(seen, &view, a.revision)?;
+    if a.computers.is_empty() {
+        return Err("Choose a computer first.");
+    }
+    if !chooses && (a.computers.len() > 1 || a.wake || a.outside.is_some()) {
+        return Err("LiteLLM is not connected to this yet: a name can have one computer.");
+    }
+    let mut places = BTreeSet::new();
+    if !a.computers.iter().all(|c| places.insert((&c.machine, &c.kind))) || places.len() > COMPUTERS
+    {
+        return Err("Each computer can be there once, and there can be 16 of them.");
+    }
+    let had = view.binding.map(|b| b.computers()).unwrap_or_default();
+    let mut writes = vec![];
+    for c in &a.computers {
+        let allowed = || {
+            let read = seen.read_of(c)?;
+            let policies = policies_of(seen, &c.machine, &c.kind);
+            Some(permits(&read.provider, policies, &c.model, alias))
+        };
+        if had.contains(c) && allowed() != Some(false) {
+            continue;
+        }
+        writes.push((c.clone().into(), offer_plan(seen, c, alias)?));
+    }
+    // What a request for the name gets must not depend on who answers it.
+    let mode = |c: &Computer| {
+        let models = &seen.read_of(c)?.reading.models;
+        let known = policies_of(seen, &c.machine, &c.kind).and_then(|p| p.get(&c.model));
+        let typed = known.and_then(|p| p.mode.clone());
+        typed.or_else(|| Some(models.iter().find(|m| m.id == c.model)?.mode.clone()))
+    };
+    let modes: BTreeSet<_> = a.computers.iter().filter_map(mode).collect();
+    if modes.len() > 1 {
+        return Err("These models do different things, so one name cannot stand for both.");
+    }
+    if modes.contains("embedding") {
+        let same = |c: &Computer| c.model == a.computers[0].model;
+        if !a.computers.iter().all(same) {
+            return Err("What two different models of this kind answer cannot be compared: choose the same model on each computer.");
+        }
+        if a.outside.is_some() {
+            return Err("An outside model cannot stand in for this kind of model.");
+        }
+    }
+    let binding = Binding {
+        wake: a.wake,
+        outside: a.outside.clone(),
+        ..Binding::default()
+    };
+    Ok((binding.with(a.computers.clone()), writes))
+}
+
+/// The binding change for `alias`, chosen from `expected`; `to` without a
+/// machine withdraws it.
+fn bind_of(alias: &str, expected: u64, to: Binding) -> NodesBind {
     NodesBind {
         alias: alias.to_owned(),
         expected,
         floor: 0,
-        machine: to.map(|t| t.machine.clone()),
-        kind,
-        model,
+        machine: to.machine,
+        kind: to.kind,
+        model: to.model,
+        also: to.also,
+        wake: to.wake,
+        outside: to.outside,
     }
 }
 
@@ -932,26 +1054,28 @@ async fn record(actor: &str, mut bind: NodesBind) -> Result<Recorded, OpError> {
 /// revision).
 async fn bind_and_write(
     bind: NodesBind,
-    was: Option<Target>,
-    write: Option<(Target, Value)>,
+    was: Option<Binding>,
+    writes: Vec<(Target, Value)>,
 ) -> Reply {
     let (grant, api) = authority()?;
     let actor = grant.actor.clone().unwrap_or_else(|| "daedalus".into());
-    let served = (bind.kind.clone(), bind.model.clone());
-    let back = bind_of(&bind.alias, 0, was.as_ref(), served);
+    let nobody = Binding {
+        kind: bind.kind.clone(),
+        model: bind.model.clone(),
+        ..Binding::default()
+    };
+    let back = bind_of(&bind.alias, 0, was.unwrap_or(nobody));
     let revision = match record(&actor, bind).await? {
         Recorded::Done(r) => r,
         Recorded::Moved => return refuse(STALE),
         Recorded::Failed(why) => return refuse(&why),
     };
-    let offered = match write {
-        Some((t, entry)) => {
-            tokio::task::spawn_blocking(move || offer_target(&t, entry, &grant, &api))
-                .await
-                .map_err(|_| OpError::Failed)?
-        }
-        None => true,
-    };
+    let offered = tokio::task::spawn_blocking(move || {
+        let mut writes = writes.into_iter();
+        writes.all(|(t, entry)| offer_target(&t, entry, &grant, &api))
+    })
+    .await
+    .map_err(|_| OpError::Failed)?;
     if offered {
         slot::request();
         return output(&json!({"ok": true}));
@@ -983,20 +1107,35 @@ pub(in super::super) fn assign_entry(
         };
         let seen = seen(ctx).await?;
         let view = alias_view(&seen, &alias);
-        let (target, entry) = match assign_plan(&seen, &a, &alias) {
+        // Asked only when it changes: a service that is off now keeps its place.
+        let new = a.outside.as_ref().filter(|o| {
+            let had = view.binding.as_ref().and_then(|b| b.outside.as_ref());
+            had != Some(o)
+        });
+        if let Some(name) = new.cloned() {
+            let is = tokio::task::spawn_blocking(move || answers::is_outside(&name)).await;
+            if !is.unwrap_or(false) {
+                return refuse("No outside service of your home answers for that model.");
+            }
+        }
+        let chooses = answers::router().is_some();
+        let (to, writes) = match assign_plan(&seen, &a, &alias, chooses) {
             Ok(w) => w,
             Err(reason) => return refuse(reason),
         };
-        // Already bound there and offered, by the binding the writer follows.
+        // Already so and offered, by the binding the writer follows.
         let followed = with_store(|s| s.route(&alias)).ok().flatten();
-        if view.binding.is_some()
+        let same = Binding {
+            revision: view.revision,
+            ..to.clone()
+        };
+        if view.binding.as_ref() == Some(&same)
             && followed.is_some_and(|b| b.revision as u64 == view.revision)
-            && view.offers.iter().any(|o| o.offer && o.target() == target)
+            && writes.is_empty()
         {
             return output(&json!({"ok": true, "already": true}));
         }
-        let bind = bind_of(&alias, a.revision, Some(&target), Default::default());
-        bind_and_write(bind, before(&view), Some((target, entry))).await
+        bind_and_write(bind_of(&alias, a.revision, to), before(&view), writes).await
     })
 }
 
@@ -1028,17 +1167,22 @@ pub(in super::super) fn withdraw_entry(
                 })
                 .map(|t| (t.kind, t.model)),
         };
-        let Some(was) = was else {
+        let Some((kind, model)) = was else {
             return output(&json!({"ok": true, "already": true}));
         };
-        bind_and_write(bind_of(&alias, w.revision, None, was), None, None).await
+        let nobody = Binding {
+            kind,
+            model,
+            ..Binding::default()
+        };
+        bind_and_write(bind_of(&alias, w.revision, nobody), None, vec![]).await
     })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use daedalus_controller_core::litellm::{Model, Policy, Provider, Read, Reading, RowTag};
+    use daedalus_controller_core::litellm::{Policy, Provider, Reading, RowTag};
 
     fn read(machine: &str, offered: bool, models: &[&str]) -> Read {
         Read {
@@ -1090,6 +1234,25 @@ mod tests {
             bindings: Some(Bindings::new()),
             built: Bindings::new(),
             waits: HashMap::new(),
+            live: HashMap::new(),
+        }
+    }
+
+    fn on(machine: &str, model: &str) -> Computer {
+        Computer {
+            machine: machine.into(),
+            kind: "lemonade".into(),
+            model: model.into(),
+        }
+    }
+
+    fn give(computers: Vec<Computer>, revision: u64) -> AssignIn {
+        AssignIn {
+            alias: "qwen3-8b".into(),
+            revision,
+            computers,
+            wake: false,
+            outside: None,
         }
     }
 
@@ -1158,31 +1321,105 @@ mod tests {
         );
         let rev = alias_view(&seen, "qwen3-8b").revision;
         assert_eq!(rev, 0);
-        let ask = |machine: &str, revision: u64| AssignIn {
-            alias: "qwen3-8b".into(),
-            machine: machine.into(),
-            kind: "lemonade".into(),
-            model: M.into(),
-            revision,
+        let ask = |machine: &str, revision| give(vec![on(machine, M)], revision);
+        let plan = |a: &AssignIn| {
+            let (to, mut writes) = assign_plan(&seen, a, "qwen3-8b", false)?;
+            Ok::<_, &str>((to, writes.remove(0).1))
         };
         // Were c's write to fail, a, which serves it unbound, keeps it.
         let back = before(&alias_view(&seen, "qwen3-8b")).unwrap();
-        assert_eq!(back.machine, "a");
+        assert_eq!(back.machine.as_deref(), Some("a"));
         // The holder keeps its offer and its settings: the binding decides.
-        let (target, entry) = assign_plan(&seen, &ask("c", rev), "qwen3-8b").unwrap();
-        assert_eq!(target.machine, "c");
+        let (to, entry) = plan(&ask("c", rev)).unwrap();
+        assert_eq!(to.machine.as_deref(), Some("c"));
         assert_eq!(entry, json!({"alias": "qwen3-8b", "offer": true}));
-        let (_, kept) = assign_plan(&seen, &ask("a", rev), "qwen3-8b").unwrap();
+        let (_, kept) = plan(&ask("a", rev)).unwrap();
         assert_eq!(
             kept,
             json!({"alias": "qwen3-8b", "offer": true, "mode": "chat"})
         );
         // A stale revision, a refusing machine, a model not reported.
-        assert!(assign_plan(&seen, &ask("c", 7), "qwen3-8b").is_err());
-        assert!(assign_plan(&seen, &ask("b", rev), "qwen3-8b").is_err());
-        let mut other = ask("c", rev);
-        other.model = "gone".into();
-        assert!(assign_plan(&seen, &other, "qwen3-8b").is_err());
+        assert!(plan(&ask("c", 7)).is_err());
+        assert!(plan(&ask("b", rev)).is_err());
+        assert!(plan(&give(vec![on("c", "gone")], rev)).is_err());
+        assert!(plan(&give(vec![], rev)).is_err());
+    }
+
+    #[test]
+    fn several_computers_and_the_two_switches() {
+        const N: &str = "nomic-embed";
+        let mut reads = vec![read("a", true, &[M, N, "other"]), read("c", true, &[M, N, "other"])];
+        for r in &mut reads {
+            r.reading.models[1].mode = "embedding".into();
+            r.reading.models[2].mode = "embedding".into();
+        }
+        let mut seen = seen_of(reads, &[], vec![]);
+        let plan = |seen: &Seen, a: &AssignIn, chooses| assign_plan(seen, a, "qwen3-8b", chooses);
+        let mut both = give(vec![on("c", M), on("a", M)], 0);
+        // A gateway that does not come here serves one computer alone.
+        assert!(plan(&seen, &both, false).is_err());
+        (both.wake, both.outside) = (true, Some("openai/big".into()));
+        let (to, writes) = plan(&seen, &both, true).unwrap();
+        assert_eq!(to.computers(), both.computers);
+        assert!(to.wake && to.outside.as_deref() == Some("openai/big"));
+        assert_eq!(writes.len(), 2);
+
+        // Given: a switch moves while one sleeps and the other left its list,
+        // and nothing is written on them.
+        seen.bindings = Some(Bindings::from([(
+            "qwen3-8b".to_owned(),
+            Binding { revision: 1, ..to },
+        )]));
+        seen.read.reads[0].reading.reachable = false;
+        seen.read.reads[1].reading.models.clear();
+        (both.wake, both.revision) = (false, 1);
+        assert!(plan(&seen, &both, true).unwrap().1.is_empty());
+
+        // The same computer twice, two kinds of work, two models whose
+        // numbers do not compare.
+        let twice = give(vec![on("a", M), on("a", N)], 1);
+        assert!(plan(&seen, &twice, true).is_err());
+        seen.read.reads[1] = read("c", true, &[M, N, "other"]);
+        seen.read.reads[1].reading.models[1].mode = "embedding".into();
+        seen.read.reads[1].reading.models[2].mode = "embedding".into();
+        let mixed = give(vec![on("a", N), on("c", M)], 1);
+        assert!(plan(&seen, &mixed, true).unwrap_err().contains("different things"));
+        let apart = give(vec![on("a", N), on("c", "other")], 1);
+        assert!(plan(&seen, &apart, true).unwrap_err().contains("compared"));
+        let mut same = give(vec![on("a", N), on("c", N)], 1);
+        assert!(plan(&seen, &same, true).is_ok());
+        same.outside = Some("openai/big".into());
+        assert!(plan(&seen, &same, true).is_err());
+    }
+
+    #[test]
+    fn a_name_answers_while_one_of_its_computers_can() {
+        let mut seen = seen_of(
+            vec![read("a", true, &[M]), read("c", true, &[M])],
+            &[],
+            vec![held("qwen3-8b", "a", M)],
+        );
+        let to = Binding::default().with(vec![on("a", M), on("c", M)]);
+        seen.bindings = Some(Bindings::from([("qwen3-8b".to_owned(), to)]));
+        let live = |machine: &str, able| Candidate {
+            machine: machine.into(),
+            kind: "lemonade".into(),
+            model: M.into(),
+            name: machine.into(),
+            able,
+            waiting: 0,
+        };
+        let free = Ok(daedalus_controller_core::models::Memory::Free);
+        let all = vec![live("a", Err(Not::Asleep)), live("c", free)];
+        seen.live.insert("qwen3-8b".into(), all);
+        let v = alias_view(&seen, "qwen3-8b");
+        assert_eq!(v.chosen.as_ref().map(|t| t.machine.as_str()), Some("a"));
+        assert_eq!(v.computers[0].not, Some("is asleep or away"));
+        assert_eq!(v.computers[1].not, None);
+        assert!(v.offers.iter().all(|o| o.offer));
+        let none = vec![live("a", Err(Not::Asleep)), live("c", Err(Not::Left))];
+        seen.live.insert("qwen3-8b".into(), none);
+        assert!(alias_view(&seen, "qwen3-8b").chosen.is_none());
     }
 
     #[test]
@@ -1193,14 +1430,8 @@ mod tests {
             vec![],
         );
         let rev = alias_view(&seen, "qwen3-8b").revision;
-        let ask = AssignIn {
-            alias: "qwen3-8b".into(),
-            machine: "c".into(),
-            kind: "lemonade".into(),
-            model: M.into(),
-            revision: rev,
-        };
-        assert!(assign_plan(&seen, &ask, "qwen3-8b").is_err());
+        let ask = give(vec![on("c", M)], rev);
+        assert!(assign_plan(&seen, &ask, "qwen3-8b", true).is_err());
         // After a move a's policy says offer: false: its report cannot serve it.
         let moved = seen_of(
             vec![read("a", true, &[M]), read("c", true, &[M])],
@@ -1257,6 +1488,7 @@ mod tests {
             kind: "lemonade".into(),
             model: M.into(),
             revision: 4,
+            ..Binding::default()
         };
         seen.bindings = Some(Bindings::from([("qwen3-8b".to_owned(), stored.clone())]));
         let v = alias_view(&seen, "qwen3-8b");
@@ -1282,9 +1514,9 @@ mod tests {
             .insert("qwen3-8b".into(), "the assigned machine sleeps".into());
         let v = alias_view(&seen, "qwen3-8b");
         assert_eq!(v.chosen.as_ref().map(|t| t.machine.as_str()), Some("c"));
-        let on: Vec<_> = v.offers.iter().filter(|o| o.offer).collect();
-        assert_eq!(on.len(), 1);
-        assert_eq!(on[0].machine, "c");
+        let offered: Vec<_> = v.offers.iter().filter(|o| o.offer).collect();
+        assert_eq!(offered.len(), 1);
+        assert_eq!(offered[0].machine, "c");
         assert!(v.conflict.is_some());
         // It serves and stops answering: unavailable. Another still serves
         // while it wakes: the move stands.
@@ -1296,36 +1528,28 @@ mod tests {
         seen.read.reads[1].reading.reachable = true;
         // The page must name the stored revision; an unreadable file
         // assigns nothing.
-        let ask = |revision| AssignIn {
-            alias: "qwen3-8b".into(),
-            machine: "a".into(),
-            kind: "lemonade".into(),
-            model: M.into(),
-            revision,
-        };
+        let ask = |revision| give(vec![on("a", M)], revision);
         seen.bindings = Some(Bindings::from([("qwen3-8b".to_owned(), stored)]));
-        assert_eq!(assign_plan(&seen, &ask(3), "qwen3-8b").unwrap_err(), STALE);
-        assert!(assign_plan(&seen, &ask(4), "qwen3-8b").is_ok());
+        assert_eq!(assign_plan(&seen, &ask(3), "qwen3-8b", true).unwrap_err(), STALE);
+        assert!(assign_plan(&seen, &ask(4), "qwen3-8b", true).is_ok());
         seen.bindings = None;
-        assert!(assign_plan(&seen, &ask(4), "qwen3-8b").is_err());
+        assert!(assign_plan(&seen, &ask(4), "qwen3-8b", true).is_err());
     }
 
     #[test]
-    fn a_bind_names_the_target_or_keeps_what_it_served() {
-        let t = Target {
-            machine: "c".into(),
-            kind: "lemonade".into(),
-            model: M.into(),
+    fn a_bind_names_all_of_them_or_keeps_what_it_served() {
+        let to = Binding::default().with(vec![on("c", M), on("a", M)]);
+        let b = bind_of("chat", 2, to);
+        assert_eq!(
+            (b.machine.as_deref(), b.expected, b.also),
+            (Some("c"), 2, vec![on("a", M)])
+        );
+        let nobody = Binding {
+            kind: "subgen".into(),
+            model: "whisper".into(),
+            ..Binding::default()
         };
-        let b = bind_of("chat", 2, Some(&t), Default::default());
-        assert_eq!(
-            (b.machine.as_deref(), b.expected, b.kind.as_str()),
-            (Some("c"), 2, "lemonade")
-        );
-        let w = bind_of("stt", 2, None, ("subgen".into(), "whisper".into()));
-        assert_eq!(
-            (w.machine, w.kind.as_str(), w.model.as_str()),
-            (None, "subgen", "whisper")
-        );
+        let w = bind_of("stt", 2, nobody);
+        assert_eq!((w.machine, w.kind.as_str()), (None, "subgen"));
     }
 }

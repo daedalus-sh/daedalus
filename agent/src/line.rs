@@ -26,6 +26,9 @@ pub mod talk {
     /// A visit to one of them: from a computer to the home, and from the home to
     /// the computer with the app.
     pub const VISIT: &str = "visit";
+    /// A request to the models of the computer that is asked (node/models.rs),
+    /// from the home.
+    pub const MODEL: &str = "model";
 }
 
 /// The link's `line`: a computer asks how to call its home.

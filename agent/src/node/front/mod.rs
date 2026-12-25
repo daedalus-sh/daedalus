@@ -38,7 +38,7 @@ mod away;
 mod carry;
 mod decide;
 mod hosts;
-mod http;
+pub(crate) mod http;
 mod names;
 mod page;
 mod run;
@@ -55,7 +55,7 @@ use std::time::Duration;
 use daedalus_plan::document::Who;
 use serde::{Deserialize, Serialize};
 
-pub use away::{answer, one_line, Ask, Said};
+pub use away::{heard, one_line, Ask, Said};
 use carry::Last;
 pub use carry::{answers, line};
 use decide::{From, Named, No};

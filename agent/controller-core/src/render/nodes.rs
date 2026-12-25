@@ -13,7 +13,7 @@
 //! (`nodes_file::plan`); every render is schema 2.
 mod binding;
 
-pub use binding::{binding_fields, Binding, Bindings, Computer};
+pub use binding::{binding_fields, Binding, Bindings, Computer, COMPUTERS};
 
 use super::{encode, ordered};
 use serde::{Deserialize, Serialize};

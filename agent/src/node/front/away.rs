@@ -9,7 +9,6 @@
 //! them, and another one whenever that changes.
 
 use std::io::{BufRead, BufReader, Read, Write};
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use daedalus_core::net::line::Stream;
@@ -112,23 +111,16 @@ pub fn open(line: &NodeLine, app: &Elsewhere) -> Result<Sock, Why> {
     }
 }
 
-/// What the home opens on this computer's line: visits to the apps here.
-/// Set before the first call, so that no line is up without it.
-pub fn answer(front: &Arc<Front>, line: &NodeLine) {
-    let front = Arc::downgrade(front);
-    line.answer(Arc::new(move |what: String, talk: Stream| {
-        let Some(front) = front.upgrade().filter(|_| what == talk::VISIT) else {
-            return;
-        };
-        let mut sock = Sock::Line(talk);
-        // The line is the home's: it proved the key this computer trusts.
-        let Some(ask) = Ask::read(&mut sock).filter(|a| a.computer.is_none()) else {
-            return;
-        };
-        if Said::Go.say(&mut sock) {
-            front.line(sock, &ask.app);
-        }
-    }));
+/// A visit to an app here, over the line. The line is the home's: it proved
+/// the key this computer trusts.
+pub fn heard(front: &Front, talk: Stream) {
+    let mut sock = Sock::Line(talk);
+    let Some(ask) = Ask::read(&mut sock).filter(|a| a.computer.is_none()) else {
+        return;
+    };
+    if Said::Go.say(&mut sock) {
+        front.line(sock, &ask.app);
+    }
 }
 
 /// Keeps the list of the other computers' apps, until `stop`.

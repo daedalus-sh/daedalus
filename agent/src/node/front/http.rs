@@ -166,6 +166,15 @@ impl Reader {
     /// Passes a body on as it comes. The end of the connection before the
     /// body's own is an error, so nobody takes half of it for all.
     pub fn body(&mut self, body: Body, to: &mut Sock) -> io::Result<()> {
+        if body != Body::Chunked {
+            return self.each(body, &mut |part| to.write_all(part));
+        }
+        self.each(body, &mut |part| chunk(part, to))?;
+        to.write_all(b"0\r\n\r\n")
+    }
+
+    /// What is in a body, part by part, without how it was sent.
+    pub fn each(&mut self, body: Body, to: &mut Each) -> io::Result<()> {
         match body {
             Body::None => Ok(()),
             Body::Sized(n) => self.pass(n, to),
@@ -174,7 +183,7 @@ impl Reader {
                 if part.is_empty() {
                     return Ok(());
                 }
-                to.write_all(part)?;
+                to(part)?;
                 self.at = self.part.len();
             },
             Body::Chunked => loop {
@@ -191,34 +200,41 @@ impl Reader {
                     loop {
                         let line = self.line(left)?;
                         if line.is_empty() {
-                            return to.write_all(b"0\r\n\r\n");
+                            return Ok(());
                         }
                         left -= line.len();
                     }
                 }
-                to.write_all(format!("{size:x}\r\n").as_bytes())?;
                 self.pass(size, to)?;
                 if !self.line(2)?.is_empty() {
                     return Err(bad("a part does not end as it should"));
                 }
-                to.write_all(b"\r\n")?;
             },
         }
     }
 
-    fn pass(&mut self, mut left: u64, to: &mut Sock) -> io::Result<()> {
+    fn pass(&mut self, mut left: u64, to: &mut Each) -> io::Result<()> {
         while left > 0 {
             let part = self.next()?;
             if part.is_empty() {
                 return Err(ErrorKind::UnexpectedEof.into());
             }
             let n = usize::try_from(left).map_or(part.len(), |left| part.len().min(left));
-            to.write_all(&part[..n])?;
+            to(&part[..n])?;
             self.at += n;
             left -= n as u64;
         }
         Ok(())
     }
+}
+
+type Each<'a> = dyn FnMut(&[u8]) -> io::Result<()> + 'a;
+
+/// One part of a body whose length nobody knows yet.
+pub fn chunk(part: &[u8], to: &mut impl Write) -> io::Result<()> {
+    to.write_all(format!("{:x}\r\n", part.len()).as_bytes())?;
+    to.write_all(part)?;
+    to.write_all(b"\r\n")
 }
 
 impl Head {

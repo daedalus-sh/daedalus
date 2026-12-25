@@ -22,6 +22,7 @@ pub mod machines;
 pub mod mcp_reseal;
 pub mod meeting;
 pub mod metrics_page;
+pub mod models;
 pub mod nixos_runner;
 pub mod providers;
 pub mod root;

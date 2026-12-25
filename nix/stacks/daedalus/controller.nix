@@ -322,6 +322,12 @@ let
   sourcesReader = config.fleet.daedalus.gatewayUrl != null;
   sourcesDir = "/run/daedalus-sources-ipc";
   sourcesUser = adapter "sources";
+  # The gateway's way to the controller for a model name given to computers
+  # (agent/edge/src/models.rs): the gateway asks this container, on a bridge
+  # only the two are on, and the controller picks the computer that answers.
+  modelsDoor = sourcesReader && config.fleet.modules.litellm.enable;
+  modelsDir = "/run/daedalus-models-ipc";
+  modelsUser = adapter "models";
   readsService = container: builtins.elem container servicesRead;
   serviceKeys = config.sops.secrets.daedalus-service-keys.path;
   # One key file for the reader: rendered as its uid, 0400, never the operator's.
@@ -410,7 +416,8 @@ let
   serverDir = user: dir: "d ${dir} 0770 ${config.fleet.operator.user} ${toString user.host} -";
   # A socket the controller serves for the edge: the edge's group may only
   # traverse the directory, and the controller's peer check is the gate.
-  clientDir = dir: "d ${dir} 0710 ${config.fleet.operator.user} ${toString edgeUser.host} -";
+  clientDir = clientDirOf edgeUser;
+  clientDirOf = user: dir: "d ${dir} 0710 ${config.fleet.operator.user} ${toString user.host} -";
   metricsDir = "/run/daedalus-metrics-ipc";
   feedsUser = adapter "feeds";
   # The live feed reader (agent/edge/src/feed/live.rs), for the Updates pages,
@@ -457,6 +464,7 @@ let
   ++ lib.optional runnersReader "daedalus-runners"
   ++ lib.optional deployReader "daedalus-deploy-reader"
   ++ lib.optional sourcesReader "daedalus-sources"
+  ++ lib.optional modelsDoor "daedalus-models"
   ++ lib.optional deployReporter "daedalus-deploy-reporter"
   ++ lib.optional directHook "daedalus-webhook";
   currentWeb = config.fleet.webApps.daedalus;
@@ -709,6 +717,7 @@ in
         "reporter"
         "webhook"
         "sources"
+        "models"
       ]
       (
         name:
@@ -727,6 +736,7 @@ in
               reporter = 64012;
               webhook = 64013;
               sources = 64014;
+              models = 64015;
             }
             .${name};
           description = ''
@@ -900,6 +910,7 @@ in
     ++ lib.optional runnersReader "d ${runnersBinding} 0711 root root -"
     ++ lib.optional deployReader (serverDir deployUser deployDir)
     ++ lib.optional sourcesReader (serverDir sourcesUser sourcesDir)
+    ++ lib.optional modelsDoor (clientDirOf modelsUser modelsDir)
     ++ lib.optional deployReporter (serverDir reportUser reportDir)
     ++ lib.optional directHook "d ${hookDir} 0710 ${config.fleet.operator.user} ${toString hookUser.host} -"
     # Root's alone to write; the reader traverses it to its one file.
@@ -956,6 +967,7 @@ in
     ]
     ++ lib.optional directHook "iso-daedalus-webhook"
     ++ lib.optional metricsReader "daedalus-metrics"
+    ++ lib.optional modelsDoor "daedalus-models"
     ++ servicesBridges
     # Named, it is internal whether or not the read is on.
     ++ lib.optional (interceptReader != null) interceptReader.bridge;
@@ -1024,6 +1036,11 @@ in
       # Its one route out, to api.github.com.
       (lib.mkIf runnersReader { daedalus-runners = { }; })
       (lib.mkIf sourcesReader { daedalus-sources = { }; })
+      # Joining recreates the gateway once.
+      (lib.mkIf modelsDoor {
+        daedalus-models.attachments = [ "daedalus-models" ];
+        litellm.attachments = lib.mkAfter [ "daedalus-models" ];
+      })
       # traefik-net: the apps' icons at app-<name>:3000 and
       # the registry through traefik. Nothing listens on it.
       (lib.mkIf deployReporter { daedalus-deploy-reporter = { }; })
@@ -1200,6 +1217,16 @@ in
           environment.DAEDALUS_SOURCES_PEER_UID = "0";
           volumes = [ "${sourcesDir}:/run/queries:rw" ];
           extraOptions = edgeOptions "--check-sources";
+        };
+      })
+      (lib.mkIf modelsDoor {
+        daedalus-models = mkRootlessContainer {
+          inherit (modelsUser) user;
+          image = "localhost/daedalus-edge:${edgeImage.imageTag}";
+          imageStream = edgeImage;
+          cmd = [ "--models" ];
+          volumes = [ "${modelsDir}:/run/models:ro" ];
+          extraOptions = edgeOptions "--check-models";
         };
       })
       (lib.mkIf metricsReader {
@@ -1630,6 +1657,11 @@ in
           "DAEDALUS_SOURCES_SOCKET=${sourcesDir}/sources.sock"
           "DAEDALUS_SOURCES_UID=${toString sourcesUser.host}"
         ]
+        ++ lib.optionals modelsDoor [
+          "DAEDALUS_MODELS_SOCKET=${modelsDir}/models.sock"
+          "DAEDALUS_MODELS_URL=http://daedalus-models:8080"
+          "DAEDALUS_MODELS_UID=${toString modelsUser.host}"
+        ]
         ++ lib.optional readsExits "DAEDALUS_SERVICES_EXITS=${lib.concatStringsSep "," exitNames}"
         ++ lib.optional viewerEnabled (builtins.toJSON ("DAEDALUS_VIEWER_SOURCES=" + viewerSources))
         ++ [
@@ -1671,7 +1703,8 @@ in
           webDir
           storeDir
         ]
-        ++ lib.optional directHook hookDir;
+        ++ lib.optional directHook hookDir
+        ++ lib.optional modelsDoor modelsDir;
         RestrictAddressFamilies = [
           "AF_UNIX"
           "AF_INET"

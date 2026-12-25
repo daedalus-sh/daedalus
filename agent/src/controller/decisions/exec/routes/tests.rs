@@ -40,8 +40,9 @@ struct Fake {
 
 impl Fake {
     fn who(route: &Value) -> String {
-        let node = route["model_info"]["daedalus"]["node"].as_str().unwrap();
-        node[..1].to_owned()
+        // The router is nobody's machine.
+        let node = route["model_info"]["daedalus"]["node"].as_str();
+        node.map_or("router", |n| &n[..1]).to_owned()
     }
     fn sent(&mut self) -> Result<(), String> {
         self.dead = self.dies;
@@ -143,6 +144,7 @@ struct House {
     file: Bindings,
     reads: Vec<Read>,
     policies: Policies,
+    router: Option<Router>,
     now: i64,
 }
 
@@ -158,6 +160,7 @@ fn setup(name: &str) -> House {
         file: Bindings::new(),
         reads: vec![offer(A, &["m"]), offer(B, &["m"])],
         policies: Policies::new(),
+        router: None,
         now: 1_800_000_000_000,
     };
     // The model's own name is withdrawn: only the test's aliases are served.
@@ -176,6 +179,9 @@ impl House {
             machine: to.map(Into::into),
             kind: "lemonade".into(),
             model: "m".into(),
+            also: vec![],
+            wake: false,
+            outside: None,
         };
         self.file = nodes_file::bound(&self.file, &bind).map_err(|e| format!("{e:?}"))?;
         Ok(self.file[alias].revision)
@@ -186,6 +192,7 @@ impl House {
         let offers = Offers {
             reads: &self.reads,
             policies: &|_| Some(policies.clone()),
+            router: self.router.clone(),
         };
         sync(&mut self.store, gw, Some(&self.file), &offers, self.now).unwrap()
     }
@@ -420,6 +427,7 @@ fn n18_a_restored_file_is_reported_and_the_next_move_passes_it() {
     let offers = Offers {
         reads: &b.reads,
         policies: &|_| None,
+        router: None,
     };
     let s = sync(&mut b.store, &mut gw, None, &offers, b.now).unwrap();
     assert_eq!(
@@ -513,4 +521,75 @@ fn a_first_binding_takes_over_a_row_the_offers_made() {
             revision: 1
         })
     );
+}
+
+// ---- a name with several computers (card 11.8) ----------------------------
+
+const TO: &str = "http://chooser:8480";
+
+/// `chat` given to A and B, by way of the router.
+fn on_both(name: &str) -> (House, Fake) {
+    let (mut b, gw) = on_a(name);
+    b.router = Some(Router {
+        url: TO.into(),
+        key: "word".into(),
+    });
+    let mut both = b.file["chat"].clone();
+    both.revision += 1;
+    both.also = vec![daedalus_controller_core::render::nodes::Computer {
+        machine: B.into(),
+        kind: "lemonade".into(),
+        model: "m".into(),
+    }];
+    b.file.insert("chat".into(), both);
+    (b, gw)
+}
+
+#[test]
+fn a_name_of_two_computers_goes_by_the_router() {
+    let (mut b, mut gw) = on_both("both");
+    // The old row answers until the gateway reached the router, and no model
+    // is asked for that.
+    gw.refuses = Some("down".into());
+    assert!(why(&b.sync(&mut gw)).contains("this server did not answer"));
+    assert_eq!((gw.serving("chat"), gw.took()), ("a".into(), "probe router".into()));
+    assert_eq!(gw.rows[0]["litellm_params"]["api_base"], "http://a.lan:8000/api/v1");
+    gw.refuses = None;
+    assert_eq!(b.sync(&mut gw).updated, ["chat"]);
+    assert_eq!(gw.took(), "probe router add a remove a");
+    let row = gw.rows[0].clone();
+    let to = &row["litellm_params"];
+    assert_eq!(to["api_base"], format!("{TO}/chat/v1"));
+    assert_eq!(to["api_key"], "word");
+    assert_eq!(to["timeout"], 600);
+
+    // Asleep, one or both, or not allowed: the row stays, the router says it.
+    for n in [0, 1] {
+        b.reads[n].reading.reachable = false;
+        assert_eq!(b.sync(&mut gw).kept, ["chat"]);
+    }
+    b.reads[0].provider.offered = false;
+    assert_eq!(b.sync(&mut gw).kept, ["chat"]);
+    assert_eq!((gw.took(), &gw.rows[0]), (String::new(), &row));
+
+    // Its first computer goes: nothing is asked, and the name stays up.
+    let mut one = b.file["chat"].clone();
+    one.revision += 1;
+    one = one.clone().with(one.also);
+    one.wake = true;
+    b.file.insert("chat".into(), one);
+    assert_eq!(b.sync(&mut gw).updated, ["chat"]);
+    assert_eq!(gw.took(), "probe router add b remove a");
+    assert_eq!(gw.rows[0]["litellm_params"]["timeout"], 690);
+}
+
+#[test]
+fn without_the_router_a_name_goes_back_to_its_first_computer() {
+    let (mut b, mut gw) = on_both("back");
+    b.sync(&mut gw);
+    gw.took();
+    b.router = None;
+    assert_eq!(b.sync(&mut gw).updated, ["chat"]);
+    assert_eq!(gw.took(), "probe a add a remove a");
+    assert_eq!(gw.rows[0]["litellm_params"]["api_base"], "http://a.lan:8000/api/v1");
 }

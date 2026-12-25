@@ -8,7 +8,7 @@ use anyhow::Result;
 use daedalus_controller_core::{
     gateway::{next, Held, Step, Target},
     litellm::{self, Gateway, Policies, Provider, Read, Row, Skipped, Summary},
-    render::nodes::Bindings,
+    render::nodes::{Binding, Bindings},
 };
 use daedalus_store::{
     ownership::{
@@ -18,7 +18,10 @@ use daedalus_store::{
     },
     Store,
 };
+use serde_json::{json, Value};
 use std::collections::BTreeSet;
+
+use crate::controller::models::{Limits, HERE};
 
 /// The most turns one alias takes in one sync; the next sync goes on.
 const TURNS: usize = 8;
@@ -27,6 +30,36 @@ const TURNS: usize = 8;
 pub struct Offers<'a> {
     pub reads: &'a [Read],
     pub policies: &'a dyn Fn(&Provider) -> Option<Policies>,
+    /// Where a name that was given to computers is answered
+    /// (controller/models.rs). None: from its first computer directly.
+    pub router: Option<Router>,
+}
+
+/// The way from the gateway to the choice of a computer.
+#[derive(Clone)]
+pub struct Router {
+    pub url: String,
+    pub key: String,
+}
+
+impl Router {
+    fn base(&self, name: &str) -> String {
+        format!("{}/{name}/v1", self.url)
+    }
+
+    /// Asks whether the gateway reaches it, and no computer.
+    fn here(&self) -> Value {
+        json!({
+            "model_name": HERE,
+            "model_info": {"mode": "chat"},
+            "litellm_params": {
+                "model": format!("openai/{HERE}"),
+                "api_base": self.base(HERE),
+                "api_key": self.key,
+                "timeout": 10,
+            },
+        })
+    }
 }
 
 fn provider_key(p: &Provider) -> String {
@@ -46,6 +79,40 @@ impl Offers<'_> {
             let policies = (self.policies)(&r.provider);
             litellm::permits(&r.provider, policies.as_ref(), model, alias)
         })
+    }
+
+    /// The route of a name whose computer is chosen for each request: it is
+    /// described from the first of them that ever said it has the model,
+    /// asleep or not, and marked with the first in the person's order.
+    fn routed(
+        &self,
+        router: &Router,
+        alias: &str,
+        binding: &Binding,
+        rows: &[Row],
+    ) -> Option<Value> {
+        let computers = binding.computers();
+        let first = computers.first()?;
+        let mut route = computers.iter().find_map(|c| {
+            let read = self.read(&format!("{}/{}", c.machine, c.kind))?;
+            let policies = (self.policies)(&read.provider);
+            let mut read = read.clone();
+            read.reading.reachable = true;
+            let revision = binding.revision;
+            litellm::bound_route(&read, policies.as_ref(), &c.model, alias, revision, rows)
+        })?;
+        let tag = &mut route["model_info"]["daedalus"];
+        tag["node"] = json!(first.machine);
+        tag["kind"] = json!(first.kind);
+        tag["id"] = json!(first.model);
+        let to = &mut route["litellm_params"];
+        to["api_base"] = json!(router.base(alias));
+        to["api_key"] = json!(router.key);
+        // The gateway waits as long as a computer may take to wake up.
+        if let (true, Some(n)) = (binding.wake, to["timeout"].as_u64()) {
+            to["timeout"] = json!(n + Limits::default().wake.as_secs());
+        }
+        Some(route)
     }
 }
 
@@ -77,7 +144,8 @@ pub fn sync(
     // Only the store or the gateway failing stops it: a target that cannot
     // serve holds its own alias alone.
     for alias in &bound {
-        if let Err(e) = settle(store, gw, alias, offers, now, &mut out) {
+        let given = file.and_then(|f| f.get(alias));
+        if let Err(e) = settle(store, gw, alias, given, offers, now, &mut out) {
             out.error.get_or_insert(format!("{alias}: {e:#}"));
             break;
         }
@@ -102,6 +170,7 @@ fn settle(
     store: &mut Store,
     gw: &mut dyn Gateway,
     alias: &str,
+    given: Option<&Binding>,
     offers: &Offers,
     now: i64,
     out: &mut Summary,
@@ -138,13 +207,29 @@ fn settle(
             }
         }
         unanswered = None;
+        let router = offers.router.as_ref();
         let route = binding.target.as_ref().and_then(|(provider, model)| {
+            if let Some(router) = router {
+                // The store follows the file: another revision comes with it.
+                let given = given.filter(|g| g.revision == revision);
+                let (machine, kind) = provider.split_once('/')?;
+                let one = || Binding {
+                    machine: Some(machine.into()),
+                    kind: kind.into(),
+                    model: model.clone(),
+                    revision,
+                    ..Binding::default()
+                };
+                let given = given.cloned().unwrap_or_else(one);
+                return offers.routed(router, alias, &given, &all);
+            }
             let read = offers.read(provider)?;
             let policies = (offers.policies)(&read.provider);
             litellm::bound_route(read, policies.as_ref(), model, alias, revision, &all)
         });
+        // Whether a computer may answer is asked there for every request.
         let target = binding.target.map(|(provider, model)| Target {
-            allowed: offers.permits(&provider, &model, alias),
+            allowed: router.is_some() || offers.permits(&provider, &model, alias),
             ready: route.is_some(),
             provider,
             model,
@@ -161,7 +246,8 @@ fn settle(
                 let provider = format!("{}/{}", t.node, t.kind);
                 Some(Held {
                     id: r.id.clone(),
-                    allowed: offers.permits(&provider, &t.id, alias),
+                    allowed: router.is_some_and(|to| r.api_base == Some(to.base(alias)))
+                        || offers.permits(&provider, &t.id, alias),
                     provider,
                     model: t.id.clone(),
                     revision: r.model_info["daedalus"]["binding"].as_u64().unwrap_or(0),
@@ -200,8 +286,10 @@ fn settle(
                 return Ok(());
             }
             (Step::Probe, Some(t), Some(route)) => {
-                if let Err(e) = gw.probe(route) {
-                    let why = format!("{} did not answer from the gateway: {e}", t.provider);
+                let here = router.map(Router::here);
+                let who = here.as_ref().map_or(&*t.provider, |_| "this server");
+                if let Err(e) = gw.probe(here.as_ref().unwrap_or(route)) {
+                    let why = format!("{who} did not answer from the gateway: {e}");
                     wait(why, out);
                     return Ok(());
                 }

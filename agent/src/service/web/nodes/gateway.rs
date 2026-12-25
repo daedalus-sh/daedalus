@@ -145,6 +145,7 @@ async fn computers(mut gw: Http, now: i64) -> Summary {
         let offers = routes::Offers {
             reads: &readings,
             policies: &policies,
+            router: super::answers::way_in(),
         };
         with_store(|store| {
             let file = stored_bindings();
@@ -220,6 +221,16 @@ pub(super) struct Inputs {
 /// `readFleetProviders` and `policiesOf`: the readings, this box first,
 /// then the machines in the copy's order; the policies by `machine/kind`.
 pub(super) async fn inputs(export: Option<&Path>, now: f64) -> Result<Inputs, String> {
+    inputs_for(export, now, true).await
+}
+
+/// `ask`: whether the home's own speech model is asked if it is there. One
+/// that is about to be used says so itself.
+pub(super) async fn inputs_for(
+    export: Option<&Path>,
+    now: f64,
+    ask: bool,
+) -> Result<Inputs, String> {
     fn failed(what: &'static str) -> impl Fn(OpError) -> String {
         move |_| format!("{what} could not be read")
     }
@@ -245,7 +256,7 @@ pub(super) async fn inputs(export: Option<&Path>, now: f64) -> Result<Inputs, St
         }
         reads.push(Read {
             provider,
-            reading: subgen_reading(subgen_answered(base).await),
+            reading: subgen_reading(!ask || subgen_answered(base).await),
         });
     }
     for n in nodes
@@ -340,6 +351,7 @@ impl Http {
 
 mod http;
 mod outside;
+mod pass;
 
 impl Gateway for Http {
     fn info(&mut self) -> Result<Vec<Row>, String> {

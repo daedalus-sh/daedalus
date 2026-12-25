@@ -204,6 +204,16 @@ impl Source {
         self.kind == hand.kind && ((self.every && own) || self.chosen.iter().any(named))
     }
 
+    /// The names of the models it is known to have, while it answers.
+    pub fn names(&self) -> Vec<String> {
+        if !self.on || self.leaving {
+            return vec![];
+        }
+        let every = self.models.iter().filter(|_| self.every);
+        let every = every.map(|m| self.called(&m.id));
+        every.chain(self.chosen.iter().map(|c| c.name.clone())).collect()
+    }
+
     /// Whether an app that asks for `name` is answered by this source.
     pub fn answers(&self, name: &str) -> bool {
         let own = name

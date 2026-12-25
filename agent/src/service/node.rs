@@ -45,7 +45,7 @@ pub fn start_node(
     #[cfg(windows)]
     let door = None;
     // Before the first call home, so that no line is up without it.
-    crate::node::front::answer(&shared.front, &shared.link.line);
+    crate::node::models::answer(shared);
     let (cfg, facts) = (cfg.clone(), facts.clone());
     workers
         .spawn("link", move |shared, stop| {

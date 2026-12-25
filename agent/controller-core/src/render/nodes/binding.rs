@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The most computers one name has.
-const COMPUTERS: usize = 16;
+pub const COMPUTERS: usize = 16;
 
 /// One alias's binding. `machine` None: no machine serves it (withdrawn, or
 /// its machines left); kind and model are what it last served.

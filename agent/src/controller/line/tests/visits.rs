@@ -4,7 +4,7 @@
 use super::*;
 use crate::core::config::MovedApp;
 use crate::node::front::tests::{app, in_a_home, installed, read, Got, TestApp};
-use crate::node::front::{answer, run_at, Front};
+use crate::node::front::{run_at, Front};
 
 const HTML: &str = "Accept: text/html\r\n";
 
@@ -27,7 +27,7 @@ pub fn moved() -> Vec<MovedApp> {
 pub fn with_front(mut shared: Shared, dir: &Path, stop: &Shutdown) -> Arc<Shared> {
     shared.front = in_a_home(&shared.link);
     let shared = Arc::new(shared);
-    answer(&shared.front, &shared.link.line);
+    crate::node::models::answer(&shared);
     if let Ok(port) = std::env::var(format!("{ROLE}_FRONT")) {
         let (shared, dir, stop) = (shared.clone(), dir.to_path_buf(), stop.clone());
         std::thread::spawn(move || run_at(&shared, port.parse().unwrap(), &dir, stop));
