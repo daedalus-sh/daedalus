@@ -50,7 +50,7 @@ Each uses its own rootless Podman instance.
   windows), with somebody else on the network who wants the home first, and on a
   computer that has a home. `.#vmtest-first-minutes-nixos` is the same on the server
   `init` writes; only `nixos-rebuild` is a stand-in there. The first build of each
-  downloads the images of two apps.
+  downloads the images of two apps. On a real Mac: `agent/macos/first-minutes.sh`.
 - `nix build --no-link -L .#vmtest-folder-disk` keeps an app's folder on a
   throwaway disk (an image file and a loop device in the VM), once under NixOS and
   once under the agent. The app waits while the disk is away, is another one or has
