@@ -3,7 +3,7 @@ import { useId, useState } from 'react'
 import { copyText } from '../../lib/copy-text'
 import { Button } from '../ui/button'
 
-// A recovery key, shown the one time the controller hands it out: after a setup, a new one or a
+// A recovery key, shown the one time the controller hands it out: a new one, or after a
 // recovery. It is kept nowhere on this page or in the browser; leaving without storing it loses it,
 // and the owner then makes another in Settings.
 
@@ -27,8 +27,9 @@ export function ShownOnce({
   return (
     <div className="flex flex-col gap-5 text-left">
       <p className="m-0 text-body text-muted-foreground">
-        It is shown this once. Keep it in your password manager: if you lose every phone and
-        computer, it lets you back in one time, and gives you the next one.
+        It is shown this once. Keep it in your password manager. If you lose every phone and
+        computer, it lets you back in one time, and gives you the next one. If your home is lost, it
+        proves to your other computers which one to listen to.
       </p>
       <div className="flex items-center gap-3 rounded-[14px] bg-raised py-3 pr-3 pl-4">
         <code className="min-w-0 flex-1 select-all font-mono text-ui leading-6 [overflow-wrap:anywhere]">

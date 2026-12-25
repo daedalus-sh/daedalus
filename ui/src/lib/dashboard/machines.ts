@@ -54,6 +54,16 @@ export type ControllerView =
     }
   | { reachable: false; error: string }
 
+/** Who holds the list of who belongs (agent/src/controller/who.rs `Page`). */
+export type WhoPage = {
+  /** The recovery key gave the settings to another computer. */
+  overruled: boolean
+  /** Computers without the list yet. */
+  without: { name: string; connected: boolean }[]
+  /** Removed at Unix seconds `at`, and who has not heard. */
+  removed: { name: string; at: number; waiting: string[] }[]
+}
+
 export type MachinesData = {
   /** The domain a node's name sits under, as the box publishes it. */
   lanDomain: string
@@ -81,4 +91,6 @@ export type MachinesData = {
    * if needed. Empty unless the controller owns the machines.
    */
   unknownRuns: MachineUnknownRun[]
+  /** Null on a home without a list. */
+  who: WhoPage | null
 }

@@ -82,6 +82,29 @@ pub struct View {
     pub removed: Vec<Waiting>,
 }
 
+/// What the pages say of it, by name (service/web/nodes.rs).
+#[derive(Debug, Serialize)]
+pub struct Page {
+    /// The recovery key gave the settings to another computer.
+    pub overruled: bool,
+    pub without: Vec<Without>,
+    pub removed: Vec<Unheard>,
+}
+/// A computer that holds no list yet: one with an older Daedalus, or one that
+/// has been off since its home has one.
+#[derive(Debug, Serialize)]
+pub struct Without {
+    pub name: String,
+    pub connected: bool,
+}
+/// A removed computer, since when (seconds), and who has not heard.
+#[derive(Debug, Serialize)]
+pub struct Unheard {
+    pub name: String,
+    pub at: u64,
+    pub waiting: Vec<String>,
+}
+
 /// A removed computer, and who has not heard.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Waiting {
@@ -377,6 +400,31 @@ impl Home {
         let key = hex::encode(key);
         let now = self.now.lock_ok();
         now.heard.names.get(&key).cloned().unwrap_or(key)
+    }
+
+    /// `connected` is asked about a computer by its key.
+    pub fn page(&self, connected: impl Fn(&[u8; 32]) -> bool) -> Page {
+        let view = self.view();
+        Page {
+            overruled: view.overruled,
+            without: view
+                .without
+                .iter()
+                .map(|key| Without {
+                    name: self.name_of(key),
+                    connected: connected(key),
+                })
+                .collect(),
+            removed: view
+                .removed
+                .into_iter()
+                .map(|r| Unheard {
+                    name: r.name,
+                    at: r.at,
+                    waiting: r.by.iter().map(|key| self.name_of(key)).collect(),
+                })
+                .collect(),
+        }
     }
 
     pub fn view(&self) -> View {

@@ -173,11 +173,15 @@ async fn another_owners_key_is_not_the_homes() {
     assert_eq!(h.says(&ben, USE, own).await, (200, Value::Null));
     assert_eq!(h.who().recovery(), Some(signer(&his)));
     // Who is no owner is told nothing of it.
-    for path in ["/access/api/recovery", "/access/api/who"] {
-        let res = send(h.f.web.clone(), get(HOST, path, Some(&ana))).await;
-        assert_eq!(res.status(), 403, "{path}");
-        let res = send(h.f.web.clone(), get(HOST, path, None)).await;
-        assert_eq!(res.status(), 401, "{path}");
+    let path = "/access/api/recovery";
+    let res = send(h.f.web.clone(), get(HOST, path, Some(&ana))).await;
+    assert_eq!(res.status(), 403);
+    let own = json!({"password": PW, "key": first});
+    for path in [USE, HOLD] {
+        assert_eq!(
+            h.says(&ana, path, own.clone()).await,
+            (403, json!("forbidden"))
+        );
     }
 }
 
@@ -186,7 +190,7 @@ async fn another_owners_key_is_not_the_homes() {
 #[tokio::test]
 async fn only_the_recovery_key_brings_the_settings_back() {
     let h = house("hold");
-    let (ana, typed) = first_owner(&h.f).await;
+    let (_, typed) = first_owner(&h.f).await;
     let [a, thief] = [(); 2].map(|()| Identity::generate());
     h.joined(&[("desk", &a)]);
     let recovery = TypedKey::read(&typed).unwrap().signer();
@@ -195,8 +199,7 @@ async fn only_the_recovery_key_brings_the_settings_back() {
         .with_word(By::Recovery, &recovery, &thief, Some(key(&recovery)), 0)
         .unwrap();
     h.hears(&a, &away);
-    let told = h.read("/access/api/who", &ana).await;
-    assert_eq!(told["overruled"], true);
+    assert!(h.registry.who_page().unwrap().overruled);
     let (code, _) = h.f.people.mint_console_code(now()).unwrap().unwrap();
     let (ana, back) = signs_in(
         &h.f.web,
@@ -222,31 +225,31 @@ async fn only_the_recovery_key_brings_the_settings_back() {
     assert_eq!(h.who().recovery(), Some(signer(next)));
 }
 
-#[tokio::test]
-async fn the_page_names_who_has_not_heard() {
+#[test]
+fn the_page_names_who_has_not_heard() {
     let h = house("not-heard");
-    let (ana, _) = first_owner(&h.f).await;
+    let page = || serde_json::to_value(h.registry.who_page().unwrap()).unwrap();
     let [a, b, c] = [(); 3].map(|()| Identity::generate());
     h.joined(&[("desk", &a), ("mac", &b), ("old laptop", &c)]);
     let old = h.who();
     h.hears(&a, &old);
     h.hears(&b, &old);
     assert_eq!(
-        h.read("/access/api/who", &ana).await,
+        page(),
         json!({
             "overruled": false,
-            "without": [{"name": "old laptop", "on": false}],
+            "without": [{"name": "old laptop", "connected": false}],
             "removed": [],
         })
     );
     h.joined(&[("desk", &a), ("mac", &b)]);
     h.hears(&a, &h.who());
-    let told = h.read("/access/api/who", &ana).await;
+    let told = page();
     assert_eq!(told["without"], json!([]));
     assert_eq!(told["removed"][0]["name"], "old laptop");
-    assert!(told["removed"][0]["at"].as_i64().unwrap() >= now() - 60);
+    assert!(told["removed"][0]["at"].as_i64().unwrap() >= super::super::now() - 60);
     assert_eq!(told["removed"][0]["waiting"], json!(["mac"]));
     h.hears(&b, &h.who());
-    let told = h.read("/access/api/who", &ana).await;
+    let told = page();
     assert_eq!(told["removed"], json!([]));
 }

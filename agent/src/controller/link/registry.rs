@@ -922,6 +922,19 @@ impl Registry {
         }
         self.grants.belonging()
     }
+    /// What the pages say of who belongs; None before a home has a list.
+    pub fn who_page(&self) -> Option<crate::controller::who::Page> {
+        let who = self.who.as_ref()?;
+        let reg = self.lock();
+        let on: Vec<[u8; 32]> = reg
+            .nodes
+            .values()
+            .filter(|e| e.conn.is_some())
+            .map(|e| e.public_key)
+            .collect();
+        drop(reg);
+        Some(who.page(|key| on.contains(key)))
+    }
     fn changed_who(&self) {
         if let Err(e) = self.refresh_who() {
             tracing::warn!(

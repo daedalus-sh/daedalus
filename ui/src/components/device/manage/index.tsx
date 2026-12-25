@@ -15,6 +15,7 @@ import { deviceTo } from '../../shell/open'
 import { Button } from '../../ui/button'
 import { useAction } from '../../use-action'
 import { AccessRows, NoList, usePaired } from '../access'
+import { BelongsFirst, NotHeard } from '../belongs'
 import { Details, Fold, type LineRow, Lines, Nothing, OpenRow, Setting, Wrong } from '../kit'
 import { State } from '../overview'
 import { DevicePhoto } from '../photo'
@@ -79,7 +80,9 @@ export function Manage({ d, app = null }: { d: MachinesData; app?: string | null
         <Waiting key={m.pending?.id} m={m} d={d} />
       ))}
       {!asking && <Add d={d} paired={paired} />}
+      <BelongsFirst who={d.who} />
       {d.listError !== null && <Wrong>The list could not be read: {d.listError}</Wrong>}
+      <NotHeard who={d.who} />
       <Joined d={d} phones={paired.list?.phones ?? null} />
       <Rest d={d} paired={paired} />
       <Unanswered d={d} />

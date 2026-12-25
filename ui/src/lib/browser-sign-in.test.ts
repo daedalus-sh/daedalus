@@ -168,7 +168,23 @@ describe('recovery', () => {
     vi.stubGlobal('fetch', async () =>
       answer(200, { keyMadeAt: 10, consoleUntil: null, consolePrint: true }),
     )
-    expect(await recovery()).toEqual({ keyMadeAt: 10, consoleUntil: null, consolePrint: true })
+    const plain = { keyMadeAt: 10, consoleUntil: null, consolePrint: true }
+    expect(await recovery()).toEqual({ ...plain, home: null })
+    for (const [home, read] of [
+      [
+        { key: 'other', of: 'ana', computers: 2 },
+        { key: 'other', of: 'ana', computers: 2 },
+      ],
+      [
+        { key: 'none', of: null, computers: 1 },
+        { key: 'none', of: null, computers: 1 },
+      ],
+      [{ key: 'else', computers: 1 }, null],
+      [{ key: 'mine' }, null],
+    ]) {
+      vi.stubGlobal('fetch', async () => answer(200, { ...plain, home }))
+      expect(await recovery()).toEqual({ ...plain, home: read })
+    }
     vi.stubGlobal('fetch', async () =>
       answer(403, { error: 'forbidden', message: 'Only an owner can do that.' }),
     )

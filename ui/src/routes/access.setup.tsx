@@ -10,31 +10,22 @@ import {
   Waiting,
 } from '../components/access/frame'
 import { PASSWORD_HINT } from '../components/access/own-password'
-import { ShownOnce } from '../components/access/shown-once'
 import { TextField } from '../components/settings/parts'
 import { Button } from '../components/ui/button'
 import { useAction } from '../components/use-action'
-import { homeOf, post, recoveryKeyOf } from '../lib/browser-sign-in'
+import { homeOf, post } from '../lib/browser-sign-in'
 
 // The first owner. The proof is a code made on the server (`daedalus-access-setup`), never this
-// browser's address or another sign-in: whoever can run it there may own the home. The answer
-// carries the owner's first recovery key, shown here once.
+// browser's address or another sign-in: whoever can run it there may own the home.
 
 export const Route = createFileRoute('/access/setup')({ component: SetupPage })
 
 function SetupPage() {
   const [me] = useSession()
-  const [done, setDone] = useState<{ key: string; to: string } | null>(null)
   useEffect(() => {
     if (me?.state === 'signed-in') window.location.assign('/access')
   }, [me])
 
-  if (done !== null)
-    return (
-      <Gate title="Your recovery key" place="frame/sign-in/setup#First owner">
-        <ShownOnce value={done.key} onDone={() => window.location.assign(done.to)} />
-      </Gate>
-    )
   const taken = me?.state === 'signed-out' && me.ownerExists
   return (
     <Gate
@@ -55,13 +46,13 @@ function SetupPage() {
           <a href="/access/sign-in">Sign in</a>
         </GateLinks>
       ) : (
-        <SetupForm onDone={(key, to) => setDone({ key, to })} />
+        <SetupForm />
       )}
     </Gate>
   )
 }
 
-function SetupForm({ onDone }: { onDone: (key: string, to: string) => void }) {
+function SetupForm() {
   const [code, setCode] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -75,9 +66,7 @@ function SetupForm({ onDone }: { onDone: (key: string, to: string) => void }) {
           invalidate: false,
           onDone: (v) => {
             setPassword('')
-            const first = recoveryKeyOf(v)
-            if (first !== null) onDone(first, homeOf(v))
-            else window.location.assign(homeOf(v))
+            window.location.assign(homeOf(v))
           },
         })
       }}

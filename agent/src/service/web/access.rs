@@ -27,8 +27,7 @@
 //! The phones have theirs beside these (access/phones.rs), and so have the
 //! codes a computer or a phone joins by (access/meeting.rs).
 //! The recovery key and the console code have their own endpoints beside
-//! these (recovery.rs, wave 6.4.4), and so has the list of who belongs
-//! (who.rs).
+//! these (recovery.rs, wave 6.4.4).
 //!
 //! A refusal is `{error, message}`: `error` a fixed word, `message` a
 //! sentence for a person. Every POST is same-origin JSON: one `Origin`
@@ -609,7 +608,6 @@ impl Gate {
             }
             (p, _, _) if meeting::owns(p) => self.meeting(&parts, p, get, post, body, people).await,
             (p, _, _) if phones::owns(p) => self.phones(&parts, p, get, post, body, people).await,
-            ("who", true, _) => self.who_belongs(&parts, people).await,
             // The recovery key and the console code (recovery.rs, wave 6.4.4).
             (p, _, _) if recovery::owns(p) => {
                 self.recovery(&parts, p, get, post, body, people).await

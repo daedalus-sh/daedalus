@@ -187,7 +187,7 @@ export async function people(): Promise<Person[] | Refused> {
 // checks both (agent/people/src/recovery.rs). A key arrives in exactly one
 // answer, under `recoveryKey`; the pages show it once and keep it nowhere.
 
-/** The key an answer carries (a setup, a rotation, a recovery), if any. */
+/** The key an answer carries (a rotation, a recovery), if any. */
 export const recoveryKeyOf = (v: unknown): string | null =>
   isRecord(v) && typeof v.recoveryKey === 'string' && v.recoveryKey !== '' ? v.recoveryKey : null
 
@@ -208,6 +208,18 @@ export type Recovery = {
   /** Unix seconds an outstanding console code stops working. */
   consoleUntil: number | null
   consolePrint: boolean
+  /** The key as the computers know it; null from a home that takes none. */
+  home: OneKey | null
+}
+
+/** Whose key the computers know, `of` whom, and how many computers joined. */
+export type OneKey = { key: 'mine' | 'other' | 'none'; of: string | null; computers: number }
+
+function oneKey(v: unknown): OneKey | null {
+  if (!isRecord(v) || typeof v.computers !== 'number') return null
+  const key = (['mine', 'other', 'none'] as const).find((k) => k === v.key)
+  if (key === undefined) return null
+  return { key, of: typeof v.of === 'string' ? v.of : null, computers: v.computers }
 }
 
 /** An owner's recovery as it stands; the refusal for anyone else. */
@@ -224,6 +236,7 @@ export async function recovery(): Promise<Recovery | Refused> {
     keyMadeAt: at(v.keyMadeAt),
     consoleUntil: at(v.consoleUntil),
     consolePrint: v.consolePrint === true,
+    home: oneKey(v.home),
   }
 }
 

@@ -13,8 +13,8 @@ import { Picker } from '../../ui/picker'
 import { useAction } from '../../use-action'
 import { useArmed, useOpener } from '../../use-armed'
 
-// The server's key, handed on (`controller.rotate`). Armed first: a computer that stays away for the
-// whole time is locked out once the old key ends, and that is said before the click.
+// The server's key, handed on (`controller.rotate`). Armed first: a computer with a Daedalus of
+// before the list of who belongs is locked out once the old key ends, which is said before the click.
 
 /** Long enough to pick a grace and read the cost; disarms on its own after. */
 const ARM_MS = 60_000
@@ -87,7 +87,7 @@ export function RotateKey({ rotating }: { rotating: boolean }) {
       className={cn(INSET, 'basis-full')}
       costClassName={NOTE_SHOWN}
       noteClassName={ASIDE}
-      cost="Your home makes a new key and answers to both for a while. A computer that connects in that time takes the new one by itself. One that stays away the whole time has to join again."
+      cost="Your home makes a new key and answers to both for a while. Each computer takes the new one by itself, also one that comes back later. One without the newest Daedalus has to come back in that time, or join again."
       confirm="Change it now"
       disabled={busy}
       onConfirm={() => {

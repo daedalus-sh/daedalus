@@ -1,23 +1,27 @@
-import { useCallback, useEffect, useState } from 'react'
-import { post, type Recovery, recovery, recoveryKeyOf } from '../../lib/browser-sign-in'
+import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import { type OneKey, post, type Recovery, recovery } from '../../lib/browser-sign-in'
 import { DAY, LocalTime, Until } from '../ago'
-import { SettingRow, TextField } from '../settings/parts'
-import { ERROR_NOTE } from '../settings/shared'
-import { AskDialog, DialogCancel, DialogFoot } from '../settings/side-panel'
+import { SettingRow } from '../settings/parts'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
-import { ShownOnce } from './shown-once'
+import { type Ask, KeyDialog } from './key-form'
 
 // An owner's way back in: whether they hold a recovery key, a new one (which ends the old), the key
-// revoked, and a code still out on the server's screen cancelled. Making or revoking a key asks for
-// the password again: a session left open on a shared screen must not be enough to take it.
+// revoked, and a code still out on the server's screen cancelled. The same key tells the computers
+// which of them keeps the settings.
 
-type Ask = 'make' | 'revoke'
+/** What the computers know of it, once there is another than the home. */
+function told(home: OneKey | null): ReactNode {
+  if (home === null || home.computers === 0) return null
+  if (home.key === 'mine') return ' Your computers know it.'
+  if (home.key === 'other')
+    return ` The one your computers know is ${home.of ?? 'another owner'}’s.`
+  return ' Your computers do not know it yet.'
+}
 
 export function RecoveryRows() {
   const [state, setState] = useState<Recovery | string>()
   const [ask, setAsk] = useState<Ask | null>(null)
-  const [shown, setShown] = useState<string | null>(null)
   const { run, busy, error } = useAction()
 
   const load = useCallback(
@@ -31,6 +35,8 @@ export function RecoveryRows() {
 
   const known = typeof state === 'object' ? state : null
   const has = known !== null && known.keyMadeAt !== null
+  const home = known?.home ?? null
+  const unknown = has && home !== null && home.computers > 0 && home.key === 'none'
   return (
     <>
       <SettingRow
@@ -49,7 +55,7 @@ export function RecoveryRows() {
           ) : (
             <>
               Made on <LocalTime at={known.keyMadeAt * 1000} opts={DAY} />. It lets you back in
-              once, after you lose every phone and computer.
+              once, after you lose every phone and computer.{told(home)}
             </>
           )
         }
@@ -59,7 +65,16 @@ export function RecoveryRows() {
             Revoke
           </Button>
         )}
-        <Button variant="outline" disabled={known === null} onClick={() => setAsk('make')}>
+        {unknown && (
+          <Button variant="outline" onClick={() => setAsk('use')}>
+            Tell them
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          disabled={known === null}
+          onClick={() => setAsk(has ? 'replace' : 'make')}
+        >
           {has ? 'Make a new one' : 'Make one'}
         </Button>
       </SettingRow>
@@ -85,86 +100,7 @@ export function RecoveryRows() {
           </Button>
         </SettingRow>
       )}
-      {ask !== null && (
-        <KeyForm
-          ask={ask}
-          has={has}
-          onClose={() => setAsk(null)}
-          onDone={async (key) => {
-            await load()
-            setAsk(null)
-            setShown(key)
-          }}
-        />
-      )}
-      {shown !== null && (
-        <AskDialog title="Your recovery key" stays onClose={() => setShown(null)}>
-          <ShownOnce value={shown} done="Done" onDone={() => setShown(null)} />
-        </AskDialog>
-      )}
+      {ask !== null && <KeyDialog ask={ask} onDone={load} onClose={() => setAsk(null)} />}
     </>
-  )
-}
-
-function KeyForm({
-  ask,
-  has,
-  onClose,
-  onDone,
-}: {
-  ask: Ask
-  has: boolean
-  onClose: () => void
-  onDone: (key: string | null) => Promise<void>
-}) {
-  const [password, setPassword] = useState('')
-  const { run, busy, error } = useAction()
-  const make = ask === 'make'
-  return (
-    <AskDialog
-      title={make ? 'Make a recovery key' : 'Revoke your recovery key?'}
-      detail={
-        make
-          ? has
-            ? 'The one you have stops working.'
-            : 'It is shown once, for your password manager.'
-          : 'If you lose every phone and computer, there is no way back in from outside until you make another.'
-      }
-      onClose={onClose}
-    >
-      <form
-        className="flex flex-col gap-4"
-        onSubmit={(e) => {
-          e.preventDefault()
-          run(() => post(make ? 'recovery/rotate' : 'recovery/revoke', { password }), {
-            invalidate: false,
-            onDone: (v) => onDone(recoveryKeyOf(v)),
-          })
-        }}
-      >
-        <TextField
-          label="Your password"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onValue={setPassword}
-        />
-        {error !== null && (
-          <p role="alert" className={ERROR_NOTE}>
-            {error}
-          </p>
-        )}
-        <DialogFoot>
-          <DialogCancel />
-          <Button
-            type="submit"
-            variant={make ? 'default' : 'destructive'}
-            disabled={busy || password === ''}
-          >
-            {make ? (busy ? 'Making it' : 'Make it') : busy ? 'Revoking it' : 'Revoke'}
-          </Button>
-        </DialogFoot>
-      </form>
-    </AskDialog>
   )
 }

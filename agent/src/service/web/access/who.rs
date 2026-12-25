@@ -1,11 +1,4 @@
-//! Who belongs, for an owner (controller/who.rs): what every computer holds
-//! by now, who has not heard of a removal yet, and the one recovery key.
-//!
-//! | endpoint               | what                                                   |
-//! |------------------------|--------------------------------------------------------|
-//! | `GET /access/api/who`  | computers without the list; removals not heard yet, by whom and since when; whether the recovery key gave the settings to another computer |
-//!
-//! **One recovery key.** The key an owner signs in with again (recovery.rs)
+//! One recovery key, for the people and for the computers. The key an owner signs in with again (recovery.rs)
 //! also stands in the words every computer keeps, and names there who holds
 //! the settings. A home has one, the key of the owner who first made it so;
 //! another owner's key lets that owner in and does nothing more. The store
@@ -13,7 +6,7 @@
 //! some other way, the words name none until the page's offer is taken.
 use super::*;
 use crate::controller::{link::Registry, who::Home, who::Named};
-use daedalus_core::{identity::node_id_of, meeting::signed::Bytes32};
+use daedalus_core::meeting::signed::Bytes32;
 use daedalus_people::{RecoveryRefusal, TypedKey};
 
 /// The list, and the registry that tells the computers.
@@ -134,27 +127,6 @@ impl Belonging {
         }
         Ok(Ok(()))
     }
-
-    fn told(&self) -> Value {
-        let view = self.home.view();
-        let nodes = self.registry.list();
-        let on = |key: &[u8; 32]| {
-            let id = node_id_of(key);
-            nodes.iter().any(|n| n.id == id && n.connected)
-        };
-        json!({
-            "overruled": view.overruled,
-            "without": view.without.iter().map(|key| json!({
-                "name": self.home.name_of(key),
-                "on": on(key),
-            })).collect::<Vec<_>>(),
-            "removed": view.removed.iter().map(|r| json!({
-                "name": r.name,
-                "at": r.at,
-                "waiting": r.by.iter().map(|key| self.home.name_of(key)).collect::<Vec<_>>(),
-            })).collect::<Vec<_>>(),
-        })
-    }
 }
 
 impl Gate {
@@ -162,27 +134,5 @@ impl Gate {
         let registry = self.registry()?;
         let home = registry.who()?.clone();
         Some(Belonging { registry, home })
-    }
-
-    pub(super) async fn who_belongs(
-        &self,
-        parts: &Parts,
-        people: Arc<People>,
-    ) -> Result<Response<Body>> {
-        let Some(me) = self.principal(&parts.headers).await? else {
-            return Ok(signed_out());
-        };
-        if me.person.role != Role::Owner {
-            return Ok(refused(&Refusal::Forbidden));
-        }
-        let Some(belonging) = self.belonging() else {
-            return Ok(unavailable());
-        };
-        let told = blocking(move || {
-            belonging.owner(&people)?;
-            Ok(belonging.told())
-        })
-        .await?;
-        Ok(reply(StatusCode::OK, &told))
     }
 }

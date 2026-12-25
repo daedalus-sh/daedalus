@@ -19,6 +19,7 @@ import { useOwn } from '../this-computer/own'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 import { Dot, type DotState } from '../viz'
+import { BelongsFirst, NotHeard } from './belongs'
 import { Details, OpenRow, Wrong } from './kit'
 import { spaced } from './manage/digits'
 import { DevicePhoto, ServerPhoto } from './photo'
@@ -137,12 +138,14 @@ export function Devices({
       >
         {(d) => (
           <>
+            <BelongsFirst who={d?.who ?? null} />
             {(d?.machines ?? []).map(
               (m) => m.pending !== null && <Wants key={m.pending.id} m={m} />,
             )}
             <Yours count={count} />
             {tiles(d?.machines ?? [])}
             <div className="mt-11">
+              <NotHeard who={d?.who ?? null} />
               <Versions nodes={mine} machines={d?.machines ?? []} own={own?.id ?? null} />
               <Details
                 title="What each does"

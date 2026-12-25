@@ -829,7 +829,17 @@ pub(super) async fn machine_list(env: &Env, value: Value) -> Reply {
         ("machines", J::Arr(cards)),
         ("listError", list_error),
         ("unknownRuns", unknown),
+        ("who", who_page()),
     ]))
+}
+
+/// Who holds the list of who belongs, and who has not heard of a removal.
+fn who_page() -> J {
+    let api = super::machines::api();
+    let page = api.as_ref().and_then(|a| a.registry()?.who_page());
+    page.and_then(|p| serde_json::to_string(&p).ok())
+        .and_then(|text| parse(&text))
+        .unwrap_or(J::Null)
 }
 
 // ── claude.node_claude (lib/dashboard/node-claude.ts) ───────────────────────
