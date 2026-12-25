@@ -8,13 +8,18 @@
 const FROM: &str = "# Daedalus: the apps of your home";
 const TO: &str = "# Daedalus: end";
 
-/// `text` with these names and no others of ours.
+/// `text` with these names and no others of ours. Ours is what is between both
+/// marks: with the second one gone, what follows the first may be a person's.
 fn with(text: &str, names: &[String]) -> String {
     let mut out = String::new();
     let mut ours = false;
-    for line in text.lines() {
-        ours |= line == FROM;
-        if !ours {
+    let mut left = text.lines();
+    while let Some(line) = left.next() {
+        if line == FROM {
+            let mut rest = left.clone().take_while(|l| *l != FROM);
+            ours = rest.any(|l| l == TO);
+        }
+        if !ours && line != FROM {
             out.push_str(line);
             out.push('\n');
         }
@@ -69,5 +74,10 @@ mod tests {
         let one = with(&two, &names(&["photos", "x\n1.2.3.4 bank.example"]));
         assert!(!one.contains("notes") && !one.contains("bank"));
         assert_eq!(with(&one, &[]), own);
+        // Somebody took our last mark out: their lines are not taken for ours.
+        let cut = format!("{}10.0.0.2 tv\n", two.replace(&format!("{TO}\n"), ""));
+        let again = with(&cut, &names(&["photos"]));
+        assert!(again.contains("10.0.0.2 tv\n"));
+        assert_eq!(with(&again, &names(&["photos"])), again);
     }
 }

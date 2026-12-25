@@ -179,8 +179,13 @@ fn disk(here: &Here, who: &str, needs: u64, free: Option<u64>) -> Check {
     )
 }
 
-/// All that is wrong, one sentence after another; None when nothing is.
+/// All that is wrong, one sentence after another; None when nothing is. With
+/// the wrong processor nothing else is worth doing, so that is all it says.
 pub fn wrong(checks: &[Check]) -> Option<String> {
+    let chip = checks.iter().find(|c| c.id == "chip" && c.wrong.is_some());
+    if let Some(chip) = chip {
+        return chip.wrong.clone();
+    }
     let all: Vec<&str> = checks.iter().filter_map(|c| c.wrong.as_deref()).collect();
     (!all.is_empty()).then(|| all.join(" "))
 }
