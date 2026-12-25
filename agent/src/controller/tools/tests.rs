@@ -6,7 +6,7 @@ pub fn list(version: &str, computers: &[&str]) -> List {
     let on: BTreeMap<&str, &str> = computers.iter().map(|c| (*c, "install")).collect();
     let print = serde_json::json!({"sha256": "ab".repeat(32), "size": 7});
     let text = serde_json::json!({"schemaVersion": 1, "tools": {"codex": {
-        "version": version, "builds": {"linux-x86_64": print}, "computers": on}}});
+        "version": version, "builds": {"linux-x64": print}, "computers": on}}});
     List::read(text.to_string().as_bytes()).unwrap()
 }
 
@@ -79,10 +79,10 @@ fn a_computer_gets_its_own_lines_alone() {
     assert!(lines(&l, b).is_empty());
     let sent = &lines(&l, a)[0];
     assert_eq!((&*sent.tool, sent.take_over), ("codex", false));
-    assert_eq!(sent.builds["linux-x86_64"].size, 7);
+    assert_eq!(sent.builds["linux-x64"].size, 7);
     // What travels names no address and no command.
     let wire = serde_json::to_value(sent).unwrap();
     let mut keys: Vec<_> = wire.as_object().unwrap().keys().cloned().collect();
     keys.sort();
-    assert_eq!(keys, ["builds", "take_over", "tool", "version"]);
+    assert_eq!(keys, ["builds", "tool", "version"]);
 }

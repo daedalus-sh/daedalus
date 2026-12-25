@@ -20,7 +20,6 @@
         # A string into the flake's source rather than a path: a path would
         # be copied on its own, and the symlinks would dangle.
         fleet.site.source = lib.mkForce "${engine}/nix/tests/agent-scripts/site";
-        fleet.daedalus.claudeCheckOnly = true;
         fileSystems.${config.fleet.builder.root} = {
           device = "rpool/daedalus-builds";
           fsType = "zfs";

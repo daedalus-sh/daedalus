@@ -26,6 +26,7 @@ let
 in
 {
   fleet = {
+    tools.file = ./tools.json;
     # What a host attaches to the proxy: a mount and an environment another
     # module puts in an app that is only data.
     intercept.tenants.ryot.note = "every metadata provider it calls";
@@ -206,18 +207,7 @@ in
       # t3code's route is published (module.json `reach: tunnel`), so its sign-in
       # redirect has to be reachable off the LAN too.
       pocket-id.exposeRemotely = true;
-      t3code = {
-        enable = true;
-        release = {
-          t3Version = "0.0.0";
-          t3Rev = "0000000000000000000000000000000000000000";
-          t3SrcHash = "0000000000000000000000000000000000000000000000000000";
-          t3PnpmHash = "0000000000000000000000000000000000000000000000000000";
-          t3CargoHash = "0000000000000000000000000000000000000000000000000000";
-          chromeVersion = "0.0.0.0";
-          chromeHash = "0000000000000000000000000000000000000000000000000000";
-        };
-      };
+      t3code.enable = true;
       hermes-agent = {
         enable = true;
         soul = ./hermes-agent/SOUL.md;

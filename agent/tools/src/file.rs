@@ -59,7 +59,7 @@ pub struct Tool {
     pub apps: BTreeMap<String, Vec<String>>,
     #[serde(default)]
     pub installers: Vec<Installer>,
-    /// What only Nix needs to know (nix/lib/tools.nix).
+    /// What only Nix needs to know (nix/platform/lib/tool-lib.nix).
     #[serde(default)]
     pub nix: serde_json::Value,
 }

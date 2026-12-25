@@ -3,4 +3,4 @@
 /**
  * The one-shot instructions the controller sends a machine.
  */
-export type Command = "check_update" | "claude_update" | "claude_restart";
+export type Command = "check_update" | "claude_restart";

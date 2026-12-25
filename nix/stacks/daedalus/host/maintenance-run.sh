@@ -59,7 +59,7 @@ maintenance_main() {
     local header
     header="$(update_header)"
     log_reset "$LOGFILE"
-    daedalus-agent maintenance-update "$UPDATE_KIND" "$0" "$VERBS_DIR/maintenance" "$MAINTENANCE_MODE" <<<"$header"
+    daedalus-agent maintenance-update "$UPDATE_KIND" "$0" "$VERBS_DIR/maintenance" <<<"$header"
     ;;
   *) exit 2 ;;
   esac

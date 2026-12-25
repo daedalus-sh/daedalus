@@ -65,9 +65,10 @@
   ],
   "nix": {
     "path": ["procps", "ripgrep", "bubblewrap", "socat"],
-    "libraries": ["alsa-lib"],
+    "loads": ["alsa-lib"],
     "env": {
       "DISABLE_INSTALLATION_CHECKS": "1",
+      "FORCE_AUTOUPDATE_PLUGINS": "1",
       "USE_BUILTIN_RIPGREP": "0"
     }
   }

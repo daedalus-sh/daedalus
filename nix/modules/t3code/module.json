@@ -6,7 +6,7 @@
   "icon": "icon-t3code.svg",
   "native": {
     "requires": {
-      "session": "Local interactive sessions and candidate restart coordination",
+      "session": "Local interactive sessions and their restart",
       "jobs": "Run scheduled services under systemd"
     },
     "state": [],
@@ -15,13 +15,12 @@
     "registrations": ["t3code"],
     "units": [
       "t3code",
-      "t3code-candidate",
       "t3code-projects",
       "t3code-projects-hidden",
       "t3code-restart",
       "t3code-status"
     ],
-    "timers": ["t3code-candidate", "t3code-status"],
+    "timers": ["t3code-status"],
     "routes": {"t3code": {"run": "t3code", "probe": "/favicon.ico", "auth": "oidc", "reach": "tunnel"}},
     "listeners": {}
   },

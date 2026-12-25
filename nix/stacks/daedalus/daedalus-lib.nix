@@ -66,7 +66,7 @@ rec {
       lib.escapeShellArg (toString v);
 
   # The ExecStopPost every rebuilding verb runs (apply, image, engine, version and
-  # claude-code updates): marks a run that died without a terminal status as
+  # tools updates): marks a run that died without a terminal status as
   # failed, so the verb's button is not wedged until the app's staleness
   # clock runs out. `nextSteps` ends the message: what to check, no full stop.
   mkUpdateReaper =

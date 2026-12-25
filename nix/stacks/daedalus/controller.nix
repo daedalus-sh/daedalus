@@ -499,6 +499,7 @@ let
           ../../../agent/edge-protocol
           ../../../agent/queries
           ../../../agent/redact
+          ../../../agent/tools
           # The webhook tests read the fixtures they share with the deploy crate.
           ../../../agent/deploy/fixtures/delivery.json
           ../../../agent/deploy/fixtures/exchanges.json
@@ -1509,9 +1510,10 @@ in
       ];
       # systemctl / systemd-run / loginctl for its user units, ps for the
       # process count; /run/wrappers as on every operator-run unit (and on
-      # the Claude unit's PATH, which is this one's); claude itself, the
-      # pinned one (platform/claude-code); and what a resumed session runs
-      # under: util-linux's `script` for the PTY
+      # the Claude unit's PATH, which is this one's); the tools of the
+      # list (platform/tools) by the running system's path, so that a new
+      # version of one restarts nothing here; and what a resumed session
+      # runs under: util-linux's `script` for the PTY
       # the CLI needs, sed and grep for its log filter; and `nix-store` (the
       # daemon's own nix), which pins each unit's claude.
       path = [
@@ -1519,11 +1521,11 @@ in
         config.systemd.package
         pkgs.procps
         pkgs.coreutils
-        pkgs.claude-code
         pkgs.util-linux
         pkgs.gnused
         pkgs.gnugrep
         config.nix.package
+        "/run/current-system/sw"
       ];
       restartTriggers = [ configFile ];
       serviceConfig = hardening // {

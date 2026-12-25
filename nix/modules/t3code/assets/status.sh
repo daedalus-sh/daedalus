@@ -54,11 +54,6 @@ json_list() {
 devices="$(json_list t3 auth session list --json)"
 pairings="$(json_list t3 auth pairing list --json)"
 started="$(jq -r '.startedAt // empty' "$runtime" 2>/dev/null || true)"
-# The next release, when the candidate unit has resolved one (candidate.sh).
-update=null
-if [ -r "${CANDIDATE_FILE:-}" ] && c="$(jq -c . "$CANDIDATE_FILE" 2>/dev/null)"; then
-  update="$c"
-fi
 
 # The lists go to jq as files: the thread list alone outgrows the kernel's
 # 128 KiB cap on one argument (--argjson failed with "Argument list too
@@ -68,7 +63,6 @@ trap 'rm -rf "$work"' EXIT
 printf '%s' "$descriptor" >"$work/env"
 printf '%s' "$projects" >"$work/projects"
 printf '%s' "$shell" >"$work/shell"
-printf '%s' "$update" >"$work/update"
 printf '%s' "$devices" >"$work/devices"
 printf '%s' "$pairings" >"$work/pairings"
 
@@ -76,10 +70,10 @@ jq -n \
   --arg now "$now" --arg installed "$T3CODE_INSTALLED" --arg started "$started" \
   --argjson reader "$reader" \
   --slurpfile env "$work/env" --slurpfile projects "$work/projects" \
-  --slurpfile shell "$work/shell" --slurpfile update "$work/update" \
+  --slurpfile shell "$work/shell" \
   --slurpfile devices "$work/devices" --slurpfile pairings "$work/pairings" '
   $env[0] as $env | $projects[0] as $projects | $shell[0] as $shell
-  | $update[0] as $update | $devices[0] as $devices | $pairings[0] as $pairings
+  | $devices[0] as $devices | $pairings[0] as $pairings
   | ($projects.projects | map(select(.deletedAt == null and .archivedAt == null))) as $ps
   | ($ps | map({key: .id, value: .title}) | from_entries) as $titles
   | ($shell.threads // []) as $ts
@@ -125,6 +119,5 @@ jq -n \
       method, subject, connected, issuedAt, lastConnectedAt, expiresAt,
       fullAccess: ((.scopes // []) | index("terminal:operate") != null)
     })),
-    pendingPairings: ($pairings | length),
-    update: $update
+    pendingPairings: ($pairings | length)
   }' | publish

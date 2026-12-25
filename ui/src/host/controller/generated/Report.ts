@@ -2,11 +2,9 @@
 import type { Banner } from "./Banner";
 import type { ClaudeState } from "./ClaudeState";
 import type { Credentials } from "./Credentials";
-import type { InstallMethod } from "./InstallMethod";
 import type { Recovered } from "./Recovered";
 import type { Session } from "./Session";
 import type { Settings } from "./Settings";
-import type { UpdateResult } from "./UpdateResult";
 
 /**
  * What the session tells the service, and what the status
@@ -18,19 +16,9 @@ export type Report = {
  */
 path: string | null, 
 /**
- * How it was installed, inferred from that path; the page shows it
- * beside the button that updates it.
- */
-install_method: InstallMethod | null, 
-/**
  * `claude --version`.
  */
-cli_version: string | null, 
-/**
- * What the last `claude update` on this machine did, and when. None
- * until one has been asked for.
- */
-last_update: UpdateResult | null, state: ClaudeState, 
+cli_version: string | null, state: ClaudeState, 
 /**
  * One line more, when the state has a reason.
  */

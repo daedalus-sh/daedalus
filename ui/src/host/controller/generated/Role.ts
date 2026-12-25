@@ -34,10 +34,6 @@ session: boolean,
  */
 session_in_service: boolean, 
 /**
- * Claude Code may be updated by the agent (`claude update`).
- */
-claude_update: boolean, 
-/**
  * A tray may run (where the OS has one and a desktop is present).
  */
 tray: boolean, 

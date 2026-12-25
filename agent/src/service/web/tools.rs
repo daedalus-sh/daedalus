@@ -191,7 +191,7 @@ mod tests {
                     name: "Codex".into(),
                     command: "codex".into(),
                     notes: String::new(),
-                    systems: vec!["linux-x86_64".into()],
+                    systems: vec!["linux-x64".into()],
                     version: None,
                     before: None,
                     computers: BTreeMap::new(),

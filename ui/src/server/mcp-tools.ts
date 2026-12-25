@@ -39,5 +39,6 @@ export const MCP_TOOLS = [
   { name: 'versions.pending', scope: 'read' },
   { name: 'version.update', scope: 'write' },
   { name: 'engine.update', scope: 'write' },
-  { name: 'claude_code.update', scope: 'write' },
+  { name: 'tools.update', scope: 'write' },
+  { name: 'tools.list', scope: 'read' },
 ] as const

@@ -291,6 +291,7 @@ in
                     "modules.json"
                     "network.json"
                     "storage.json"
+                    "tools.json"
                     "images.lock.json"
                     "vault/modules"
                   ]

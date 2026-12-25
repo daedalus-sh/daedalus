@@ -7,6 +7,12 @@
 # is made on demand with `t3 pair`, in a terminal, by whoever is pairing.
 #
 # The environment (T3CODE_HOME, T3CODE_HOST, T3CODE_PORT, …) is the unit's.
+# Its browser (t3code.nix `chromeShell`), under each version this T3 names.
+chromes="$T3CODE_HOME/tools/chrome-headless-shell/linux64"
+while read -r version; do
+  ln -sfnT "$CHROME" "$chromes/$version"
+done <"$CHROME_WANTED"
+
 exec t3 serve > >(
   grep --line-buffered -Ev \
     -e '^(Token|Pairing URL|App link): ' \
