@@ -30,7 +30,7 @@
       "res.set(\"ProductName\", \"${app}\");"
     ],
     "agent/macos/linux/pin.json": [
-      "\"url\": \"https://github.com/${repo}/releases/download/mac-linux-v1/linux-arm64.tar.xz\","
+      "\"url\": \"https://github.com/${repo}/releases/download/mac-linux-v2/linux-arm64.tar.xz\","
     ],
     "agent/macos/Info.plist.in": [
       "<string>${macApp}</string>",
