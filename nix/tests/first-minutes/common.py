@@ -40,7 +40,7 @@ def door():
 
 def fresh():
     """The computer as it was on the day it was bought."""
-    if desk.is_up():
+    if desk.booted:
         desk.crash()
     for disk in desk.state_dir.glob("*.qcow2"):
         disk.unlink()
