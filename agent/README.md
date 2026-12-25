@@ -754,7 +754,8 @@ what it was tried on.
   that package it runs without one, and the log says so), no new rights, the
   home's time zone, 1 GB of shared memory at most and 30 seconds to stop, or the
   app's own `stopSeconds`.
-- **Ports open on 127.0.0.1 alone**, from 20000.
+- **An app has no port of its own on the computer.** It is opened through the
+  agent's front ([below](#opening-an-app)) and in no other way.
 - **On a Mac** podman is in one small Linux the agent brings, updates and removes
   by itself ([macos/linux/README.md](macos/linux/README.md)); all of the above
   holds there. Apple silicon and macOS 26. Until the first run is made for
@@ -762,6 +763,30 @@ what it was tried on.
 - `containers remove` (Mac) removes what the apps kept too.
 - The link does not carry a plan yet: root gives one with `containers check`
   and `containers apply`.
+
+## Opening an app
+
+`src/node/front/` carries a visit to an app and checks the person first. Its
+header is the reference.
+
+- **`http://photos.localhost`**, on the computer that has the app and on every
+  other computer of the home, at home and away. Two computers with an app of one
+  name have `photos--laptop.localhost` too. A phone opens it inside Daedalus.
+- **Only my devices.** One function, `decide.rs`, lets a visit in. It is asked
+  where the visit comes in and again where the app is. On the computer itself,
+  the system says which user holds the other end of the connection. Another
+  website in the same browser may link to an app, and nothing more.
+- **Nothing in the address after the name**: the agent, already the system's
+  service, listens on port 80 of 127.0.0.1 and ::1 while there is an app to
+  open. If another program has it, 8480 or the next free one is in the address
+  until port 80 is free, and the page of the computer says so. On a Mac the names
+  are also written in `/etc/hosts` for Safari, and taken out with the last app.
+- **Another computer's app** passes through the home, which has the direct line
+  to both (`src/controller/visits.rs`). A computer that sleeps is a page that
+  says so within a second.
+- **Also on my home network** is a switch of each app, off until someone says
+  yes at that computer (`containers network APP on`). That app has a
+  port of its own there, from 8501, open to anyone on the network.
 
 ## Verbs
 

@@ -51,6 +51,23 @@ with subtest("another app cannot reach a part"):
     nobody_else(OTHER, NET)
     machine.fail("ss -Hltn | grep -E ':(5432|6379) '")
 
+with subtest("the page opens at its name, for root alone"):
+    page = f"curl --silent --max-time 10 --output /dev/null --write-out '%{{http_code}}' http://board.localhost/index.html"
+    machine.wait_until_succeeds("curl --silent --fail --max-time 10 http://board.localhost/index.html | grep page", timeout=60)
+    assert machine.succeed(f"setpriv --reuid=nobody --clear-groups {page}") == "403"
+    # The port podman gives the page takes nobody but the agent's own calls.
+    own = machine.succeed("ss -Hltnp | grep -v daedalus-agent | grep '127.0.0.1:' | grep -v ':5000 ' || true")
+    print(own)
+    for line in own.splitlines():
+        at = line.split()[3]
+        machine.fail(f"setpriv --reuid=nobody --clear-groups curl --silent --fail --max-time 5 http://{at}/index.html | grep page")
+
+with subtest("another app's container gets nothing out of the front"):
+    lan = machine.succeed("ip -4 -o addr show eth1").split()[3].split("/")[0]
+    machine.succeed("ss -Hltn | grep -E '127.0.0.1:80 '")
+    for at in ["host.containers.internal", "127.0.0.1", lan]:
+        machine.fail(podman(f"exec {OTHER} sh -c \"wget -q -T 3 -O- --header 'Host: board.localhost' http://{at}/index.html | grep page\""))
+
 with subtest("a part that dies comes back alone"):
     each_one_killed(rows)
 

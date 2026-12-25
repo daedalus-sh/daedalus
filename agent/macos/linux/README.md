@@ -30,8 +30,8 @@ daedalus-agent inside              in the Linux: podman, folders, the clock
   the image. What the apps have is on a second disk, `own/data.img`, made once.
 - **Written means written.** Both disks are `cached` with `full` writes: what a
   database was told is on the disk is on the disk. Never `automatic`.
-- **127.0.0.1 alone.** The machine program listens there and carries each
-  connection over vsock. The Linux has the Mac's network to go out by, behind
+- **No port on the Mac.** The agent's front reaches an app through a socket file
+  of the machine program, which carries each connection over vsock. The Linux has the Mac's network to go out by, behind
   its address translation, so nothing on the home network reaches in.
 - **Only folders that were picked.** Never a home whole, never its `Library`. Each has
   one of 16 places in the machine, so picking one more disturbs no running app.

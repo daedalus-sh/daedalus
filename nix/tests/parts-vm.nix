@@ -228,7 +228,10 @@ in
     skipLint = true;
     nodes.machine = {
       imports = [ images.machine ];
-      environment.systemPackages = [ agent ];
+      environment.systemPackages = [
+        agent
+        pkgs.curl
+      ];
       # The agent finds its tools where a plain Linux has them, and so does
       # what it starts for the apps' user.
       systemd.tmpfiles.rules =

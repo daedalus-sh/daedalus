@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Apps on a Mac, from a fresh data folder to nothing left: the real agent, the
 # real helper signed ad hoc, a real Linux. An app of one part and one of three,
-# Postgres among them, start and answer on 127.0.0.1 alone, survive hard kills
+# Postgres among them, start and open at their names alone, survive hard kills
 # while rows are written and while they start, a new image and one that does not
 # start, and are removed. The three parts start in order, no other app reaches
 # them, each one killed comes back alone, and an update whose part never answers
@@ -63,10 +63,10 @@ p["url"] = sys.argv[2]
 json.dump(p, open(sys.argv[3], "w"))
 P
 }
-address() { # app: its port
-  a containers status | python3 -c '
-import json, sys
-print(next(x["addresses"][0]["port"] for x in json.load(sys.stdin)["apps"] if x["id"] == sys.argv[1]))' "$1"
+address() { # app: where the agent's front opens it
+  local at
+  at=$(lsof -nP -a -p "$serving" -iTCP -sTCP:LISTEN -Fn | sed -n 's/^n127\.0\.0\.1://p' | head -1)
+  echo "http://$1.localhost:$at"
 }
 call() { # one call to the agent inside, as the Mac'"'"'s agent makes it
   python3 - "$linux/own/calls.sock" "$1" <<'P'
@@ -130,30 +130,28 @@ a containers on >/dev/null
 t=$(now)
 a containers apply "$here/e2e/two-apps.json"
 say "two apps from nothing, downloads included: $(since "$t")"
+until_ 20 "nothing opens the apps" test -n "$(address web | sed -n 's/.*localhost://p')"
+web=$(address web) notes=$(address notes)
 # "It runs." is said of what is on the disk: a database's first files too.
 kill -9 "$(pgrep -f "$work/bin/$service-linux run")"
 sleep 1
-notes=$(address notes)
 until_ 90 "killed right after its first start, the database is broken" \
-  curl -fsS -m 2 "http://127.0.0.1:$notes/notes?limit=1"
+  curl -fsS -m 2 "$notes/notes?limit=1"
 say "killed right after the first start: whole"
-web=$(address web) notes=$(address notes)
-curl -fsS "http://127.0.0.1:$web/" | grep -q "served by the small Linux" || fail "web"
-curl -fsS "http://127.0.0.1:$notes/notes" | grep -q '^\[\]$' || fail "notes"
+until_ 90 "killed right after its first start, the page is gone" curl -fsS -m 2 -o /dev/null "$web/"
+curl -fsS "$web/" | grep -q "served by the small Linux" || fail "web"
+curl -fsS "$notes/notes" | grep -q '^\[\]$' || fail "notes"
 
-# ── on 127.0.0.1 alone ────────────────────────────────────────────────────
-others=$(ifconfig | awk '$1 == "inet" && $2 !~ /^127\./ { print $2 }')
-[ -n "$others" ] || say "no other address on this Mac: only the listeners are checked"
-for ip in $others; do
-  for p in "$web" "$notes"; do
-    if curl -s -m 3 -o /dev/null "http://$ip:$p/"; then fail "$ip:$p answers"; fi
-  done
-done
+# ── through the front alone ───────────────────────────────────────────────
 helper=$(pgrep -f "$work/bin/$service-linux run")
-if lsof -nP -a -p "$helper" -iTCP -sTCP:LISTEN | tail -n +2 | grep -v ' 127\.0\.0\.1:'; then
-  fail "it listens beyond 127.0.0.1"
+if lsof -nP -a -p "$helper" -iTCP -sTCP:LISTEN | tail -n +2 | grep .; then
+  fail "the Linux has a port of its own"
 fi
-say "answers on 127.0.0.1 and not on: $(echo $others)"
+if lsof -nP -a -p "$serving" -iTCP -sTCP:LISTEN | tail -n +2 | grep -vE ' (127\.0\.0\.1|\[::1\]):'; then
+  fail "the front listens beyond this Mac"
+fi
+[ "$(curl -s -o /dev/null -w '%{http_code}' -H 'Host: example.org' "http://127.0.0.1:${web##*:}/")" = 404 ] || fail "another name opens something"
+say "the apps open at their names, on this Mac alone"
 
 # ── an app has parts ──────────────────────────────────────────────────────
 parts="notes.db notes.page notes.web"
@@ -183,12 +181,12 @@ for one_part in $parts; do
   until_ 90 "$one_part did not come back" again "$one_part"
   [ "$(pids | grep -v "^$one_part ")" = "$(grep -v "^$one_part " <<<"$before")" ] || fail "$one_part took another part with it"
 done
-until_ 30 "notes does not answer" curl -fsS -m 2 "http://127.0.0.1:$notes/notes"
+until_ 30 "notes does not answer" curl -fsS -m 2 "$notes/notes"
 say "each part killed: it came back alone"
 perl -pe 's/"ready": \{ "port": 5432 \}/"ready": { "port": 5433 }/; s/"stopSeconds": 60/"stopSeconds": 61/' "$here/e2e/two-apps.json" >"$work/never.json"
 if a containers apply "$work/never.json" 2>"$work/never"; then fail "a part that never answers was taken"; fi
 grep -q "does not answer on port 5433.*What ran before runs again" "$work/never" || fail "$(cat "$work/never")"
-curl -fsS "http://127.0.0.1:$notes/notes" >/dev/null || fail "notes is not back"
+curl -fsS "$notes/notes" >/dev/null || fail "notes is not back"
 say "a part that never answers: what ran before runs again"
 
 # ── a folder that was picked, and nothing around it ───────────────────────
@@ -196,10 +194,10 @@ echo "picked by a person" >"$work/Picked/index.html"
 if a containers place files shared "$HOME" 2>/dev/null; then fail "the home folder was shared"; fi
 a containers place files shared "$work/Picked" >/dev/null
 a containers apply "$here/e2e/with-a-folder.json"
-curl -fsS "http://127.0.0.1:$(address files)/" | grep -q "picked by a person" || fail "the folder"
+curl -fsS "$(address files)/" | grep -q "picked by a person" || fail "the folder"
 mkdir "$work/Another"
 a containers place files another "$work/Another" >/dev/null
-curl -fsS "http://127.0.0.1:$(address files)/" | grep -q "picked by a person" || fail "another folder took this one away"
+curl -fsS "$(address files)/" | grep -q "picked by a person" || fail "another folder took this one away"
 seen=$(call "{\"podman\":{\"args\":[\"unshare\",\"sh\",\"-c\",\"find $HOME -maxdepth 2 | sort\"],\"env\":null,\"limit\":{\"secs\":20,\"nanos\":0}}}")
 [ "$seen" = "{\"Ok\":\"$HOME\\n$work\\n$work/Another\\n$work/Picked\\n\"}" ] || fail "the Linux sees more of the home: $seen"
 a containers undo >/dev/null
@@ -211,13 +209,13 @@ write() { # rows, one by one, each noted once it was answered
   while [ -e "$work/writing" ]; do
     row=$((row + 1))
     if curl -fsS -m 2 -o /dev/null -H 'content-type: application/json' \
-      -d "{\"id\":$1$row,\"said\":\"$row\"}" "http://127.0.0.1:$notes/notes" 2>/dev/null; then
+      -d "{\"id\":$1$row,\"said\":\"$row\"}" "$notes/notes" 2>/dev/null; then
       echo "$1$row" >>"$work/answered"
     fi
   done
 }
 kept() {
-  curl -fsS "http://127.0.0.1:$notes/notes?select=id" |
+  curl -fsS "$notes/notes?select=id" |
     python3 -c '
 import json, sys
 have = {r["id"] for r in json.load(sys.stdin)}
@@ -233,7 +231,7 @@ for i in 1 2 3; do
   kill -9 "$(pgrep -f "$work/bin/$service-linux run")"
   t=$(now)
   sleep 0.5
-  until_ 90 "the apps did not come back" curl -fsS -m 2 "http://127.0.0.1:$notes/notes?limit=1"
+  until_ 90 "the apps did not come back" curl -fsS -m 2 "$notes/notes?limit=1"
   back=$(since "$t")
   rm "$work/writing"
   wait "$writer" || true
@@ -248,12 +246,13 @@ for one_part in notes.db notes.web; do
 done
 kill -9 "$(pgrep -f "$work/bin/$service-linux run")"
 sleep 1
-until_ 90 "the apps did not come back" curl -fsS -m 2 "http://127.0.0.1:$notes/notes?limit=1"
+until_ 90 "the apps did not come back" curl -fsS -m 2 "$notes/notes?limit=1"
 in_order
 say "killed while they start: back in order; rows $(kept)"
 kill -9 "$serving"
-curl -fsS "http://127.0.0.1:$web/" >/dev/null || fail "the apps need the agent to go on"
+up_ web.web || fail "the apps need the agent to go on"
 serve
+until_ 30 "the front did not come back" curl -fsS -m 2 "$web/"
 say "the agent killed: the apps went on"
 
 # ── the time ──────────────────────────────────────────────────────────────
@@ -270,14 +269,14 @@ if [ "$one" != "$two" ]; then
   pin "$two" two
   t=$(now)
   a containers check "$here/e2e/two-apps.json" >/dev/null
-  until_ 90 "the apps did not come back" curl -fsS -m 2 "http://127.0.0.1:$notes/notes?limit=1"
+  until_ 90 "the apps did not come back" curl -fsS -m 2 "$notes/notes?limit=1"
   [ "$(runs)" = "$(want "$two")" ] || fail "the new image does not run"
   say "another image: apps back in $(since "$t"); rows $(kept)"
 fi
 pin "$work/www/broken" broken
 t=$(now)
 a containers check "$here/e2e/two-apps.json" >/dev/null || fail "no way back"
-until_ 90 "the apps did not come back" curl -fsS -m 2 "http://127.0.0.1:$notes/notes?limit=1"
+until_ 90 "the apps did not come back" curl -fsS -m 2 "$notes/notes?limit=1"
 [ "$(runs)" = "$(want "$two")" ] || fail "the last image does not run"
 say "an image that does not start: the last one back in $(since "$t"); rows $(kept)"
 
