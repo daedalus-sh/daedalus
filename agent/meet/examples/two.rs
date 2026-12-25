@@ -5,8 +5,9 @@
 //!   two join    <dir> <server name> <direct|relay>   types it, then calls
 
 use std::io::{Read, Write};
+use std::net::Shutdown;
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{ensure, Context, Result};
@@ -18,7 +19,7 @@ use daedalus_core::meeting::{
     room::{self, Post},
     talk::{Answer, Me, System, Whose},
 };
-use daedalus_core::net::line::{Line, Relay, Setup};
+use daedalus_core::net::line::{How, Line, Relay, Setup};
 
 const MB: usize = 20;
 
@@ -80,6 +81,7 @@ impl Computer {
     fn new(dir: &Path, name: &str, id: Identity) -> Result<Self> {
         let setup = Setup {
             address_key: *Identity::generate().seed(),
+            port: 0,
             relays: vec![],
             roots: vec![std::fs::read(dir.join("ca.der"))?],
         };
@@ -129,7 +131,14 @@ fn invite(dir: &Path, name: &str) -> Result<()> {
         whose,
         pass: Some(pass),
     })?;
-    let mut call = me.line.accept(|key| *key == joined.card.key.0)?;
+    let (tx, lines) = mpsc::channel();
+    let tx = Mutex::new(tx);
+    let theirs = joined.card.key.0;
+    let speaks = Arc::new(move |key: &[u8; 32]| *key == theirs);
+    me.line.answer(speaks, move |held| {
+        drop(tx.lock().expect("lines").send(held))
+    })?;
+    let (_, mut call) = lines.recv()?.talks()?.recv()?;
     let mut bytes = 0;
     let mut part = vec![0; 1 << 16];
     loop {
@@ -139,7 +148,11 @@ fn invite(dir: &Path, name: &str) -> Result<()> {
         }
     }
     call.write_all(&(bytes as u64).to_be_bytes())?;
-    call.finish()?;
+    call.shutdown(Shutdown::Write)?;
+    // Until the other side has it and leaves.
+    while !call.held().ended() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
     println!("INVITER_OK {bytes} bytes");
     me.line.close();
     Ok(())
@@ -171,10 +184,14 @@ fn join(dir: &Path, name: &str, path: &str) -> Result<()> {
     me.online(joined.pass.context("no pass")?)?;
     let started = Instant::now();
     let to = joined.address.context("no address")?;
-    let mut call = me.line.dial(&to, Duration::from_secs(20))?;
+    let line = me.line.dial(&to, Duration::from_secs(20))?;
+    let mut call = line.open("bytes", Duration::from_secs(5))?;
     println!("connected in {:?}", started.elapsed());
-    let direct = path == "direct";
-    while call.direct() != Some(direct) {
+    let how = Some(match path {
+        "direct" => How::Direct,
+        _ => How::Relay,
+    });
+    while line.how() != how {
         ensure!(started.elapsed() < Duration::from_secs(15), "never {path}");
         std::thread::sleep(Duration::from_millis(20));
         call.write_all(&[0])?;
@@ -185,11 +202,11 @@ fn join(dir: &Path, name: &str, path: &str) -> Result<()> {
     for _ in 0..MB * 16 {
         call.write_all(&part)?;
     }
-    call.finish()?;
+    call.shutdown(Shutdown::Write)?;
     let mut back = [0; 8];
     call.read_exact(&mut back)?;
     ensure!(u64::from_be_bytes(back) as usize >= MB << 20, "bytes lost");
-    ensure!(call.direct() == Some(direct), "left the {path} path");
+    ensure!(line.how() == how, "left the {path} path");
     let took = started.elapsed().as_secs_f64();
     println!("{MB} MB at {:.0} Mbit/s", MB as f64 * 8.39 / took);
     println!("JOINER_OK {path}");

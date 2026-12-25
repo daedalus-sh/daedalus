@@ -4,6 +4,7 @@
 //! are agent/e2e-meet.sh.
 
 use std::io::{Read, Write};
+use std::net::Shutdown;
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -15,7 +16,7 @@ use daedalus_core::meeting::{
     room::{self, Post},
     talk::{Answer, Joined, Me, System, Whose},
 };
-use daedalus_core::net::line::{Line, Relay, Setup};
+use daedalus_core::net::line::{Held, Line, Relay, Setup, Speaks};
 
 fn now() -> i64 {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
@@ -83,6 +84,7 @@ impl Program {
             id,
             Setup {
                 address_key,
+                port: 0,
                 relays: vec![relay(None)],
                 roots: vec![],
             },
@@ -93,6 +95,17 @@ impl Program {
         line.set_relay(&relay(Some(pass))).unwrap();
         line
     }
+}
+
+/// The callers of `line` that `known` lets speak.
+fn callers(line: &Line, known: &[&Identity]) -> mpsc::Receiver<Held> {
+    let keys: Vec<_> = known.iter().map(|k| k.public_key().to_bytes()).collect();
+    let speaks: Speaks = Arc::new(move |key| keys.contains(key));
+    let (tx, rx) = mpsc::channel();
+    let tx = Mutex::new(tx);
+    line.answer(speaks, move |held| drop(tx.lock().unwrap().send(held)))
+        .unwrap();
+    rx
 }
 
 fn me<'a>(id: &'a Identity, name: &'a str) -> Me<'a> {
@@ -186,40 +199,37 @@ fn the_line_goes_to_the_computer_that_was_met_and_no_other() {
         let text = Address::sign(id, 1, reach).unwrap();
         Address::open(&text, &id.public_key().to_bytes()).unwrap()
     };
-    let known = |key: &[u8; 32]| *key == b.public_key().to_bytes();
-    std::thread::scope(|s| {
-        let to = note(&at_a, home);
-        let a = s.spawn(|| {
-            let mut one = at_a.accept(known).unwrap();
-            let mut heard = [0; 5];
-            one.read_exact(&mut heard).unwrap();
-            one.write_all(&heard).unwrap();
-            one.finish().unwrap();
-            assert_eq!(one.peer, b.public_key().to_bytes());
-            // A stranger with a line at the same relay.
-            assert!(at_a.accept(known).is_err());
-        });
-        let mut one = at_b.dial(&to, wait).unwrap();
-        assert_eq!(one.peer, home.public_key().to_bytes());
-        one.write_all(b"hello").unwrap();
-        let mut back = String::new();
-        one.read_to_string(&mut back).unwrap();
-        assert_eq!(back, "hello");
-        assert!(at_evil.dial(&to, wait).is_err());
-        a.join().unwrap();
+    let to = note(&at_a, home);
+    let heard = callers(&at_a, &[b]);
+    let line = at_b.dial(&to, wait).unwrap();
+    assert_eq!(line.peer, home.public_key().to_bytes());
+    let mut talk = line.open("hello", wait).unwrap();
+    talk.write_all(b"hello").unwrap();
+    talk.shutdown(Shutdown::Write).unwrap();
+    let there = heard.recv_timeout(wait).unwrap();
+    assert_eq!(there.peer, b.public_key().to_bytes());
+    let (what, mut one) = there.talks().unwrap().recv_timeout(wait).unwrap();
+    assert_eq!(what, "hello");
+    let mut said = String::new();
+    one.read_to_string(&mut said).unwrap();
+    one.write_all(said.as_bytes()).unwrap();
+    one.shutdown(Shutdown::Write).unwrap();
+    let mut back = String::new();
+    talk.read_to_string(&mut back).unwrap();
+    assert_eq!(back, "hello");
+    // A stranger with a line at the same relay.
+    assert!(at_evil.dial(&to, wait).is_err());
+    assert!(heard.try_recv().is_err());
 
-        // `evil` signs a note with b's address: the caller reaches b, and b
-        // is not evil.
-        let mut stolen = at_b.reach();
-        stolen.direct.clear();
-        let text = Address::sign(evil, 1, stolen).unwrap();
-        let to = Address::open(&text, &evil.public_key().to_bytes()).unwrap();
-        let b = s.spawn(|| at_b.accept(|_| true));
-        let e = at_a.dial(&to, wait).err().unwrap().to_string();
-        assert_eq!(e, "another computer answered");
-        // Held until here: dropping it ends the call.
-        drop(b.join().unwrap().unwrap());
-    });
+    // `evil` signs a note with b's address: the caller reaches b, and b is
+    // not evil.
+    let mut stolen = at_b.reach();
+    stolen.direct.clear();
+    let text = Address::sign(evil, 1, stolen).unwrap();
+    let to = Address::open(&text, &evil.public_key().to_bytes()).unwrap();
+    let _b = callers(&at_b, &[home]);
+    let e = at_a.dial(&to, wait).err().unwrap().to_string();
+    assert_eq!(e, "another computer answered");
 }
 
 #[test]
@@ -231,6 +241,7 @@ fn the_relay_serves_only_a_pass_of_a_known_home_for_that_address() {
     let refused = |pass: &dyn Fn(&Line) -> Option<String>| {
         let setup = |relays| Setup {
             address_key: *Identity::generate().seed(),
+            port: 0,
             relays,
             roots: vec![],
         };
