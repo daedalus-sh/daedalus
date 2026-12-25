@@ -185,6 +185,9 @@ in
       asset,
       # bridge -> the subnet it has here, else the one asked for
       subnet,
+      # app -> the port it answers at once it is opened through the agent's own
+      # front (platform/front/)
+      front,
     }:
     id: planned:
     let
@@ -209,9 +212,13 @@ in
           ) planned.clients;
         };
       several = lib.length (lib.attrNames app.runs) > 1;
-      routed = app ? route;
+      # Opened through the agent's own front: nothing of it is at the proxy.
+      moved = front ? ${id};
+      routed = app ? route && !moved;
       web = lib.optionalAttrs routed app.addresses.${app.route.address};
       isolated = web.isolated or false;
+      door = app.addresses.${app.route.address};
+      answersHere = run: moved && door.run == run;
       secrets = app.secrets or { };
       from = source: lib.filterAttrs (_: s: s.source == source) secrets;
       unit = name: "${id}-${name}";
@@ -344,7 +351,7 @@ in
       # The run a scrape reaches where no proxy does.
       scraped =
         run: lib.any (a: a ? metrics && a.run == run && !(a ? health)) (lib.attrValues app.addresses);
-      gate = app ? signIn;
+      gate = app ? signIn && !moved;
       logo = asset app.icon;
       quoted = matcher: map (v: "${matcher}(`${v}`)");
       opened =
@@ -535,7 +542,8 @@ in
           name: run:
           let
             first =
-              lib.optional (reads "mail" name) "${id}-smtp-env.service"
+              lib.optional (answersHere name) "daedalus-front-guard.service"
+              ++ lib.optional (reads "mail" name) "${id}-smtp-env.service"
               ++ lib.optional (run ? waitsFor) "podman-${run.waitsFor.run}.service";
             made = lib.filter (s: secrets.${s}.source == "generated") (uses run);
             fills = late run != { };
@@ -543,6 +551,7 @@ in
           lib.nameValuePair "podman-${name}" {
             after = first;
             wants = first;
+            requires = lib.mkIf (answersHere name) [ "daedalus-front-guard.service" ];
             path = lib.mkBefore [ (withInit run) ];
             # Past the container's own time, or systemd would cut it short.
             serviceConfig.TimeoutStopSec = lib.mkIf (stopsIn run > 90) (lib.mkForce (stopsIn run + 30));
@@ -572,6 +581,7 @@ in
         name: run:
         mkRootlessContainer {
           inherit (run) image;
+          ports = lib.optional (answersHere name) "127.0.0.1:${toString front.${id}}:${toString door.port}";
           environment = lib.mapAttrs (_: filled name) (
             removeAttrs run.environment (lib.attrNames (secretVariables run))
           );

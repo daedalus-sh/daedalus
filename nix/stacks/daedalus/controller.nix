@@ -605,6 +605,14 @@ let
         config = sessionHost.configFile;
         inherit (sessionHost) bin;
       };
+    }
+    # The apps opened through the home's own front (platform/front/).
+    // lib.optionalAttrs (config.fleet.front.apps != { }) {
+      front = lib.mapAttrsToList (id: port: {
+        inherit id;
+        inherit (config.fleet.plans.${config.networking.hostName}.apps.${id}) name;
+        at = "127.0.0.1:${toString port}";
+      }) config.fleet.front.apps;
     };
   };
 in

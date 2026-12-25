@@ -101,6 +101,7 @@ assert lib.assertMsg (
         inherit (import ./here.nix { inherit lib fleet; }) placeOf;
         inherit (fleet) machineState;
         inherit (fleet.allocations) subnet;
+        front = fleet.front.apps;
         peer =
           run: to:
           let

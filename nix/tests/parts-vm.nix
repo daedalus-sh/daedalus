@@ -28,13 +28,14 @@ let
 
   # ── NixOS ────────────────────────────────────────────────────────────────
   hostWith =
-    changes:
+    front: changes:
     (host.extendModules {
       modules = found.imports ++ [
         {
           fleet = {
             moduleDefinitions.board = lib.recursiveUpdate board changes;
             modules.board.enable = true;
+            front.apps = front;
             images = {
               board = images.plain.reference;
               board-quick = images.plain.reference;
@@ -44,7 +45,8 @@ let
         }
       ];
     }).config;
-  good = hostWith { };
+  good = hostWith { } { };
+  moved = hostWith { board = 18100; } { };
   unitsOf =
     c: names:
     lib.genAttrs (map (n: "${n}.service") names) (n: {
@@ -65,6 +67,33 @@ let
       "board-database"
     ]
   );
+
+  # Whose containers they are, and their folders.
+  hostUser = {
+    users.users.${user} = {
+      isNormalUser = true;
+      inherit (good.fleet.operator) uid;
+      linger = true;
+      autoSubUidGidRange = true;
+    };
+    systemd.services.state-paths = {
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        Type = "oneshot";
+        RemainAfterExit = true;
+        User = user;
+        ExecStart = "${pkgs.coreutils}/bin/mkdir -p ${lib.escapeShellArgs places}";
+      };
+    };
+  };
+
+  # ── NixOS, the page opened through the agent's own front ──────────────────
+  movedUnits = [
+    "podman-rootless-ready"
+    "podman-network-traefik-net"
+    "daedalus-front-guard"
+  ]
+  ++ parts;
 
   # ── the agent ────────────────────────────────────────────────────────────
   run =
@@ -146,36 +175,24 @@ in
     nodes.machine =
       { config, ... }:
       {
-        imports = [ images.machine ];
+        imports = [
+          images.machine
+          hostUser
+        ];
         options.running = lib.mkOption {
           type = lib.types.raw;
           default = good;
           description = "The host whose units these are; null when it has no such app.";
         };
         config = {
-          users.users.${user} = {
-            isNormalUser = true;
-            inherit (good.fleet.operator) uid;
-            linger = true;
-            autoSubUidGidRange = true;
-          };
           systemd.units =
             unitsOf good [
               "podman-rootless-ready"
               "podman-network-traefik-net"
             ]
             // lib.optionalAttrs (config.running != null) (unitsOf config.running parts);
-          systemd.services.state-paths = {
-            wantedBy = [ "multi-user.target" ];
-            serviceConfig = {
-              Type = "oneshot";
-              RemainAfterExit = true;
-              User = user;
-              ExecStart = "${pkgs.coreutils}/bin/mkdir -p ${lib.escapeShellArgs places}";
-            };
-          };
           specialisation = {
-            never.configuration.running = lib.mkForce (hostWith silent);
+            never.configuration.running = lib.mkForce (hostWith { } silent);
             gone.configuration.running = lib.mkForce null;
           };
         };
@@ -184,6 +201,24 @@ in
       USER = user;
       IMAGE = images.plain.reference;
       ROWS = lib.findFirst (lib.hasSuffix "/rows") (throw "no rows") places;
+    };
+  };
+
+  front = pkgs.testers.runNixOSTest {
+    name = "front";
+    skipTypeCheck = true;
+    skipLint = true;
+    nodes.machine = {
+      imports = [
+        images.machine
+        hostUser
+      ];
+      systemd.units = unitsOf moved movedUnits;
+      environment.systemPackages = [ pkgs.curl ];
+    };
+    testScript = script ./front-vm.py {
+      USER = user;
+      IMAGE = images.plain.reference;
     };
   };
 

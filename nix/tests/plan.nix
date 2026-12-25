@@ -35,6 +35,7 @@ let
         vault = "/vault";
         asset = _: /no/such/icon;
         subnet = _: wanted: wanted;
+        front = { };
       }
       "metube"
       (

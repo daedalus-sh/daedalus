@@ -151,22 +151,25 @@ in
     };
   };
 
-  config.assertions = lib.mapAttrsToList (
-    id: app:
-    let
-      inherit (app) route;
-      web = fleet.webApps.${id};
-      public = route.who or "devices" != "devices";
-    in
-    {
-      assertion = !(route ? door) || web.hostname == route.name && web.exposeRemotely == public;
-      message =
-        if web.hostname != route.name then
-          "${id} answers at ${web.hostname}, and the plan says ${route.name}. Choose its name in the site (`label`), not in Nix."
-        else
-          "${id} is ${
-            lib.optionalString (!web.exposeRemotely) "not "
-          }open to the internet, and the plan says otherwise. Choose who can open it in the site, not in Nix.";
-    }
-  ) (lib.filterAttrs (_: app: app ? route) fleet.plans.${machine}.apps);
+  config.assertions =
+    lib.mapAttrsToList
+      (
+        id: app:
+        let
+          inherit (app) route;
+          web = fleet.webApps.${id};
+          public = route.who or "devices" != "devices";
+        in
+        {
+          assertion = !(route ? door) || web.hostname == route.name && web.exposeRemotely == public;
+          message =
+            if web.hostname != route.name then
+              "${id} answers at ${web.hostname}, and the plan says ${route.name}. Choose its name in the site (`label`), not in Nix."
+            else
+              "${id} is ${
+                lib.optionalString (!web.exposeRemotely) "not "
+              }open to the internet, and the plan says otherwise. Choose who can open it in the site, not in Nix.";
+        }
+      )
+      (lib.filterAttrs (id: app: app ? route && !(fleet.front.apps ? ${id})) fleet.plans.${machine}.apps);
 }

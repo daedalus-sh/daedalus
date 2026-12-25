@@ -69,6 +69,7 @@
         "config-bundle.nix"
         "ddclient/ddclient.nix"
         "export.nix"
+        "front/front.nix"
         "git/git.nix"
         "hc-ping/hc-ping.nix"
         "homes.nix"
@@ -189,6 +190,8 @@
         # An app of three parts, as NixOS runs it and as the agent does.
         vmtest-parts-nixos = partsTest.nixos;
         vmtest-parts-agent = partsTest.agent;
+        # The same app, opened through the agent's own front.
+        vmtest-front = partsTest.front;
         vmtest-first-start = import ./nix/tests/first-start-vm.nix {
           inherit pkgs;
           host = mkTestHost ./nix/tests/example-host;
@@ -252,6 +255,10 @@
         parts = import ./nix/tests/parts.nix {
           inherit pkgs discover;
           inherit (self.lib) checkAppWorkloads;
+          host = mkTestHost ./nix/tests/all-modules;
+        };
+        front = import ./nix/tests/front.nix {
+          inherit pkgs discover;
           host = mkTestHost ./nix/tests/all-modules;
         };
         made-secret = import ./nix/tests/made-secret.nix {
