@@ -32,6 +32,8 @@ impl World {
 pub(crate) struct Alone {
     dir: PathBuf,
     now: Arc<Mutex<Now>>,
+    /// What `say` read, and of when the file was.
+    said: Arc<Mutex<(Option<SystemTime>, String)>>,
 }
 
 #[derive(Default)]
@@ -47,6 +49,7 @@ impl Alone {
         let this = Self {
             dir: dir.into(),
             now: Arc::default(),
+            said: Arc::default(),
         };
         let f = fake(dir);
         f.0.borrow_mut()
@@ -77,8 +80,21 @@ impl Alone {
         true
     }
 
-    /// What runs, how often each was started, and what is kept.
+    /// What runs, how often each was started, and what is kept. Asked all the
+    /// time, so its file is read again only once it changed.
     pub fn say(&self) -> String {
+        let file = std::fs::metadata(self.dir.join("world.json"));
+        let at = file.ok().and_then(|f| f.modified().ok());
+        // Two writes can share a moment: a young one is read again.
+        let old = |at: SystemTime| at.elapsed().is_ok_and(|e| e > Duration::from_millis(200));
+        let mut said = self.said.lock_ok();
+        if at.is_none_or(|at| !old(at)) || said.0 != at {
+            *said = (at.filter(|at| old(*at)), self.look());
+        }
+        said.1.clone()
+    }
+
+    fn look(&self) -> String {
         let w = world(&self.dir);
         let runs = w.boxes.iter().filter(|(_, b)| b.running).map(|(name, _)| {
             let of = format!("--name={name} ");

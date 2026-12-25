@@ -223,6 +223,7 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
     std::thread::scope(|s| {
         s.spawn(|| {
             let mut last = String::new();
+            let mut who = None;
             loop {
                 let l = shared.link.status().unwrap_or_default();
                 let way = match l.way.filter(|_| l.connected) {
@@ -235,7 +236,12 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
                     say("way", way);
                 }
                 last = way.into();
-                who::say_node(dir);
+                // Checking its signatures is slow here; only a new one is.
+                let list = Some(std::fs::read(dir.join(crate::who::FILE)).ok());
+                if who != list {
+                    who::say_node(dir);
+                    who = list;
+                }
                 say("apps", &alone.say());
                 if let Some(e) = l.error {
                     say("error", &e);
