@@ -76,7 +76,6 @@ assert !(builtins.tryEval noPrint.fleet.tools.packages.codex.drvPath).success;
 assert lib.hasInfix "/run/current-system/sw/bin/claude"
   cfg.environment.etc."t3code/policy.json".text;
 # A new version of a tool restarts neither the control plane nor T3 Code.
-assert
-  !lib.elem packages.claude-code cfg.systemd.services.daedalus-controller.path;
+assert !lib.elem packages.claude-code cfg.systemd.services.daedalus-controller.path;
 assert !cfg.systemd.services.t3code.restartIfChanged;
 pkgs.writeText "tools" "ok"

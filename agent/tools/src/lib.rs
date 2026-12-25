@@ -5,7 +5,7 @@
 //! - **A tool's file** (`files/<id>.json`, `file.rs`): what it is called, where
 //!   its maker puts each system's build, how it is asked for its version and
 //!   which installers bring it. Compiled in; Nix reads the same files
-//!   (nix/lib/tools.nix).
+//!   (nix/platform/lib/tool-lib.nix).
 //! - **The list** (`list.rs`): the site's `tools.json`. Which tool, which
 //!   version with its fingerprints, on which computers.
 //! - **Putting one in place** (`place.rs`, `unpack.rs`) and **finding one

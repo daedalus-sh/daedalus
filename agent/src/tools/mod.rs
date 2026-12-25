@@ -14,7 +14,7 @@
 //! at the address in the tool's file.
 //!
 //! **A computer with NixOS** has its tools from its own configuration
-//! (nix/lib/tools.nix): there this only looks.
+//! (nix/platform/tools/): there this only looks.
 
 mod hands;
 mod keep;

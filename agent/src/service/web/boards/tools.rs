@@ -534,15 +534,10 @@ pub(super) async fn t3code(f: &Facts) -> Load {
     let (committed, desired) =
         super::super::site::roster("modules.hiddenProjects", "t3code").await?;
     let status = field(&reading, "status").filter(|v| !matches!(v, J::Null));
-    let installed = f
-        .env("T3CODE_VERSION")
+    let installed = status
+        .and_then(|st| text(field(st, "installedVersion")))
+        .filter(|v| !v.is_empty())
         .map(|v| s(&v))
-        .or_else(|| {
-            status
-                .and_then(|st| text(field(st, "installedVersion")))
-                .filter(|v| !v.is_empty())
-                .map(|v| s(&v))
-        })
         .unwrap_or(NULL);
     let server_version = status
         .and_then(|st| field(st, "server"))
