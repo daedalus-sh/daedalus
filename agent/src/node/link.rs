@@ -30,6 +30,7 @@
 //! key by name (tls.rs `server_name_for`). A statement that does not verify
 //! is refused and nothing moves; only the holder of the pinned key can make
 //! one, so an impostor, which cannot finish the handshake, cannot either.
+//! A machine that holds the home's list follows its words alone (who.rs).
 //!
 //! **The connection.** `hello` first (wire.rs): who the machine is. The
 //! answer says where it stands. PENDING: the machine sends heartbeats only

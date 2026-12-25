@@ -125,7 +125,10 @@ computer use one server:
 
 `room` runs ten minutes at most, `line` seven days. Clocks may differ by five
 minutes. The server knows homes by key and keeps no list of computers, so a
-computer that left its home is refused when its pass runs out.
+computer that left its home is refused when its pass runs out. At the relay a
+`line` pass still counts for 60 seconds at a time until 180 days after its end:
+a computer that was away asks its home for a new one, and the home answers only
+who belongs. At most 8 such lines a home, 2 a computer.
 
 **The line.** The transport's handshake proves the transport's key, which is only
 an address. Then each side, the caller first, sends two bytes of length (big
@@ -152,6 +155,12 @@ to no it reads nothing more and closes. Each side is heard from every 3 seconds;
 | `/meet/v1/say` | `seat`, `room`, `n`, `text` | |
 | `/meet/v1/hear` | `seat`, `room`, `n` | `text`, or `{}` after 20 seconds without one |
 | `/meet/v1/leave` | `seat`, `room` | |
+| `/meet/who` | a home's words | 200, or 403 for a home not served |
+
+`/meet/who` takes the words of `core/src/who.rs`, without the list: who held the
+home's settings, one after the other. Where the chain starts from or passes a
+key the server serves, it serves the key of today too, until it restarts; a home
+that is turned away says them again. Such a body may be 384 KB.
 
 `seat` is 16 to 64 characters the computer draws for itself; whoever holds it
 speaks for that side. `n` counts one speaker's messages from 0. Asking the same

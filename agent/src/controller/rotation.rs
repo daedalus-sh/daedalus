@@ -18,11 +18,13 @@
 //! (`rotate`, link/wire.rs), which the machine checks against the key its
 //! handshake just proved, re-pins to the new key (config.toml's
 //! `settings_key`), acknowledges, and reconnects under the new key (node/link.rs).
+//! A machine that holds the home's list gets the words instead (who.rs), also
+//! over the line, and also after the old key is gone.
 //!
 //! **Retire**: once the grace period is over (`tick`), the new key becomes
 //! `identity.key` — the rename is the commit — `rotation.json` goes, and
 //! the old key is gone for good: a machine that never connected during the
-//! grace period is left with a key the controller no longer has, refused as
+//! grace period and holds no list is left with a key the controller no longer has, refused as
 //! "controller key changed", and pinned again by hand. The period is
 //! wall-clock time (`retires_at`): a clock that jumps ahead retires early,
 //! one set back retires late; a controller down past it retires at its
@@ -31,9 +33,8 @@
 //! **What it does not do.** A rotation moves trust along, it does not
 //! repair it: the old key's holder signs the statement, so whoever holds a
 //! COMPROMISED old key can make a statement of their own for a key they
-//! chose, and every machine that meets them first follows it. Recovering
-//! from a leaked controller key is pinning a new one by hand (`install
-//! --key`), not this.
+//! chose, and every machine that meets them first follows it. The way out of
+//! a leaked key is the recovery key's word (who.rs), not this.
 //!
 //! **Half-done states heal, never stop the controller.** A next key whose
 //! record is missing, torn or does not verify is signed again (ed25519

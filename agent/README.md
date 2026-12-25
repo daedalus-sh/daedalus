@@ -165,6 +165,7 @@ core/src/
                      certificates (cert.rs), the messages (wire.rs), and a node's side as far as every
                      node shares it — the hello exchange, and a light node's whole conversation (client.rs)
   tunnel/            the machine's WireGuard tunnel (macOS, Linux, iOS); testbox.rs, a box in the test's process
+  who.rs             who belongs: the home's words and its list, both signed
   net.rs             the Dialer: direct, or through the tunnel alone; net/line.rs, the direct line (feature `line`)
   ipc/               the one envelope (rpc.rs), line framing (jsonl.rs), deadlines that do not move (deadline.rs)
 app/                 the desktop app, a crate of its own over this one (see "The app")
@@ -179,12 +180,13 @@ src/
                      and status.rs, the status document built from it
   ipc/               doors that know their callers (door.rs), the local socket (local/)
   line.rs            what the two ends of the direct line say about it, and what each keeps
-  node/              a machine's side: the link (link.rs), the line (line.rs), leaving and the tunnel (enroll.rs), its file (tunnel/),
+  who.rs             the list as both ends keep it on disk and say it
+  node/              a machine's side: the link (link.rs), the line (line.rs), the list it holds (who.rs), leaving and the tunnel (enroll.rs), its file (tunnel/),
                      pairing (pair.rs), the awake hold (power.rs), its settings (settings.rs), providers/, runners/,
                      apps in containers (containers/),
                      santree's door (santree.rs), self-update (update/)
   controller/        the box's side, feature `controller`: api/, the machines' links (link/), their lines (line.rs),
-                     key rotation (rotation.rs), session_host.rs, root/ (relay and helper), metrics_page.rs
+                     who belongs (who.rs), key rotation (rotation.rs), session_host.rs, root/ (relay and helper), metrics_page.rs
   api/               the app↔controller contract both sides share: wire.rs, the version, capabilities
   link/              the keys the service follows and their files; wire.rs, the golden tests of the messages
   claude/            Claude Code: the supervisor, the roster, the session verbs, recovery, gcroots
@@ -279,10 +281,32 @@ ends the listener presents each machine the key it pins (the machine names
 it in the TLS server name), and every connection under the old key gets the
 statement once: the machine checks it against the key its handshake just
 proved, re-pins `settings_key` in config.toml in place, and reconnects.
-A machine that was off all along, or older than 0.19.0, is re-pinned by
-hand. Rotation is no way out of a compromised key — whoever holds it can
-sign a statement of their own; a leaked key is replaced by pinning a new
-one on every machine (`pair --key`).
+A machine that holds the list (below) follows its words instead of the
+statement, over the line too, and whenever it comes back. One without it that
+was off all along is re-pinned by hand (`pair --key`). Rotation is no way out
+of a stolen key: whoever holds it can sign too. The recovery key is.
+
+**Who belongs** (`core/src/who.rs`, which holds the rules; the home's side is
+`src/controller/who.rs`, a computer's `src/node/who.rs`). Every computer keeps
+the same signed text in `who.json`, public keys only:
+
+- **the words**: who holds the settings, and the public half of the recovery
+  key. Each is signed by the holder before it or by the recovery key;
+- **the list**: which keys belong, signed by the holder.
+
+The home signs a new list when what its records let in changes, and
+`Registry::may_speak` asks that list. Each computer gets it over its link at
+once, or when it is back, and refuses an older one. The home notes who holds
+which: Computers says who has not heard of a removal, since when, and which
+computer has no list yet (an agent from before it).
+
+**One recovery key.** It lets an owner back in, and it names who holds the
+settings. Two values are derived from it: a digest in the store, and a signing
+key whose public half stands in the words. The key itself is shown once and
+kept nowhere. It is offered on Computers when the first computer has joined,
+and nothing waits for it. An owner who has one from before types it once, or
+makes a new one. Where two computers both hold the settings, the recovery key's
+word wins; the other signs nothing more and says so on Computers.
 
 **Joining by a code** (`src/meeting/`, `src/controller/meeting.rs`), where the
 home has a meeting server (`nix/modules/meeting`; its address is
@@ -333,7 +357,8 @@ as it was.
 the pass it started with for as long as it runs, so an end with a newer pass
 starts its line again: a computer before its next call, the home only when the
 relay turned it away. A computer that is out of reach of its home for a week,
-tunnel included, is back when it is home.
+tunnel included, shows its old pass: for half a year that gets it one minute at
+the relay, enough to ask its home for a new one, if its home still knows it.
 
 **Who may speak.** `Registry::may_speak` alone, asked before the home reads
 anything a caller says and twice a second while its line is open. A computer
