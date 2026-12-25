@@ -85,6 +85,20 @@ let
     "daedalus-front-guard.service"
     "podman-${app}.service"
   ];
+  # Where the controller finds its settings, a link per system.
+  settings = "/config.toml - - - - ";
+  isSettings = lib.hasInfix settings;
+  settingsOf =
+    c:
+    let
+      rule = lib.findFirst isSettings (throw "no settings") c.systemd.tmpfiles.rules;
+    in
+    lib.last (lib.splitString settings rule);
+  settingsAt = builtins.unsafeDiscardStringContext (
+    lib.removePrefix "L+ " (
+      lib.head (lib.splitString " - - - - " (lib.findFirst isSettings "" without.systemd.tmpfiles.rules))
+    )
+  );
   user = without.fleet.operator.user;
   pages = without.fleet.webApps.daedalus.hostname;
   command =
@@ -117,7 +131,10 @@ in
       pkgs.jq
       (command "daedalus-access-setup")
     ];
-    systemd.tmpfiles.rules = lib.filter (lib.hasInfix "daedalus") without.systemd.tmpfiles.rules;
+    systemd.tmpfiles.rules = lib.filter (
+      r: lib.hasInfix "daedalus" r && !isSettings r
+    ) without.systemd.tmpfiles.rules;
+    systemd.tmpfiles.settings.controller.${settingsAt}."L+".argument = settingsOf without;
     # The one command: its files, kept in git, as the owner's.
     systemd.services.first-site = {
       wantedBy = [ "multi-user.target" ];
@@ -147,11 +164,14 @@ in
       '';
     };
     systemd.units = lib.genAttrs begins (unit without);
-    specialisation.picked.configuration.systemd.units =
-      lib.genAttrs comes (unit picked)
-      // lib.genAttrs begins (n: {
-        text = lib.mkForce picked.systemd.units.${n}.text;
-      });
+    specialisation.picked.configuration.systemd = {
+      units =
+        lib.genAttrs comes (unit picked)
+        // lib.genAttrs begins (n: {
+          text = lib.mkForce picked.systemd.units.${n}.text;
+        });
+      tmpfiles.settings.controller.${settingsAt}."L+".argument = lib.mkForce (settingsOf picked);
+    };
     # The proxy, which here reads the page's socket as its owner.
     services.nginx = {
       enable = true;

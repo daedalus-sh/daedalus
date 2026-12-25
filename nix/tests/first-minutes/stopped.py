@@ -14,6 +14,7 @@ def again():
     desk.crash()
     desk.start()
     desk.wait_for_unit("agent.service")
+    desk.wait_until_succeeds("ip -4 -o addr show eth1 | grep -q inet", timeout=60)
 
 
 def kill():

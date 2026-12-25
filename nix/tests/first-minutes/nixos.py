@@ -38,7 +38,15 @@ with subtest("an app is picked, and its controller dies at once"):
     server.succeed("systemctl kill -s KILL daedalus-controller")
     server.wait_until_succeeds("systemctl is-active daedalus-controller", timeout=60)
     door_answers()
-    browse("runs", APP, within=300, **OVER)
+    try:
+        browse("runs", APP, within=240, **OVER)
+    except Exception:
+        print("STANDS " + server.execute(
+            "cat /run/daedalus-export/modules.json /etc/nixos/site/modules.json; ss -Hltnp; iptables -S; "
+            "git -c safe.directory=/etc/nixos -C /etc/nixos status --short; "
+            f"for n in 18100 18101 18102; do setpriv --reuid=1000 --clear-groups curl -sS -m 5 -o /dev/null -w \"$n %{{http_code}}\n\" http://127.0.0.1:$n/ 2>&1; done; "
+            "systemctl show -p Environment daedalus-controller | tr ' ' '\n' | grep -i 'front\|moved\|visit\|no_domain'")[1])
+        raise
     runs = time.monotonic()
     seen = browse("look", **OVER)
     assert seen["path"] == "/start" and seen["onlyHere"] == 1, seen
