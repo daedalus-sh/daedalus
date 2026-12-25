@@ -152,9 +152,8 @@
       attached,
       # sealed file -> its path once decrypted
       secretPath,
-      # where the box keeps what it makes for itself, and who owns it
+      # where the box keeps what it makes for itself
       machineState,
-      operator,
       # a client -> the picture it has here
       clientLogo,
       # run -> another app's run and port -> its address from there
@@ -186,11 +185,35 @@
           mail = "${mailDir}/env";
         }
         .${secrets.${name}.source};
+      # Makes the secret or finds it, and stops the run without it.
+      madeSecret =
+        name:
+        lib.getExe (
+          pkgs.writeShellApplication {
+            name = "${unit name}-is-here";
+            runtimeInputs = [
+              pkgs.coreutils
+              pkgs.gnugrep
+              pkgs.openssl
+              pkgs.util-linux
+            ];
+            text = ''
+              NAME='${name}'
+              FILE=${lib.escapeShellArg (generated name)}
+              VARIABLE=${secrets.${name}.variable}
+              ${builtins.readFile ./assets/made-secret.sh}
+            '';
+          }
+        );
       mailDir = "/run/${id}-smtp";
       readers =
         name: lib.attrNames (lib.filterAttrs (_: r: builtins.elem name (r.secrets or [ ])) app.runs);
       units = name: map (run: "podman-${run}.service") (readers name);
       reads = source: run: lib.any (name: lib.elem run (readers name)) (lib.attrNames (from source));
+      # The runs with something to do before they start.
+      prepared = lib.filterAttrs (
+        name: run: reads "mail" name || reads "generated" name || run ? waitsFor
+      ) app.runs;
       stored = lib.attrNames (from "database");
       mailed = lib.attrNames (from "mail");
       # A proxied app shares the proxy's bridge (so does one that dials
@@ -358,36 +381,7 @@
         )
       ) (from "entered");
       systemd.services =
-        lib.mapAttrs' (
-          name: s:
-          lib.nameValuePair (unit name) {
-            description = "Mint ${app.name}'s ${name}";
-            before = units name;
-            requiredBy = units name;
-            after = [ "local-fs.target" ];
-            serviceConfig = {
-              Type = "oneshot";
-              RemainAfterExit = true;
-              ExecStart = lib.getExe (
-                pkgs.writeShellApplication {
-                  name = unit name;
-                  runtimeInputs = [
-                    pkgs.coreutils
-                    pkgs.openssl
-                  ];
-                  text = ''
-                    FILE=${lib.escapeShellArg (generated name)}
-                    VARIABLE=${s.variable}
-                    OWNER=${lib.escapeShellArg operator.user}
-                    GROUP=${lib.escapeShellArg operator.group}
-                    ${builtins.readFile ./assets/mint-secret.sh}
-                  '';
-                }
-              );
-            };
-          }
-        ) (from "generated")
-        // lib.optionalAttrs (mailed != [ ]) (
+        lib.optionalAttrs (mailed != [ ]) (
           let
             name = lib.head mailed;
             inherit (secrets.${name}) variable;
@@ -410,26 +404,29 @@
             first =
               lib.optional (reads "mail" name) "${id}-smtp-env.service"
               ++ lib.optional (run ? waitsFor) "podman-${run.waitsFor.run}.service";
+            made = lib.filter (s: secrets.${s}.source == "generated") (run.secrets or [ ]);
           in
-          lib.nameValuePair "podman-${name}" (
-            {
-              after = first;
-              wants = first;
-            }
-            # Started is not answering: asked from inside the other container,
-            # two minutes at most, so one that is down cannot hold up a boot.
-            // lib.optionalAttrs (run ? waitsFor) {
-              preStart = ''
+          lib.nameValuePair "podman-${name}" {
+            after = first;
+            wants = first;
+            # Without a secret that was made it tries again until it is back,
+            # as an app does whose disk is away (platform/podman.nix).
+            unitConfig = lib.mkIf (made != [ ]) { StartLimitIntervalSec = lib.mkForce 0; };
+            preStart = lib.mkMerge [
+              (lib.mkIf (made != [ ]) (lib.mkBefore (lib.concatMapStringsSep "\n" madeSecret made)))
+              # Started is not answering: asked from inside the other container,
+              # two minutes at most, so one that is down cannot hold up a boot.
+              (lib.mkIf (run ? waitsFor) ''
                 for _ in $(seq 1 60); do
                   ${pkgs.podman}/bin/podman exec ${run.waitsFor.run} wget -q -O- \
                     http://localhost:${toString run.waitsFor.port}${run.waitsFor.path} >/dev/null 2>&1 && exit 0
                   sleep 2
                 done
                 exit 0
-              '';
-            }
-          )
-        ) (lib.filterAttrs (name: run: reads "mail" name || run ? waitsFor) app.runs);
+              '')
+            ];
+          }
+        ) prepared;
       virtualisation.oci-containers.containers = lib.mapAttrs (
         name: run:
         mkRootlessContainer {

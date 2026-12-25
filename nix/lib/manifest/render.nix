@@ -96,7 +96,7 @@ assert lib.assertMsg (
           run: map (spec: lib.head (lib.splitString ":" spec)) fleet.networkRuns.${run}.attachments;
         clientLogo = name: fleet.ssoClients.${name}.logo;
         inherit (import ./here.nix { inherit lib fleet; }) placeOf;
-        inherit (fleet) machineState operator;
+        inherit (fleet) machineState;
         inherit (fleet.allocations) subnet;
         peer =
           run: to:

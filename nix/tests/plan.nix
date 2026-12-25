@@ -26,10 +26,6 @@ let
         secretPath = name: "/run/secrets/${name}";
         machineState = "/state";
         clientLogo = _: null;
-        operator = {
-          user = "op";
-          group = "op";
-        };
         placeOf = _: name: _: { path = "/srv/${name}"; };
         peer = _: to: "http://${to.run}:${toString to.port}";
         vault = "/vault";

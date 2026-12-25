@@ -174,12 +174,18 @@ let
       && require "services" (
         same (lib.unique (map unit actual.unitContributions)) (
           n.units or (
-            named "generated"
-            ++ lib.optional (named "mail" != [ ]) "${id}-smtp-env"
+            lib.optional (named "mail" != [ ]) "${id}-smtp-env"
             ++ lib.concatMap (
               r:
               lib.optional (
-                m.runs.${r} ? waitsFor || lib.any (s: m.secrets.${s}.source == "mail") (m.runs.${r}.secrets or [ ])
+                m.runs.${r} ? waitsFor
+                || lib.any (
+                  s:
+                  lib.elem m.secrets.${s}.source [
+                    "generated"
+                    "mail"
+                  ]
+                ) (m.runs.${r}.secrets or [ ])
               ) "podman-${r}"
             ) (names m.runs)
           )

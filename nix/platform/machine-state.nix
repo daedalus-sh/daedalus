@@ -23,8 +23,10 @@ in
     defaultText = lib.literalExpression ''"''${config.fleet.stateRoot}/daedalus/state"'';
     description = ''
       Root of the state this box generates for itself — credentials minted
-      by bootstrap oneshots, rotated by deleting the file. One directory per
-      owner underneath. Never inside the configuration checkout.
+      once. An app's (`<app>/<secret>.env`) has a note beside it (`.made`)
+      and is rotated by removing both; the others by deleting the file. One
+      directory per owner underneath. Never inside the configuration
+      checkout.
     '';
   };
 

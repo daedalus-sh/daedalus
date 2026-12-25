@@ -240,6 +240,10 @@
           inherit pkgs;
           host = mkTestHost ./nix/tests/all-modules;
         };
+        made-secret = import ./nix/tests/made-secret.nix {
+          inherit pkgs;
+          host = mkTestHost ./nix/tests/all-modules;
+        };
         module-policy = import ./nix/tests/module-policy.nix { inherit pkgs; };
         node-bindings = import ./nix/tests/node-bindings.nix { inherit pkgs; };
         formatting = treefmtEval.config.build.check self;
