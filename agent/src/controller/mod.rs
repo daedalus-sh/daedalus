@@ -23,6 +23,8 @@ pub mod mcp_reseal;
 pub mod meeting;
 pub mod metrics_page;
 pub mod nixos_runner;
+pub mod placed;
+pub mod placing;
 pub mod providers;
 pub mod root;
 pub mod roster;

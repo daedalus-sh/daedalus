@@ -547,6 +547,7 @@ pub struct Registry {
     meetings: Option<Arc<crate::controller::meeting::Meetings>>,
     /// The list of who belongs (controller/who.rs).
     who: Option<Arc<crate::controller::who::Home>>,
+    placed: Option<Arc<crate::controller::placed::Places>>,
     /// The home's direct lines, once opened (controller/line.rs).
     line: std::sync::OnceLock<std::sync::Weak<crate::controller::line::HomeLine>>,
     /// One `set_desired` at a time: the allow-list is written and the set
@@ -577,6 +578,7 @@ impl Registry {
             holds: vec![],
             meetings: None,
             who: None,
+            placed: None,
             line: std::sync::OnceLock::new(),
             apply: Mutex::new(Vec::new()),
         }
@@ -600,6 +602,19 @@ impl Registry {
     pub fn with_who(mut self, who: Arc<crate::controller::who::Home>) -> Self {
         self.who = Some(who);
         self
+    }
+    /// The person a computer of this home belongs to.
+    pub fn owner_of(&self, key: &[u8; 32]) -> Option<i64> {
+        let all = self.belonging().ok()?;
+        all.into_iter().find(|b| b.key == *key)?.owner
+    }
+    pub fn with_placed(mut self, placed: Arc<crate::controller::placed::Places>) -> Self {
+        self.placed = Some(placed);
+        self
+    }
+    /// Which app is on which computer.
+    pub fn placed(&self) -> Option<&Arc<crate::controller::placed::Places>> {
+        self.placed.as_ref()
     }
     pub fn who(&self) -> Option<&Arc<crate::controller::who::Home>> {
         self.who.as_ref()
@@ -917,6 +932,11 @@ impl Registry {
                     key: d.public_key,
                     device: d.kind == NodeKind::Light,
                     name: d.name.clone().unwrap_or_else(|| id.clone()),
+                    // A test's other person.
+                    owner: Some(match d.name.as_deref() {
+                        Some(name) if name.starts_with("bob-") => 2,
+                        _ => 1,
+                    }),
                 })
                 .collect());
         }

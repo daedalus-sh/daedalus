@@ -43,6 +43,7 @@ mod machines;
 mod modules;
 mod parts;
 mod people;
+mod placing;
 mod players;
 mod providers;
 mod runs;
@@ -64,6 +65,7 @@ const DOMAINS: &[&[Action]] = &[
     modules::ACTIONS,
     parts::ACTIONS,
     people::ACTIONS,
+    placing::ACTIONS,
     players::ACTIONS,
     providers::ACTIONS,
     runs::ACTIONS,

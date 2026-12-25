@@ -81,6 +81,7 @@
         "operator.nix"
         "parts/parts.nix"
         "places.nix"
+        "placing.nix"
         "podman-prune.nix"
         "podman.nix"
         "publishing-options.nix"

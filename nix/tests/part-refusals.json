@@ -1,6 +1,8 @@
 [
   {"with": [[["version"], 2]], "why": "it has several parts (board, cache, database), and those are version 3 of the words. Say \"version\": 3"},
-  {"with": [[["version"], 4]], "why": "module.json uses version 4 of the words, and this Daedalus knows 3. Update Daedalus first. Nothing was changed"},
+  {"with": [[["version"], 5]], "why": "module.json uses version 5 of the words, and this Daedalus knows 4. Update Daedalus first. Nothing was changed"},
+  {"with": [[["private"], true]], "why": "private is version 4 of the words. Say \"version\": 4"},
+  {"with": [[["version"], 4], [["private"], "yes"]], "why": "private is not valid"},
   {"with": [[["runs", "database", "dependsOn"], ["board"]]], "why": "the parts board and database wait for each other"},
   {"with": [[["runs", "database", "dependsOn"], ["cache"]], [["runs", "cache", "dependsOn"], ["board"]]], "why": "the parts board, cache and database wait for each other"},
   {"with": [[["runs", "cache", "dependsOn"], ["cache"]]], "why": "the part cache waits for itself"},

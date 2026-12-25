@@ -442,6 +442,12 @@ const HANDLERS: &[(&str, Handler)] = &[
     ("modules.page", super::module_page::page_entry),
     ("modules.action_preview", super::module_page::preview_entry),
     ("modules.action_run", super::module_page::run_entry),
+    // An app on another computer (card 11.6).
+    ("apps.placed", super::placing::placed_entry),
+    ("apps.places", super::placing::places_entry),
+    ("apps.put", super::placing::put_entry),
+    ("apps.take_off", super::placing::take_off_entry),
+    ("apps.forget_place", super::placing::forget_entry),
     ("roles.list", super::infrastructure::roles_entry),
     ("accounts.list", super::infrastructure::accounts_entry),
     ("network.effective", super::connectivity::effective_entry),

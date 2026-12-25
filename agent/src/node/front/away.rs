@@ -102,11 +102,19 @@ pub fn open(line: &NodeLine, app: &Elsewhere) -> Result<Sock, Why> {
     }
 }
 
-/// What the home opens on this computer's line: visits to the apps here.
-/// Set before the first call, so that no line is up without it.
-pub fn answer(front: &Arc<Front>, line: &NodeLine) {
+/// What the home opens on this computer's line: visits to the apps here, and
+/// orders for `ordered`. Set before the first call, so that no line is up
+/// without it.
+pub fn answer(
+    front: &Arc<Front>,
+    line: &NodeLine,
+    ordered: impl Fn(Stream) + Send + Sync + 'static,
+) {
     let front = Arc::downgrade(front);
     line.answer(Arc::new(move |what: String, talk: Stream| {
+        if what == talk::RUN {
+            return ordered(talk);
+        }
         let Some(front) = front.upgrade().filter(|_| what == talk::VISIT) else {
             return;
         };

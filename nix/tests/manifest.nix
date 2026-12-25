@@ -126,7 +126,7 @@ assert lib.all (
   lib.assertMsg (why == c.why) "${toString why}, not ${c.why}"
   && fails (reader.read "board" (builtins.toJSON m))
 ) (lib.importJSON ./part-refusals.json);
-assert reject { unknown = true; } && reject { version = 4; } && reject { id = "other"; };
+assert reject { unknown = true; } && reject { version = 5; } && reject { id = "other"; };
 assert reject { version = 0; };
 assert reject { runs = { }; } && reject { settings = { }; } && reject { components = { }; };
 assert reject {

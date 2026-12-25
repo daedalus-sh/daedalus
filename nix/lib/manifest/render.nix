@@ -27,6 +27,11 @@ let
     string = lib.types.str;
     stringList = lib.types.listOf lib.types.str;
   };
+  settings = lib.genAttrs (lib.attrNames m.settings) (name: cfg.${name});
+  # The words of its own files, for the names in them.
+  files = lib.genAttrs (lib.concatMap (r: lib.optional (r ? asset) r.asset) (
+    lib.attrValues m.resources
+  )) (file: builtins.readFile (dir + "/${file}"));
 in
 assert lib.assertMsg (
   !(m ? native)
@@ -65,68 +70,68 @@ assert lib.assertMsg (
     // {
       enable = lib.mkEnableOption m.name;
     };
-  config = lib.mkIf cfg.enable (
-    lib.mkMerge [
-      {
-        fleet.planned.${id} = {
-          settings = lib.genAttrs (lib.attrNames m.settings ++ options) (name: cfg.${name});
-          entered = lib.attrNames (
-            lib.filterAttrs (
-              name: s:
-              s.source == "entered" && builtins.pathExists (fleet.site.moduleVault + "/${id}/${name}.sops")
-            ) m.secrets
-          );
-          # The words of its own files, for the names in them.
-          files = lib.genAttrs (lib.concatMap (r: lib.optional (r ? asset) r.asset) (
-            lib.attrValues m.resources
-          )) (file: builtins.readFile (dir + "/${file}"));
-        };
-        fleet.daedalus.metricInputs = lib.mapAttrs' (
-          name: input: lib.nameValuePair input name
-        ) m.metricInputs;
-        fleet.daedalus.calls = lib.optionalAttrs (m ? calls) { ${id} = m.calls; };
-      }
-      (runner.render {
-        inherit
-          mkRootlessContainer
-          mkDotenvSecret
-          mkSecretRender
-          pkgs
-          ;
-        mailPassword = config.sops.secrets."mail-relay-password".path;
-        database = fleet.appDatabases.${id}.envFile;
-        attached =
-          run: map (spec: lib.head (lib.splitString ":" spec)) fleet.networkRuns.${run}.attachments;
-        clientLogo = name: fleet.ssoClients.${name}.logo;
-        inherit (import ./here.nix { inherit lib fleet; }) placeOf;
-        inherit (fleet) machineState;
-        inherit (fleet.allocations) subnet;
-        front = fleet.front.apps;
-        peer =
-          run: to:
-          let
-            link = fleet.networkPlan.${run}.peers.${to.run} or null;
-            inherit (link) address;
-          in
-          # A private link where there is one, else the bridge they share.
-          if link == null then
-            {
-              host = to.run;
-              inherit (to) port;
-            }
-          else
-            assert address.protocol == "tcp";
-            {
-              inherit (address) host port;
-            };
-        proxy =
-          bridge:
-          fleet.bridgeSubnets.${bridge}
-            or (throw "${id} asks for home.proxy, and its network ${bridge} has no subnet of its own. Say one (`subnet`).");
-        secretPath = name: config.sops.secrets.${name}.path;
-        vault = fleet.site.moduleVault;
-        asset = file: dir + "/${file}";
-      } id fleet.plans.${config.networking.hostName}.apps.${id})
-    ]
-  );
+  config = lib.mkMerge [
+    { fleet.placeable.${id} = { inherit settings files; }; }
+    (lib.mkIf cfg.enable (
+      lib.mkMerge [
+        {
+          fleet.planned.${id} = {
+            inherit files;
+            settings = settings // lib.genAttrs options (name: cfg.${name});
+            entered = lib.attrNames (
+              lib.filterAttrs (
+                name: s:
+                s.source == "entered" && builtins.pathExists (fleet.site.moduleVault + "/${id}/${name}.sops")
+              ) m.secrets
+            );
+          };
+          fleet.daedalus.metricInputs = lib.mapAttrs' (
+            name: input: lib.nameValuePair input name
+          ) m.metricInputs;
+          fleet.daedalus.calls = lib.optionalAttrs (m ? calls) { ${id} = m.calls; };
+        }
+        (runner.render {
+          inherit
+            mkRootlessContainer
+            mkDotenvSecret
+            mkSecretRender
+            pkgs
+            ;
+          mailPassword = config.sops.secrets."mail-relay-password".path;
+          database = fleet.appDatabases.${id}.envFile;
+          attached =
+            run: map (spec: lib.head (lib.splitString ":" spec)) fleet.networkRuns.${run}.attachments;
+          clientLogo = name: fleet.ssoClients.${name}.logo;
+          inherit (import ./here.nix { inherit lib fleet; }) placeOf;
+          inherit (fleet) machineState;
+          inherit (fleet.allocations) subnet;
+          front = fleet.front.apps;
+          peer =
+            run: to:
+            let
+              link = fleet.networkPlan.${run}.peers.${to.run} or null;
+              inherit (link) address;
+            in
+            # A private link where there is one, else the bridge they share.
+            if link == null then
+              {
+                host = to.run;
+                inherit (to) port;
+              }
+            else
+              assert address.protocol == "tcp";
+              {
+                inherit (address) host port;
+              };
+          proxy =
+            bridge:
+            fleet.bridgeSubnets.${bridge}
+              or (throw "${id} asks for home.proxy, and its network ${bridge} has no subnet of its own. Say one (`subnet`).");
+          secretPath = name: config.sops.secrets.${name}.path;
+          vault = fleet.site.moduleVault;
+          asset = file: dir + "/${file}";
+        } id fleet.plans.${config.networking.hostName}.apps.${id})
+      ]
+    ))
+  ];
 }

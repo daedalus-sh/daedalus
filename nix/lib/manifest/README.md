@@ -61,8 +61,12 @@ its Nix file. There are no conditions and no loops. The shapes are in
 
 `version` is the version of the words the file uses. A Daedalus reads every
 version up to its own and refuses a later one before it changes anything. The
-names below are version 2, and an app of several parts version 3; an older file
-stays as it is.
+names below are version 2, an app of several parts version 3, and `private`
+version 4; an older file stays as it is.
+
+**`private: true`** is an app of one person: it runs only on that person's
+computers, and what was entered for it is sent to no other. Without the word
+it may run on any computer of the home.
 
 **A value it cannot know** is asked for by its name, `@need.database.url@`, in
 a variable (`environment`) or in a read-only file (`text`, or an `asset`).

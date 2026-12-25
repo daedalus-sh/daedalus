@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 
-use crate::controller::{line, link, metrics_page, rotation, session_host, who};
+use crate::controller::{line, link, metrics_page, placed, rotation, session_host, who};
 use crate::core::config::Config;
 use crate::core::paths;
 use crate::core::shared::{ControllerParts, Shared};
@@ -61,6 +61,7 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
     crate::controller::enrollment::cleanup::start(parts.keys.forward(), stop)?;
     registry = registry.with_jobs(cfg.holds.clone());
     registry = registry.with_who(Arc::clone(&parts.who));
+    registry = registry.with_placed(placed::Places::open(&paths::data_dir()));
     // Joining by a code needs to say where the home is.
     let host = std::env::var("DAEDALUS_WEB_HOST").ok();
     if let (Some(host), Some(at)) = (host, parts.advertise.first()) {
@@ -80,6 +81,13 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
     }
     let registry = Arc::new(registry);
     keep_the_list(&registry, stop)?;
+    if let Some(placed) = registry.placed() {
+        placed.start(
+            Arc::downgrade(&registry),
+            Arc::clone(&parts.keys),
+            stop.clone(),
+        );
+    }
     // The session host this box runs, when nix names one: its status
     // followed, its key handed to santree machines (session_host.rs). Never
     // a reason not to start.

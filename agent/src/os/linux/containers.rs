@@ -20,8 +20,8 @@ use serde::Deserialize;
 use super::here::fix;
 use crate::exec::{self, locate, Text};
 use crate::node::containers::{
-    answers, made, mint_secret, note_made, places, save, save_places, secret, secret_path,
-    switched_on, Look, Machine, Ready, State, BASE, FILES, PRIVATE,
+    answers, forget_secrets, made, mint_secret, note_made, places, save, save_places, secret,
+    secret_path, switched_on, Look, Machine, Ready, State, BASE, FILES, PRIVATE,
 };
 use crate::os::unix::look_at;
 use crate::telemetry::parse::linux_sys::{mountinfo, Mount};
@@ -561,6 +561,10 @@ impl Machine for Podman {
 
     fn secret(&mut self, app: &str, name: &str) -> Result<Option<String>, String> {
         secret(app, name)
+    }
+
+    fn forget_secrets(&mut self, app: &str) -> Result<(), String> {
+        forget_secrets(app)
     }
 
     fn mint(&mut self, app: &str, name: &str, variable: &str) -> Result<(), String> {

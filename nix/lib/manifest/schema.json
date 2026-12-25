@@ -1,7 +1,8 @@
 {
-  "version": 3,
+  "version": 4,
   "defaults": {
     "multiple": false,
+    "private": false,
     "needs": {},
     "components": {},
     "settings": {},
@@ -28,6 +29,7 @@
     "kind": "string",
     "icon": "string",
     "multiple": "boolean",
+    "private": "boolean",
     "form": "string",
     "parts": "list",
     "agent": "agent",

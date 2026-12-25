@@ -26,6 +26,8 @@ pub mod talk {
     /// A visit to one of them: from a computer to the home, and from the home to
     /// the computer with the app.
     pub const VISIT: &str = "visit";
+    /// From the home: run this app, or take it off (crate::orders).
+    pub const RUN: &str = "run";
 }
 
 /// The link's `line`: a computer asks how to call its home.

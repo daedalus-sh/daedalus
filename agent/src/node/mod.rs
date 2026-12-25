@@ -17,6 +17,7 @@ pub mod front;
 pub mod jobs;
 pub mod line;
 pub mod link;
+pub mod orders;
 pub mod pair;
 /// What this machine allows, switched at the machine.
 pub mod permit;

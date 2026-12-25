@@ -22,6 +22,7 @@ fn set(of: &[&Identity]) -> Vec<Belongs> {
         key: key(id),
         device: false,
         name: format!("computer {}", &id.public_key_hex()[..4]),
+        owner: None,
     };
     of.iter().map(one).collect()
 }

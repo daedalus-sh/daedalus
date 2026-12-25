@@ -10,7 +10,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
 
-#[derive(Clone, Debug, PartialEq)]
+/// The runner as the orders ask it, in a process of its own.
+pub(crate) mod alone;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Held {
     labels: BTreeMap<String, String>,
     image: String,
@@ -22,8 +25,12 @@ struct Held {
 }
 
 /// What outlives the agent.
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 struct World {
+    /// Where it is kept, for a process that is killed.
+    #[serde(skip)]
+    file: Option<PathBuf>,
     boxes: BTreeMap<String, Held>,
     /// Containers podman was making when the power went: a taken name.
     half_made: BTreeSet<String>,
@@ -63,6 +70,7 @@ struct World {
     foreign: BTreeSet<String>,
     controllers: Vec<String>,
     /// This computer; None is one with plenty.
+    #[serde(skip)]
     here: Option<checks::Here>,
     /// What an image downloads; one that is not here, next to nothing.
     sizes: BTreeMap<String, Result<u64, String>>,
@@ -94,6 +102,10 @@ impl Fake {
             w.step += 1;
             w.cut.filter(|(n, _)| *n == w.step).map(|(_, after)| after)
         };
+        let alone = self.0.borrow().file.is_some();
+        if alone {
+            self.0.borrow().begun();
+        }
         if at == Some(false) {
             let mut w = self.0.borrow_mut();
             let making = std::mem::take(&mut w.making);
@@ -102,6 +114,9 @@ impl Fake {
             std::panic::resume_unwind(Box::new(Cut));
         }
         let out = act(&mut self.0.borrow_mut());
+        if alone {
+            self.0.borrow().keep();
+        }
         if at == Some(true) {
             std::panic::resume_unwind(Box::new(Cut));
         }
@@ -205,6 +220,14 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
         }
         ["unshare", "mkdir", "-p", "--", path] => {
             w.folders.insert(path.into(), "0:0".into());
+            Ok(String::new())
+        }
+        ["unshare", "rm", "-rf", "--", path] => {
+            let used = format!("source={path},");
+            if (w.boxes.values()).any(|b| b.args.iter().any(|a| a.contains(&used))) {
+                panic!("an app still has {path}");
+            }
+            w.folders.remove(path);
             Ok(String::new())
         }
         ["unshare", "chown", "-h", ids, "--", path] => match w.folders.get_mut(path) {
@@ -446,6 +469,14 @@ impl Machine for Fake {
         })
     }
     fn sleep(&mut self, _: Duration) {}
+    fn forget_secrets(&mut self, app: &str) -> Result<(), String> {
+        let of = format!("{app}/");
+        self.step(|w| {
+            w.secrets.retain(|k, _| !k.starts_with(&of));
+            w.notes.retain(|k, _| !k.starts_with(&of));
+        });
+        Ok(())
+    }
     fn stopping(&self) -> bool {
         false
     }

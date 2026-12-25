@@ -314,6 +314,10 @@ impl Machine for Podman {
         secret(app, name)
     }
 
+    fn forget_secrets(&mut self, app: &str) -> Result<(), String> {
+        forget_secrets(app)
+    }
+
     fn mint(&mut self, app: &str, name: &str, variable: &str) -> Result<(), String> {
         mint_secret(app, name, variable)
     }

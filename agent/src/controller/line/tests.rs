@@ -23,6 +23,7 @@ use crate::core::shared::Shared;
 use crate::identity::{digest, format_fingerprint};
 use crate::link::Way;
 
+mod orders;
 mod visits;
 mod who;
 
@@ -78,7 +79,10 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
     }
     let keys = Arc::new(Keys::load(dir).unwrap());
     let registry = Registry::new(Arc::default(), Limits::default());
-    let registry = Arc::new(registry.with_who(Arc::new(belongs::Home::open(dir, keys.clone()))));
+    let registry = registry.with_who(Arc::new(belongs::Home::open(dir, keys.clone())));
+    let placed = crate::controller::placed::Places::open(dir);
+    let registry = Arc::new(registry.with_placed(placed.clone()));
+    placed.start(Arc::downgrade(&registry), keys.clone(), Shutdown::new());
     let allow = |keys: &str| {
         let known = keys.split_whitespace().map(|key| {
             let (key, name) = key.split_once(':').unwrap_or((key, ""));
@@ -130,6 +134,7 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
             say("answers", if on { "yes" } else { "no" });
             let _ = registry.refresh_who();
             who::say_home(registry.who().unwrap());
+            orders::say_home(&placed, &registry);
             std::thread::sleep(Duration::from_millis(100));
         });
         for line in std::io::stdin().lines() {
@@ -143,6 +148,7 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
                     address: at.into(),
                     public_key: "00".repeat(32),
                 }),
+                (what, with) if orders::told(what, with, &placed, &registry, &keys) => {}
                 (what, with) => who::told(what, with, &keys, &registry),
             }
         }
@@ -164,7 +170,8 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
         Default::default(),
         stop.clone(),
     );
-    let shared = visits::with_front(shared, dir, &stop);
+    let (alone, ordered) = orders::with_apps(dir, &id, &stop);
+    let shared = visits::with_front(shared, dir, &stop, &ordered);
     let mut apps = visits::Apps::default();
     let pin = crate::identity::parse_fingerprint(&pin).unwrap();
     let facts = crate::core::facts::Facts {
@@ -226,6 +233,7 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
                 }
                 last = way.into();
                 who::say_node(dir);
+                say("apps", &alone.say());
                 if let Some(e) = l.error {
                     say("error", &e);
                 }
@@ -235,7 +243,7 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
         for line in std::io::stdin().lines() {
             let line = line.unwrap();
             let (what, n) = line.split_once(' ').unwrap();
-            if apps.told(&shared.front, what, n) {
+            if alone.told(what, n) || apps.told(&shared.front, what, n) {
                 continue;
             }
             let n: u64 = n.parse().unwrap();
@@ -442,7 +450,9 @@ impl Side {
                 };
                 let mut all = saying.lock_ok();
                 let all = all.entry(key.into()).or_default();
-                if key != "pushed" && all.last().is_some_and(|last| last == value) {
+                if !["pushed", "put", "ordered"].contains(&key)
+                    && all.last().is_some_and(|last| last == value)
+                {
                     continue;
                 }
                 all.push(value.into());

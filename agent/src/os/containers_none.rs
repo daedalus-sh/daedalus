@@ -94,6 +94,9 @@ impl Machine for Podman {
     fn secret(&mut self, _: &str, _: &str) -> Result<Option<String>, String> {
         Err(WHY.into())
     }
+    fn forget_secrets(&mut self, _: &str) -> Result<(), String> {
+        Err(WHY.into())
+    }
     fn mint(&mut self, _: &str, _: &str, _: &str) -> Result<(), String> {
         Err(WHY.into())
     }

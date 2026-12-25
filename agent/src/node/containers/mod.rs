@@ -41,9 +41,11 @@
 //! at any point goes back to the last plan that ran, at its next start. The
 //! same look brings everything up after a boot, and every `KEEP` after that.
 //!
-//! Until the link carries a plan, one is given at the machine by root:
+//! A plan comes from the home, an order of one app at a time
+//! (node/orders.rs, `Ask::Carry`), or is given whole at the machine by root:
 //! `daedalus-agent containers check|apply FILE` and `undo`, each one `ask`.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -66,7 +68,7 @@ mod runner;
 mod state;
 
 pub use render::PORTS;
-pub use runner::{Containers, Look, Machine, Ready};
+pub use runner::{carries, Containers, Look, Machine, Ready};
 pub use state::{ContainersLast, State};
 
 /// The Daedalus folder, on the Linux that has the apps.
@@ -97,6 +99,12 @@ pub fn switched_on() -> bool {
     is_on(&dir())
 }
 
+/// Whether an app has folders that were made for it here. One that cannot be
+/// told has.
+pub fn keeps(app: &str) -> bool {
+    load(&dir()).is_ok_and(|s| s.folders.values().any(|made| made.app == app))
+}
+
 /// Turn it on or off; the loop does the rest.
 pub fn switch(on: bool) -> std::io::Result<()> {
     set(&dir(), on)
@@ -115,7 +123,7 @@ fn set(dir: &Path, on: bool) -> std::io::Result<()> {
 }
 
 /// When it was last said, so that saying it again looks again.
-fn said_on() -> Option<SystemTime> {
+pub fn said_on() -> Option<SystemTime> {
     let said = std::fs::metadata(dir().join("on")).and_then(|m| m.modified());
     said.ok()
 }
@@ -135,6 +143,7 @@ pub fn remove() -> std::io::Result<()> {
 
 /// The Controller it was said to is gone (pair.rs, enroll.rs).
 pub fn forget() {
+    crate::node::orders::forget(&dir());
     if let Err(e) = switch(false) {
         tracing::error!(error = %e, "containers: the switch was not turned off");
     }
@@ -222,6 +231,26 @@ fn put_secret_at(dir: &Path, app: &str, name: &str, lines: &str) -> Result<(), S
     Ok(())
 }
 
+/// The values an app had here, and the notes that they were made. The app
+/// is an ID of a plan that was checked.
+pub fn forget_secrets(app: &str) -> Result<(), String> {
+    forget_secrets_at(&dir(), app)
+}
+
+fn forget_secrets_at(dir: &Path, app: &str) -> Result<(), String> {
+    match std::fs::remove_dir_all(dir.join("secrets").join(app)) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            Err(format!("the secrets of {app} were not removed: {e}"))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// One value that was brought here for nothing.
+pub fn drop_secret(app: &str, name: &str) {
+    let _ = std::fs::remove_file(secret_file(&dir(), app, name));
+}
+
 /// Where a secret's value is, for the words that ask for it back.
 pub fn secret_path(app: &str, name: &str) -> String {
     secret_file(&dir(), app, name).display().to_string()
@@ -275,9 +304,28 @@ pub enum Ask {
     /// Everything short of starting it.
     Check(Plan),
     Apply(Plan),
+    /// What the home orders of this computer.
+    Carry(Carry),
     Undo,
     /// A folder of an app is at this path, or in the Daedalus folder again.
     Place(PlaceAsk),
+}
+
+/// A change of what runs here. What it does not name stays as it is, so an
+/// app this computer has and the home knows nothing of is never stopped.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Carry {
+    /// The apps that run from now on.
+    pub put: Plan,
+    /// Those that do not.
+    pub going: BTreeSet<String>,
+    /// Those whose folders and secrets go too.
+    pub delete: BTreeSet<String>,
+    /// Those that never were here: what a start that failed left of one of
+    /// them is nothing anybody made, and goes.
+    #[serde(default)]
+    pub fresh: BTreeSet<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -293,6 +341,10 @@ pub struct PlaceAsk {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct ContainersReport {
     pub on: bool,
+    /// The home may order apps here (node/orders.rs); an older agent says
+    /// nothing of it.
+    #[serde(default)]
+    pub takes_orders: bool,
     /// Why it cannot run them now, and what fixes it.
     pub problem: Option<String>,
     /// What it does right now.
@@ -339,6 +391,8 @@ struct Hub {
     report: Option<ContainersReport>,
     ask: Option<(u32, Ask)>,
     asked: u32,
+    /// The record of what runs here cannot be read: nothing is done.
+    lost: bool,
 }
 
 #[derive(Default)]
@@ -359,6 +413,9 @@ impl ContainersHub {
                     .into(),
             );
         };
+        if let Some(why) = r.problem.clone().filter(|_| h.lost) {
+            return Err(why);
+        }
         if h.ask.is_some() || r.doing.is_some() {
             return Err("this computer is busy with what was asked before".into());
         }
@@ -366,6 +423,12 @@ impl ContainersHub {
         let id = h.asked;
         h.ask = Some((id, ask));
         Ok(id)
+    }
+
+    /// Apps are on, and nothing is being done or waits to be.
+    pub fn free(&self) -> bool {
+        let h = self.0.lock_ok();
+        h.ask.is_none() && h.report.as_ref().is_some_and(|r| r.on && r.doing.is_none())
     }
 
     fn take(&self) -> Option<(u32, Ask)> {
@@ -393,7 +456,10 @@ impl ContainersHub {
     }
 
     fn publish(&self, report: ContainersReport) {
-        self.0.lock_ok().report = Some(report);
+        self.0.lock_ok().report = Some(ContainersReport {
+            takes_orders: true,
+            ..report
+        });
     }
 }
 
@@ -501,6 +567,7 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
                 problem: Some(e),
                 ..Default::default()
             });
+            hub.0.lock_ok().lost = true;
             return;
         }
     };
@@ -645,6 +712,8 @@ fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) ->
     let (doing, done) = match &ask {
         Ask::Check(_) => ("Checking", "This computer can run it."),
         Ask::Apply(_) => ("Starting", "It runs."),
+        Ask::Carry(c) if c.put.apps.is_empty() => ("Taking it off", "It is off this computer."),
+        Ask::Carry(_) => ("Starting", "It runs."),
         Ask::Undo => ("Going back", "What ran before runs again."),
         Ask::Place(_) => ("Looking at the folder", "Recorded. Nothing was moved."),
     };
@@ -662,6 +731,10 @@ fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) ->
     // Before a Mac brings its Linux for it.
     let may = match &ask {
         Ask::Check(p) | Ask::Apply(p) => r.may_add(p),
+        Ask::Carry(c) => {
+            let plan = r.merged(c);
+            r.may_add(&plan)
+        }
         Ask::Undo | Ask::Place(_) => Ok(()),
     };
     let did = may.and_then(|()| able(r)).and_then(|()| match ask {
@@ -670,6 +743,11 @@ fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) ->
             .check(&p)
             .and_then(|_| r.apply())
             .map(|()| r.waiting.clone()),
+        Ask::Carry(c) => r.carry(&c).map(|()| {
+            let of = |(app, _): &(&String, &String)| c.put.apps.contains_key(*app);
+            let waiting = r.waiting.iter().filter(of);
+            waiting.map(|(a, w)| (a.clone(), w.clone())).collect()
+        }),
         Ask::Undo => r.undo().map(|()| r.waiting.clone()),
         Ask::Place(p) => r
             .place(&p.app, &p.folder, p.at.as_deref())
@@ -706,4 +784,4 @@ pub fn uninstall() -> Result<(), String> {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
