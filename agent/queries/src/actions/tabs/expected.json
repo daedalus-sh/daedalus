@@ -1252,7 +1252,7 @@
    }
   },
   {
-   "path": "Daedalus-SH/daedalus:.github/workflows/checks.yml",
+   "path": "Uru-SH/daedalus:.github/workflows/checks.yml",
    "file": {
     "name": "Engine checks",
     "triggers": [
