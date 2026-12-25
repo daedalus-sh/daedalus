@@ -99,18 +99,21 @@ pub fn told(
                 delete: Default::default(),
                 values: [(app.to_string(), [("key".into(), VALUE.into())].into())].into(),
             };
-            // It may have just come back.
+            // It may just be coming back, and the line before it end.
             let started = Instant::now();
-            let held = loop {
-                if let Some(held) = registry.line().unwrap().held(&on.key.0) {
-                    break held;
+            let ready = || {
+                let held = registry.line().unwrap().held(&on.key.0)?;
+                let mut sock = Sock::Line(held.open(talk::RUN, Duration::from_secs(5)).ok()?);
+                line(&mut sock, SAID, Duration::from_secs(5)).ok()?;
+                Some(sock)
+            };
+            let mut sock = loop {
+                if let Some(sock) = ready() {
+                    break sock;
                 }
                 assert!(started.elapsed() < Duration::from_secs(20), "no line");
                 std::thread::sleep(Duration::from_millis(20));
             };
-            let mut sock = Sock::Line(held.open(talk::RUN, Duration::from_secs(5)).unwrap());
-            let mut hear = || line(&mut sock, SAID, Duration::from_secs(30)).unwrap();
-            hear();
             let text = order.sign(&by, &on.key.0).unwrap();
             writeln!(sock, "{text}").unwrap();
             let said: Said = loop {
