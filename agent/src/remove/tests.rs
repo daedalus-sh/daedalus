@@ -128,7 +128,7 @@ fn disk(which: &str) -> Disk {
     let before = disk.all();
     if which == "linux" {
         for home in &w.homes {
-            note_made_at(&w.data, &root, Some(home)).unwrap();
+            note_made_at(which, &w.data, &root, Some(home)).unwrap();
         }
         w.made = super::made(&w.data);
         assert!(!w.made.is_empty());
@@ -588,7 +588,7 @@ fn the_others_in_the_home_are_said_first() {
 fn only_a_known_folder_is_believed_to_be_made_here() {
     let made = ["/opt", "/etc", "/home/ada", "/home/ada/.local/state"].map(PathBuf::from);
     let homes = ["/home/ada".into()];
-    let known = super::known(made.into(), Path::new("/"), &homes);
+    let known = super::known("linux", made.into(), Path::new("/"), &homes);
     assert_eq!(known, ["/opt", "/home/ada/.local/state"].map(PathBuf::from));
 }
 

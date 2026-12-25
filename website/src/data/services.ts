@@ -64,6 +64,7 @@ export const SERVICES: Service[] = [
   cat("wg-easy", "wg-easy", "sso", { module: "wg-easy" }),
   cat("factorio", "Factorio", "app", { module: "factorio" }),
   cat("grocy", "Grocy", "app", { module: "grocy" }),
+  cat("memos", "Memos", "app", { module: "memos", hidden: true }),
   cat("metube", "MeTube", "app", { module: "metube", hidden: true }),
   cat("myspeed", "MySpeed", "sso", { module: "myspeed" }),
   cat("stirling-pdf", "Stirling PDF", "app", { module: "stirling-pdf" }),

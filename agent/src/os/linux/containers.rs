@@ -188,14 +188,65 @@ fn cni_gone() {
     }
 }
 
-/// The apps' account is not removed yet, and that is said.
-pub(super) fn account_stays() -> Result<(), Why> {
-    match account() {
-        None => Ok(()),
-        Some(_) => Err(Why::Theirs(format!(
-            "the account {USER}, which can sign in to nothing, is not removed by this version"
-        ))),
+/// Whether the line of `USER` in /etc/passwd is the one `setup` makes: it
+/// lives in the Daedalus folder. One a person made keeps its own home.
+fn is_ours(passwd: &str) -> bool {
+    let line = passwd.lines().find(|l| l.split(':').next() == Some(USER));
+    line.is_some_and(|l| l.split(':').nth(5) == Some(HOME))
+}
+
+/// The account made for the apps, gone with its group and its ranges of IDs.
+/// `userdel` itself refuses while anything of it still runs. Never on NixOS,
+/// which has its accounts from its configuration and no `uninstall`.
+///
+/// The ranges go first and are on the disk before the account goes: once it
+/// is gone, no tool takes back a range that the power left behind.
+pub(super) fn account_gone() -> Result<(), Why> {
+    let read = |p: &str| std::fs::read_to_string(p).unwrap_or_default();
+    let passwd = read("/etc/passwd");
+    if account_in(&passwd).is_some() {
+        if !is_ours(&passwd) {
+            return Err(Why::Theirs(format!(
+                "the account {USER} was not made by Daedalus"
+            )));
+        }
+        for (file, take) in [
+            ("/etc/subuid", "--del-subuids"),
+            ("/etc/subgid", "--del-subgids"),
+        ] {
+            for range in ranges(&read(file)) {
+                accounts("usermod", &[take, &range, USER]).map_err(Why::Failed)?;
+            }
+        }
+        written();
+        accounts("userdel", &[USER]).map_err(Why::Failed)?;
     }
+    // Some systems leave the group of an account that is gone, and a cut may.
+    let group = read("/etc/group");
+    if group.lines().any(|l| l.split(':').next() == Some(USER)) {
+        accounts("groupdel", &[USER]).map_err(Why::Failed)?;
+    }
+    written();
+    Ok(())
+}
+
+/// `USER`'s ranges of IDs in the text of /etc/subuid, as `usermod` takes them.
+fn ranges(subuid: &str) -> Vec<String> {
+    let all = subuid.lines().filter_map(|l| {
+        let (from, count) = l.strip_prefix(USER)?.strip_prefix(':')?.split_once(':')?;
+        let (from, count): (u32, u32) = (from.parse().ok()?, count.trim().parse().ok()?);
+        Some(format!(
+            "{from}-{}",
+            from.checked_add(count.checked_sub(1)?)?
+        ))
+    });
+    all.collect()
+}
+
+/// What was changed is on the disk before anything else is.
+fn written() {
+    // SAFETY: takes nothing and cannot fail.
+    unsafe { libc::sync() }
 }
 
 impl Podman {
@@ -705,6 +756,12 @@ mod tests {
                     daedalus-apps:x:998:997::/var/lib/daedalus-apps/home:/usr/sbin/nologin\n";
         assert_eq!(account_in(text), Some(Account { uid: 998, gid: 997 }));
         assert_eq!(account_in("daedalus-apps2:x:5:5::/:/x\n"), None);
+        // Only the one that was made here is ever removed.
+        assert!(is_ours(text));
+        assert!(!is_ours("daedalus-apps:x:998:997::/home/ana:/bin/sh\n"));
+        assert!(!is_ours(""));
+        let sub = "ana:100000:65536\ndaedalus-apps:165536:65536\ndaedalus-apps2:9:9\n";
+        assert_eq!(ranges(sub), ["165536-231071"]);
     }
 
     #[test]

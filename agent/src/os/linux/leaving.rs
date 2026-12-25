@@ -20,7 +20,7 @@ impl System for Leaving {
             "apps-running" => crate::node::containers::depart(keep),
             "lingering" => lingering(),
             "units" => units(),
-            "apps-account" => return super::containers::account_stays(),
+            "apps-account" => return super::containers::account_gone(),
             list::WINDOW_OPEN => end(crate::TRAY_EXE),
             _ => Err(format!("nothing here removes {id}")),
         }
