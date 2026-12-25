@@ -619,6 +619,30 @@ mod tests {
         }
     }
 
+    /// A server's first apps: a pick waits until an Apply wrote it, and one
+    /// that carries somebody's other change is told apart.
+    #[test]
+    fn a_picked_app_waits_and_other_changes_are_seen() {
+        let ex = exports();
+        let ids = ["immich", "pihole"];
+        let look = |desired: Value, modules: Value, others: bool| {
+            let moved = (modules, json!({}));
+            let all = switches(&ex, &json!({ "modules": desired }), &moved, "example.test");
+            stand(all, &moved.0, others, &ids)
+        };
+        let set = |ids: &[&str]| ids.iter().map(|i| i.to_string()).collect::<BTreeSet<_>>();
+        let on = |on: &str| json!({"enabled": {on: true}, "web": {}});
+        let picked = look(on("immich"), json!({}), false);
+        assert!(picked.waiting.contains("immich") && !picked.others);
+        let wrote = json!({"modules": {"immich": {"enabled": true}}});
+        let written = look(json!({"enabled": {}, "web": {}}), wrote, false);
+        assert!(!written.waiting.contains("immich") && written.wanted.contains("immich"));
+        assert_eq!(written.runs, set(&ids));
+        let other = json!({"enabled": {"immich": true, "traefik": false}, "web": {}});
+        assert!(look(other, json!({}), false).others);
+        assert!(look(on("immich"), json!({}), true).others);
+    }
+
     #[test]
     fn the_switches_read_as_the_app_answers_them() {
         let ex = exports();
@@ -694,12 +718,16 @@ pub(in crate::service::web) async fn first_apps(
     ids: &[&str],
 ) -> Result<FirstApps, OpError> {
     let r = read(ctx).await?;
-    let written = |id: &str| r.moved.0["modules"][id]["enabled"] == true;
+    let others = !r.edit.changes.is_empty();
+    Ok(stand(r.all(), &r.moved.0, others, ids))
+}
+fn stand(all: Vec<Switch>, modules: &Value, others: bool, ids: &[&str]) -> FirstApps {
+    let written = |id: &str| modules["modules"][id]["enabled"] == true;
     let mut found = FirstApps {
-        others: !r.edit.changes.is_empty(),
+        others,
         ..FirstApps::default()
     };
-    for m in r.all() {
+    for m in all {
         if !ids.contains(&m.id.as_str()) {
             found.others |= m.switched && m.desired != written(&m.id);
             continue;
@@ -714,5 +742,5 @@ pub(in crate::service::web) async fn first_apps(
             found.wanted.insert(m.id);
         }
     }
-    Ok(found)
+    found
 }

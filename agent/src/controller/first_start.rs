@@ -77,7 +77,9 @@ pub fn run(step: &str) -> Result<()> {
 /// order: the marker, the record, the store and the witness, the marker gone.
 /// Each is on the disk before the next, so one that was cut off is finished.
 pub(super) fn here() -> Result<()> {
-    let site = Site::configured()?;
+    finish(&Site::configured()?)
+}
+fn finish(site: &Site) -> Result<()> {
     let marker = site.marker();
     match site.state()? {
         State::Ready => return Ok(()),

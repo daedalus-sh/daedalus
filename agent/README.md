@@ -164,6 +164,14 @@ server's (`src/controller/home.rs`, which has the table of its folders).
   home has on its network (`core/src/joining/link.rs`). It reaches the home on that
   network alone: away from it needs a server's tunnel.
 
+**A server without a domain** has the same first page. Its site says `home.arpa`,
+as `init` writes it, and nix tells the controller so (`DAEDALUS_NO_DOMAIN`,
+nix/platform/front/no-domain.nix). No browser knows the certificate of its proxy
+and no phone finds its name, so its pages and its first apps also have the names
+above, `http://<name>.localhost`, on every computer and phone that was let in. A
+pick there is a change of its settings, which the controller applies by itself
+(`src/service/web/own_home/server.rs`). With a domain none of this is on.
+
 Not here, for now: a second disk for the witness, a domain, copies of the data.
 The page says that all of it lives on this one computer.
 
@@ -782,8 +790,8 @@ what it was tried on.
   agent's front ([below](#opening-an-app)) and in no other way.
 - **On a Mac** podman is in one small Linux the agent brings, updates and removes
   by itself ([macos/linux/README.md](macos/linux/README.md)); all of the above
-  holds there. Apple silicon and macOS 26. Until the first run is made for
-  people (10.5) no screen offers it: `containers on` does.
+  holds there. Apple silicon and macOS 26. "Start here" switches
+  apps on with the rest of the home; elsewhere `containers on` does.
 - `containers remove` (Mac) removes what the apps kept too.
 - The link does not carry a plan yet: root gives one with `containers check`
   and `containers apply`.

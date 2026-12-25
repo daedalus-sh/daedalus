@@ -264,3 +264,65 @@ fn now() -> i64 {
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
     now.map_or(0, |d| d.as_secs() as i64)
 }
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::*;
+    use crate::core::{facts::Facts, role::Role, state::State};
+    use crate::link::wire::Policy;
+
+    fn shared() -> Shared {
+        let stop = Shutdown::new();
+        Shared::new(
+            Role::plain(),
+            Facts::default(),
+            State::default(),
+            Policy::default(),
+            stop,
+        )
+    }
+
+    #[test]
+    fn a_computer_starts_one_home_and_never_beside_another() {
+        // This build brings no pages of its own.
+        std::env::set_var("DAEDALUS_WEB_ASSETS", "/nowhere");
+        let path = std::env::temp_dir().join(format!("start-here-{}.toml", std::process::id()));
+        let read = || std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, "# mine\ntelemetry = \"minimal\"\n").unwrap();
+        let first = shared();
+        start(&first, &path).unwrap();
+        let made = read();
+        assert!(first.stop.is_stopped() && made.contains("# mine") && made.contains(LISTEN));
+        let cfg = config::load_at(&path).unwrap();
+        assert!(here(&cfg) && report(&first, &cfg).on && !report(&first, &cfg).can);
+        // A second window, or a second press.
+        let second = shared();
+        start(&second, &path).unwrap();
+        assert!(!second.stop.is_stopped());
+        assert_eq!(read(), made);
+
+        let pin = crate::identity::fingerprint(&[7; 32]);
+        for (theirs, why) in [
+            (
+                format!("settings_key = \"{pin}\"\n"),
+                "belongs to a home already",
+            ),
+            ("updates = \"nix\"\n".into(), "NixOS makes this computer"),
+        ] {
+            std::fs::write(&path, &theirs).unwrap();
+            let no = start(&shared(), &path).unwrap_err().to_string();
+            assert!(no.contains(why), "{no}");
+            assert_eq!(read(), theirs);
+            assert!(!report(&shared(), &config::load_at(&path).unwrap()).can);
+        }
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn a_full_disk_is_said_as_that() {
+        let full = std::io::Error::from(std::io::ErrorKind::StorageFull);
+        let why = anyhow::Error::from(full).context("the pages could not be written");
+        assert!(sentence(&why).starts_with("The disk of this computer is full."));
+        assert!(sentence(&anyhow::anyhow!("no key")).contains("no key"));
+    }
+}

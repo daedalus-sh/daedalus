@@ -1110,3 +1110,84 @@ async fn approving_a_machine_asks_the_owner_s_password() {
         refusal(429, "waiting")
     );
 }
+
+/// A server without a domain is asked for by two names, and each page is its
+/// own origin with its own kind of cookie.
+#[test]
+fn a_server_without_a_domain_has_two_names() {
+    let names = Names::new("https", "pages.home.arpa").and_local("daedalus");
+    let with = |host: &str, origin: &str| {
+        let mut h = HeaderMap::new();
+        h.insert(header::HOST, host.parse().unwrap());
+        h.insert(header::ORIGIN, origin.parse().unwrap());
+        h
+    };
+    let proxy = with("pages.home.arpa", "https://pages.home.arpa");
+    let front = with("daedalus.localhost:8480", "http://daedalus.localhost:8480");
+    for h in [&proxy, &front] {
+        assert!(names.host(h.get(header::HOST)) && names.origin(h));
+        // A phone knows the one name alone.
+        assert_eq!(names.for_phones(h), "http://daedalus.localhost");
+    }
+    assert!(names.secure(&proxy) && !names.secure(&front));
+    // The page of one name does not speak for the other.
+    assert!(!names.origin(&with("pages.home.arpa", "http://daedalus.localhost")));
+    assert!(!names.origin(&with("daedalus.localhost", "https://pages.home.arpa")));
+    for host in [
+        "photos.localhost",
+        "daedalus.localhost.example",
+        "192.0.2.10",
+    ] {
+        assert!(!names.host(with(host, "x").get(header::HOST)), "{host}");
+    }
+}
+
+/// Nobody becomes the owner, or signs in, by a passkey the home never asked for.
+#[tokio::test]
+async fn a_passkey_nobody_asked_for_opens_nothing() {
+    let f = fixture("passkeys", ORIGIN);
+    let forged = json!({"id": "AAAA", "client": "AAAA", "data": "AAAA", "signature": "AAAA"});
+    let start = "/access/api/passkey/start";
+    let ask = |b: Value| outcome(&f.web, None, start, b);
+    assert_eq!(ask(json!({})).await.0, 200);
+    assert_ne!(ask(json!({"code": "not-the-code"})).await.0, 200);
+    let code = f.people.mint_setup_code(now()).unwrap().unwrap();
+    assert_eq!(ask(json!({ "code": code })).await.0, 200);
+    let own = json!({"code": code, "username": "bob", "passkey": forged.to_string()});
+    let (status, _) = outcome(&f.web, None, "/access/api/setup", own).await;
+    assert!((400..500).contains(&status), "{status}");
+    assert!(!f.people.owner_exists().unwrap());
+
+    // The code still works for who has it.
+    let own = json!({"code": code, "username": "ana", "password": PW});
+    let res = send(
+        f.web.clone(),
+        post(HOST, ORIGIN, "/access/api/setup", None, own),
+    )
+    .await;
+    assert_eq!(res.status(), 200);
+    let (cookie, _) = cookie_of(&res);
+    let sign_in = json!({"username": "ana", "passkey": forged.to_string()});
+    let (status, _) = outcome(&f.web, None, "/access/api/sign-in", sign_in).await;
+    assert!((400..500).contains(&status), "{status}");
+    let again = json!({"passkey": forged.to_string()});
+    assert_eq!(
+        outcome(&f.web, None, "/access/api/passkey/again", again.clone())
+            .await
+            .0,
+        401
+    );
+    let (status, _) = outcome(&f.web, Some(&cookie), "/access/api/passkey/again", again).await;
+    assert!((400..500).contains(&status), "{status}");
+    let add = json!({"password": "wrong", "passkey": forged.to_string()});
+    let (status, _) = outcome(&f.web, Some(&cookie), "/access/api/passkey/add", add).await;
+    assert!((400..500).contains(&status), "{status}");
+    let ways = send(
+        f.web.clone(),
+        get(HOST, "/access/api/passkeys", Some(&cookie)),
+    )
+    .await;
+    assert_eq!(body(ways).await, json!({"password": true, "passkeys": []}));
+    let ways = send(f.web.clone(), get(HOST, "/access/api/passkeys", None)).await;
+    assert_eq!(ways.status(), 401);
+}
