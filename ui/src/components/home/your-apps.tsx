@@ -31,14 +31,14 @@ export function YourApps({ list, switches }: { list: AppListData; switches: Modu
             <AllLink to={{ to: '/start' }}>First apps and your phone</AllLink>
           )}
           {tiles.length > FEW && (
-          <button
-            type="button"
-            aria-expanded={all}
-            onClick={() => setAll(!all)}
-            className="relative cursor-pointer border-0 bg-transparent p-0 font-medium text-muted-foreground text-ui before:absolute before:-inset-x-2 before:-inset-y-3 hover:text-foreground"
-          >
-            {all ? 'Show fewer' : `Show all ${String(tiles.length)}`}
-          </button>
+            <button
+              type="button"
+              aria-expanded={all}
+              onClick={() => setAll(!all)}
+              className="relative cursor-pointer border-0 bg-transparent p-0 font-medium text-muted-foreground text-ui before:absolute before:-inset-x-2 before:-inset-y-3 hover:text-foreground"
+            >
+              {all ? 'Show fewer' : `Show all ${String(tiles.length)}`}
+            </button>
           )}
         </span>
       }
