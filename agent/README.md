@@ -1201,6 +1201,22 @@ with no key and no file of the box. A row added in LiteLLM by hand for a
 service a source can be is taken over: its key is copied inside LiteLLM,
 the new rows are asked, and only then does the old one go.
 
+**One model name, several computers** (Computers, "What each does"): a name a
+person gave to computers has one row in LiteLLM, which leads to the
+`daedalus-models` container (`daedalus-edge --models`, bytes only, on a
+bridge of its own with LiteLLM), from there to a socket of the controller,
+and to one of the computers. `controller-core/src/models.rs` picks it for
+each request, from what is known at that moment, and says why;
+`src/controller/models.rs` carries the request. It goes over the computer's
+direct line (`talk::MODEL`, where the agent asks its owner's settings itself
+before and during the answer), or to its address where there is no line or
+an older agent. A request that was sent is never sent again: a computer that
+stops half way is an error in words, never a whole answer. Waking one, and
+paying outside, are two switches of the name, both off. The names, order and
+switches are in `site/nodes.json`; the last choice is in memory. What passes
+is not stored or logged. A name nobody gave to a computer keeps its own row,
+straight to the one computer that offers it.
+
 **Any number of inputs per tab.** A tab's route input and its log input
 (`daily/routes.rs`) are joined by the inputs of `daily/inputs.rs`, each its
 own id. The board leaves each named field at the value a failed read gives,

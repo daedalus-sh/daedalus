@@ -15,11 +15,12 @@
 //!   machine that comes back after a move stays unassigned, because the
 //!   gateway's writer serves a bound alias from its binding alone. The
 //!   assignment itself is stored: `site/nodes.json` holds each
-//!   alias's binding (machine, kind, model, revision; specs/1-site-files.md),
+//!   alias's binding (its computers in order, its two switches, its revision;
+//!   specs/1-site-files.md),
 //!   committed by the controller's nodes-file writer in the same way as
 //!   every other change to that file, so it rides the next Apply. An
 //!   assignment names the stored revision it was chosen from, and is refused
-//!   if the binding moved since. It checks the chosen machine first:
+//!   if the binding moved since. It checks each newly chosen machine:
 //!   its model reported, its model hosting on, its local policy not refusing
 //!   providers. Enabling a feature never moves an alias, and assigning one
 //!   never enables a feature.

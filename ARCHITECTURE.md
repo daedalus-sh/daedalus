@@ -428,6 +428,8 @@ that machine's agent and reported the same way, and installed, updated,
 started and stopped by it on the controller's verbs (`nodes.provider_install`,
 `nodes.provider_power`); the controller keeps LiteLLM's routes in step with it
 through LiteLLM's own API, and an unread catalog keeps them as they are.
+A model name that was given to computers leads from LiteLLM back to the
+controller, which picks one of them for each request.
 
 The wire types are defined once, in Rust: `agent/gate.sh gen` generates the
 TypeScript the pages read into `ui/src/host/controller/generated/`.

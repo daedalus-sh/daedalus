@@ -7,7 +7,8 @@
 # provider machine is the official install managed by that machine's
 # daedalus agent (version, update, start/stop from AI › Providers), and
 # daedalus syncs a route per offered model into LiteLLM's model table
-# (the host's config.yaml, `configFile`, says how).
+# (the host's config.yaml, `configFile`, says how). A name given to computers
+# leads to `daedalus-models`, where daedalus picks one for each request.
 #
 # LITELLM_SALT_KEY (env.sops, since 2026-10-02) is PERMANENT: LiteLLM
 # encrypts every DB-stored secret (the daedalus-synced model routes'

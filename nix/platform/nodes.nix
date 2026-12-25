@@ -20,11 +20,11 @@
 # the machine, which is why the option is the platform's.
 #
 # Since schema 2 (Daedalus 1.0 wave 6.6.6) the file also holds the model
-# bindings, read into `fleet.nodeBindings`: which machine the operator
-# assigned each model alias to (Settings › Features, `placement.assign`),
-# with the revision the next reassignment must name. The control plane is
-# their writer; nothing in nix routes by them yet (the gateway routes what
-# each machine's policy offers), so they are declared, checked
+# bindings, read into `fleet.nodeBindings`: the computers the operator
+# gave each model alias to, in order, and its two switches (Computers › What
+# each does, `placement.assign`), with the revision the next change must name.
+# The control plane is their writer and the one that picks a computer for
+# each request; nothing in nix routes by them, so they are declared, checked
 # (lib/nodes-lib.nix) and handed back in the `nodes` export, which is how
 # the page tells a binding that waits for an Apply.
 #
