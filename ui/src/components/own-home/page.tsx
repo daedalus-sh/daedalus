@@ -3,8 +3,8 @@ import { useState } from 'react'
 import type { HomeApp, OwnHome } from '../../host/controller/generated'
 import { addHomeAppFn, fetchOwnHomeFn } from '../../server/home'
 import { LINE, Meet, useMeeting } from '../device/manage/meet'
-import { HAS_SESSION } from '../in-browser'
 import { IconTile } from '../icon-tile'
+import { HAS_SESSION } from '../in-browser'
 import { useLiveValue } from '../poll'
 import { ERROR_NOTE } from '../settings/shared'
 import { Button } from '../ui/button'
@@ -62,15 +62,15 @@ export function OwnHomePage({ first }: { first: OwnHome }) {
       </Part>
 
       {HAS_SESSION && (
-        <Part title="On your phone">  
+        <Part title="On your phone">
           {m === null ? (
             <p className={LINE}>One moment</p>
           ) : m.on ? (
             <Meet now={m.now} set={set} />
           ) : (
             <p className={LINE}>
-              A phone is added over the internet, and this computer does not reach it now. It is tried
-              again by itself.
+              A phone is added over the internet, and this computer does not reach it now. It is
+              tried again by itself.
             </p>
           )}
         </Part>
