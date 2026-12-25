@@ -60,8 +60,8 @@ export function OpenWebUiView({ data }: { data: Data['openWebui'] }) {
         ]}
         lede={
           <>
-            The one app here a person types into. It talks to LiteLLM like any other OpenAI
-            client, so it sees whatever the gateway publishes and nothing more.
+            The one app here a person types into. It talks to LiteLLM like any other OpenAI client,
+            so it sees whatever the gateway publishes and nothing more.
           </>
         }
         actions={<Open name="the chat" href={data.url} />}

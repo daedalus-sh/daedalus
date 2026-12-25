@@ -59,9 +59,9 @@ export function HomeNames({ lan }: { lan: Lan }) {
       )}
       {more}
       <p className="explain">
-        Each one comes with the app that owns it and goes with it. A public one also opens away
-        from home. One without a page is for something else than the web, such as the VPN and games,
-        or was forgotten.
+        Each one comes with the app that owns it and goes with it. A public one also opens away from
+        home. One without a page is for something else than the web, such as the VPN and games, or
+        was forgotten.
       </p>
     </Section>
   )

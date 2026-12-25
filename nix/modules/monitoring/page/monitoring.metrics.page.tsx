@@ -79,8 +79,8 @@ export default function MetricsView({ data: d }: { data: Metrics }) {
             show={compact}
           />
           <p className="explain">
-            What its memory is spent on. A step up that never comes down again is an app that
-            makes a new figure for each thing it sees.
+            What its memory is spent on. A step up that never comes down again is an app that makes
+            a new figure for each thing it sees.
           </p>
         </Section>
         <div className={TWO}>

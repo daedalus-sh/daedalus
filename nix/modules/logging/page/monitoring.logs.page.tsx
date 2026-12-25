@@ -79,8 +79,8 @@ export default function LogsView({ data: d }: { data: Logs }) {
                   empty="Nothing was written"
                 />
                 <p className="explain">
-                  Each line belongs to the app that wrote it. What was started by hand is one
-                  line for all.
+                  Each line belongs to the app that wrote it. What was started by hand is one line
+                  for all.
                   {(d.unregistered ?? 0) > 0 &&
                     ` ${num(d.unregistered)} lines came from something with no app.`}
                 </p>

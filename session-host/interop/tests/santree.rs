@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use daedalus_agent::api::wire::{DesiredState, SessionHostState};
 use daedalus_agent::controller::link::{listen, DesiredEntry, Limits, Registry};
 use daedalus_agent::controller::session_host::SessionHost;
-use daedalus_agent::core::config::{Config as AgentConfig, Mode, SessionHostConfig};
+use daedalus_agent::core::config::{Config as AgentConfig, SessionHostConfig};
 use daedalus_agent::core::role::Role;
 use daedalus_agent::core::shared::Shared;
 use daedalus_agent::identity::{digest, format_fingerprint, Identity};
@@ -152,7 +152,7 @@ async fn santree_reaches_the_session_host_through_the_nodes_agent() {
     // The node, linked to the controller as a paired machine.
     let node = Identity::from_seed([1; 32]);
     let shared = Arc::new(Shared::new(
-        Role::of(Mode::Node),
+        Role::plain(),
         daedalus_agent::core::facts::Facts::default(),
         daedalus_agent::core::state::State::default(),
         Policy::default(),

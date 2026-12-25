@@ -70,7 +70,8 @@ export default function DhcpView({ data: d }: { data: Dhcp }) {
         title="What gives the addresses wrote"
         foot={
           <p className="explain">
-            Every address that was given or refused is here, with the hardware address of what asked. The same program answers the names.
+            Every address that was given or refused is here, with the hardware address of what
+            asked. The same program answers the names.
           </p>
         }
       />
@@ -103,7 +104,10 @@ function Devices({ d }: { d: Dhcp }) {
     .sort((a, b) => (a.lastSeenAgo ?? 1e12) - (b.lastSeenAgo ?? 1e12))
   const { shown, more } = useCut(rows, 12, word !== '')
   return (
-    <Section title="Phones and computers" aside={<Find value={q} onChange={setQ} label="Find a phone or computer" />}>
+    <Section
+      title="Phones and computers"
+      aside={<Find value={q} onChange={setQ} label="Find a phone or computer" />}
+    >
       <Segmented
         value={show}
         onChange={setShow}
@@ -194,8 +198,8 @@ function Given({ d }: { d: Dhcp }) {
         ]}
       />
       <p className="explain">
-        A phone or computer keeps the same address when something else has to find it. Those are in the site
-        files, not in Pi-hole.
+        A phone or computer keeps the same address when something else has to find it. Those are in
+        the site files, not in Pi-hole.
       </p>
     </Section>
   )
