@@ -306,7 +306,7 @@ fn settings_are_the_operator_s_to_change_and_santree_on_is_the_browser_s() {
     )
     .unwrap_err();
     assert_eq!(e.code, ErrorCode::Unsupported);
-    assert!(e.msg.contains("Devices › Add and manage"));
+    assert!(e.msg.contains("Computers › Add and manage"));
     assert!(crate::core::status::settings_view(&s2, None)
         .pending
         .is_empty());

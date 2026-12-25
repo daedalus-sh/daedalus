@@ -330,7 +330,7 @@ pub fn pair_elevated(
     match elevated(
         exe,
         args,
-        "Daedalus Agent is pairing this Mac with your box.",
+        "Daedalus Agent is pairing this Mac with your home.",
     ) {
         Elevated::Done(said) => Ok(said),
         Elevated::Cancelled => Err("the administrator prompt was dismissed.".into()),

@@ -216,7 +216,7 @@ pub fn standing(link: &LinkStatus, pin: &str) -> Option<String> {
         }),
         LinkState::Approved if link.connected => Some("connected: your home approved it".into()),
         LinkState::Revoked => Some(
-            "the box revoked this machine: forget it in Devices › Add and manage, and it can ask to \
+            "your home removed this computer: forget it in Computers › Add and manage, and it can ask to \
              join again"
                 .into(),
         ),
@@ -385,7 +385,7 @@ mod tests {
         l.connected = false;
         assert_eq!(standing(&l, &fp(1)), None);
         l.state = Some(LinkState::Revoked);
-        assert!(standing(&l, &fp(1)).unwrap().contains("revoked"));
+        assert!(standing(&l, &fp(1)).unwrap().contains("removed"));
     }
 
     #[test]

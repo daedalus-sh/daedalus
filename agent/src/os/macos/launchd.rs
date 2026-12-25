@@ -368,7 +368,7 @@ pub fn uninstall() -> Result<()> {
 }
 
 /// `daedalus-agent uninstall --app` (the menu bar's "Uninstall…", behind
-/// the administrator prompt): this Mac logged out of the box — so the box
+/// the administrator prompt): this Mac logged out of your home — so the box
 /// forgets its tunnel — then the service stopped and everything it put
 /// here removed but the data directory: the jobs, the operator's record,
 /// the terminal's link, the app in its place and in /Applications. The
@@ -387,10 +387,10 @@ pub fn uninstall_app() -> Result<()> {
         &crate::ipc::local::LocalRequest::LinkLeave,
         crate::ipc::local::DEADLINE,
     ) {
-        Ok(_) => println!("logged out of the box"),
+        Ok(_) => println!("logged out of your home"),
         Err(e) => {
             println!(
-                "not logged out ({e}); the box can revoke this Mac in Devices › Add and manage"
+                "not logged out ({e}); your home can remove this Mac in Computers › Add and manage"
             )
         }
     }

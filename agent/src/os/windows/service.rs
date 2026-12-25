@@ -169,7 +169,7 @@ pub fn install(cfg: &Config) -> Result<()> {
         }
     };
     service
-        .set_description("Keeps this machine awake for the daedalus controller, reports to it over one connection, and updates itself from the engine's releases.")
+        .set_description("Keeps this computer awake for your home, reports to it over one connection, and updates itself from the engine's releases.")
         .context("setting the description")?;
 
     // Restart on any exit that is not a clean stop — including the exit

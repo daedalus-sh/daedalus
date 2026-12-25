@@ -30,7 +30,7 @@ impl HoldKeeper {
             return;
         }
         self.hold = match power::Hold::acquire(
-            "daedalus-agent: this machine serves the fleet and is kept awake by the box",
+            "daedalus-agent: this computer works for your home and is kept awake",
         ) {
             Ok(h) => {
                 shared.power.set_hold(true, None);
