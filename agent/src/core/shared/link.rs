@@ -49,6 +49,8 @@ pub struct LinkHub {
     meeting: Mutex<Option<MeetingAsk>>,
     /// This machine's direct line to its home (node/line.rs).
     pub line: crate::node::line::NodeLine,
+    /// Who belongs to the home, as this machine holds it (node/who.rs).
+    pub who: crate::node::who::NodeWho,
     /// Nudged when the link should look at once (new keys, a log-out).
     stop: Shutdown,
 }
@@ -64,6 +66,7 @@ impl LinkHub {
             tunnel: Mutex::new(None),
             meeting: Mutex::new(None),
             line: Default::default(),
+            who: Default::default(),
             stop,
         }
     }

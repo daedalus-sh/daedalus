@@ -228,8 +228,9 @@ fn the_line_goes_to_the_computer_that_was_met_and_no_other() {
     let text = Address::sign(evil, 1, stolen).unwrap();
     let to = Address::open(&text, &evil.public_key().to_bytes()).unwrap();
     let _b = callers(&at_b, &[home]);
-    let e = at_a.dial(&to, wait).err().unwrap().to_string();
-    assert_eq!(e, "another computer answered");
+    // The caller is told who it was.
+    let who = at_a.dial(&to, wait).unwrap().peer;
+    assert_eq!(who, b.public_key().to_bytes());
 }
 
 #[test]

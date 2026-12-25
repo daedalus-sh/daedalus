@@ -108,6 +108,10 @@ pub mod name {
     /// the direct line, with its own address there; answered with the home's
     /// note, relay and pass, or nothing while the home has no line.
     pub const LINE: &str = "line";
+    /// node → controller: which list of who belongs the computer holds;
+    /// answered with the newer one (daedalus_core::who). As an event, the
+    /// home's: there is a newer one. Said before `hello` it is all there is.
+    pub const WHO: &str = "who";
     /// Either way: one integration's own message (`IntegrationMessage`). An
     /// event from the machine; a request from the controller, answered with
     /// whatever the integration's reader says.

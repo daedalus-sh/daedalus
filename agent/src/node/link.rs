@@ -108,6 +108,8 @@ const TUNNEL_ID: u64 = 3;
 const MEETING_ID: u64 = 4;
 /// The `line` request's, one at a time (node/line.rs).
 const LINE_ID: u64 = 5;
+/// The `who` request's, one at a time (node/who.rs).
+const WHO_ID: u64 = 6;
 /// Why a link the way of before ends when the line is up: it goes on over
 /// the line at once.
 const MOVED: &str = "going on over the direct line";
@@ -284,6 +286,19 @@ pub fn run_loop_at(
             return;
         }
         let (keys, keys_at) = shared.link.keys();
+        // What this machine holds of who belongs and the key it trusts are two
+        // files: whichever was written last, the words lead on (node/who.rs).
+        let pinned = keys.pin.as_deref().and_then(|p| parse_fingerprint(p).ok());
+        if let Some(new) = pinned.and_then(|pin| shared.link.who.settle(&pin)) {
+            if let Err(e) = follow(&shared, config_path, &new) {
+                tracing::error!(error = %e, "link: the home's key of today was not kept");
+            }
+            let pin = Some(crate::identity::fingerprint(&new));
+            last_pin = Some(pin.clone());
+            let address = keys.address.clone();
+            shared.link.set_keys(crate::link::LinkKeys { pin, address });
+            continue;
+        }
         if keys_at != last_keys {
             // Paired, or pointed elsewhere: start afresh.
             last_keys = keys_at;
@@ -293,6 +308,9 @@ pub fn run_loop_at(
                 drop_santree(&shared);
                 forget_jobs(&shared, config_path);
                 shared.link.line.forget();
+                if pinned.is_none() {
+                    shared.link.who.forget();
+                }
             }
             last_pin = Some(keys.pin.clone());
         }
@@ -329,9 +347,8 @@ pub fn run_loop_at(
             found
         });
         // Away from home nothing names its address, and the line needs none.
-        let pin = keys.pin.as_deref().and_then(|p| parse_fingerprint(p).ok());
         let by_line = || {
-            let pin = pin.filter(|pin| shared.link.line.knows(pin))?;
+            let pin = pinned.filter(|pin| shared.link.line.knows(pin))?;
             Some(Target {
                 address: String::new(),
                 found_via: FoundVia::Dns,
@@ -466,6 +483,7 @@ pub fn run_loop_at(
                 drop_santree(&shared);
                 forget_jobs(&shared, config_path);
                 shared.link.line.forget();
+                shared.link.who.forget();
                 // What was allowed was allowed to a server that no longer
                 // has this machine (node/permit.rs).
                 crate::node::permit::forget(&shared, config_path);
@@ -521,6 +539,7 @@ impl<'a> LineUp<'a> {
     fn start(shared: &'a Arc<Shared>, id: &Identity, config: &Path, stop: &Shutdown) -> Self {
         let dir = config.parent().unwrap_or(Path::new("."));
         shared.link.line.open(dir.to_path_buf(), id.clone());
+        shared.link.who.open(dir);
         let (calling, ends) = (Arc::clone(shared), stop.clone());
         let calls = std::thread::Builder::new()
             .name("line".into())
@@ -562,10 +581,18 @@ fn reach(
     client: &tls::Client,
     hello: &Hello,
     shared: &Shared,
+    config: &Path,
 ) -> Result<(daedalus_core::link::client::Opened, Option<Held>), Ended> {
     use daedalus_core::link::client::{open, open_on};
     let line = &shared.link.line;
-    if let Some(talk) = line.link(&target.pin) {
+    let talk = line.link(&target.pin);
+    // Another key answers its line: the words say whether to follow it.
+    if let Some((talk, key)) = line.other() {
+        if let Some(ended) = led_on(Sock::Line(talk), client, target.pin, key, shared, config) {
+            return Err(ended);
+        }
+    }
+    if let Some(talk) = talk {
         let held = talk.held().clone();
         match open_on(Sock::Line(talk), client, target.pin, hello) {
             Ok(opened) => return Ok((opened, Some(held))),
@@ -581,8 +608,59 @@ fn reach(
         return Err(Ended::Failed(NO_ADDRESS.into()));
     }
     let dialer = shared.link.dialer();
-    let opened = open(&dialer, client, &target.address, target.pin, hello)?;
-    Ok((opened, None))
+    match open(&dialer, client, &target.address, target.pin, hello) {
+        Err(Ended::KeyChanged {
+            presented_unproven,
+            pinned,
+        }) => {
+            let sock = dialer.connect(&target.address, crate::link::HANDSHAKE_TIMEOUT);
+            let led = sock.ok().and_then(|sock| {
+                led_on(sock, client, target.pin, presented_unproven, shared, config)
+            });
+            Err(led.unwrap_or(Ended::KeyChanged {
+                presented_unproven,
+                pinned,
+            }))
+        }
+        opened => opened.map(|opened| (opened, None)),
+    }
+}
+
+/// Who answers has another `key` than the trusted one, and proves it here.
+/// Its words are the only thing asked of it, and this machine's said: where
+/// they lead from the trusted key to another, that one is trusted from now on.
+fn led_on(
+    sock: Sock,
+    client: &tls::Client,
+    pin: [u8; 32],
+    key: [u8; 32],
+    shared: &Shared,
+    config: &Path,
+) -> Option<Ended> {
+    let who = &shared.link.who;
+    let exchanged = client
+        .connect(sock, digest(&key), crate::link::HANDSHAKE_TIMEOUT)
+        .map_err(|e| anyhow::anyhow!("{e:?}"))
+        .and_then(|mut tls| who.exchange(&pin, &mut tls));
+    if let Err(e) = exchanged {
+        tracing::info!(error = format!("{e:#}"), "link: no words from another key");
+    }
+    let new = who.moves(&pin)?;
+    if let Err(e) = follow(shared, config, &new) {
+        tracing::error!(error = %e, "link: the home's key of today was not kept");
+    }
+    Some(Ended::Rotated {
+        from: pin,
+        new: digest(&new),
+    })
+}
+
+/// The home's key is `new` from now on: in config.toml, where the pin is
+/// (module doc), and for its line.
+fn follow(shared: &Shared, config: &Path, new: &[u8; 32]) -> Result<(), String> {
+    shared.link.line.follow(new);
+    let fp = format_fingerprint(&digest(new));
+    crate::core::config::set_settings_key_at(config, &fp).map_err(|e| format!("{e:#}"))
 }
 
 /// How often a connection does what it does; `Default` is the module's
@@ -620,7 +698,7 @@ pub fn connect_once(
     // The keys this attempt was made under: a pairing that moves them ends
     // it (module doc).
     let keys_at = shared.link.keys().1;
-    let (opened, held) = match reach(target, client, &hello, shared) {
+    let (opened, held) = match reach(target, client, &hello, shared, config) {
         Ok(o) => o,
         Err(e) => return e,
     };
@@ -678,11 +756,7 @@ pub fn connect_once(
             }
         }
     }
-    // Where a rotation re-pins: config.toml, where the pin is (module doc).
-    let repin = |new: &[u8; 32]| -> Result<(), String> {
-        let fp = format_fingerprint(&digest(new));
-        crate::core::config::set_settings_key_at(config, &fp).map_err(|e| format!("{e:#}"))
-    };
+    let repin = |new: &[u8; 32]| follow(shared, config, new);
     let ended = converse(
         &mut tls,
         welcome,
@@ -1287,6 +1361,7 @@ fn converse(
     let mut meeting = None;
     let line = &shared.link.line;
     let mut line_asked = false;
+    let mut who_said = None;
     let mut way = None;
     loop {
         if stop.is_stopped() {
@@ -1345,6 +1420,12 @@ fn converse(
             if let Some(ask) = line.ask(!line_asked) {
                 line_asked = true;
                 if let Err(e) = tls.send(&wire::request(LINE_ID, name::LINE, &ask)) {
+                    return Ended::Dropped(format!("a write failed: {e}"));
+                }
+                said = Instant::now();
+            }
+            if let Some(ask) = shared.link.who.ask(&mut who_said) {
+                if let Err(e) = tls.send(&wire::request(WHO_ID, name::WHO, &ask)) {
                     return Ended::Dropped(format!("a write failed: {e}"));
                 }
                 said = Instant::now();
@@ -1453,6 +1534,12 @@ fn converse(
                         apply_policy(shared, p);
                     }
                 }
+                name::WHO if state == NodeState::Approved => {
+                    if let Some(ended) = heard_who(shared, &peer, p) {
+                        tls.close();
+                        return ended;
+                    }
+                }
                 _ => {}
             },
             Ok(Incoming::Request(Request { id, m, p })) => {
@@ -1474,6 +1561,12 @@ fn converse(
                         ),
                     ),
                     (_, Some(e)) => Response::err(Some(id), e),
+                    // Its words say who follows whom, and a statement alone
+                    // may be a thief's (node/who.rs).
+                    (Some(Asked::Rotate), _) if shared.link.who.holds() => Response::err(
+                        Some(id),
+                        ApiError::new(ErrorCode::Forbidden, "this computer goes by the list"),
+                    ),
                     // Whatever the machine's standing: the key it trusts
                     // hands over to another (module doc).
                     (Some(Asked::Rotate), _) => {
@@ -1552,6 +1645,16 @@ fn converse(
                     }));
                 }
             }
+            // A home from before the list knows no such request: no list.
+            Ok(Incoming::Answer {
+                id: Some(WHO_ID),
+                result: Ok(told),
+            }) => {
+                if let Some(ended) = heard_who(shared, &peer, told) {
+                    tls.close();
+                    return ended;
+                }
+            }
             // A home from before the line knows no such request: no line.
             Ok(Incoming::Answer {
                 id: Some(LINE_ID),
@@ -1586,6 +1689,27 @@ fn converse(
             Err(e) => tracing::debug!(error = %e, "link: a line that is not a message"),
         }
     }
+}
+
+/// What the home says of who belongs. Some: the words name another key, this
+/// machine trusts it now, and the link starts over under it.
+fn heard_who(
+    shared: &Shared,
+    (key, repin): &([u8; 32], &dyn Fn(&[u8; 32]) -> Result<(), String>),
+    told: Value,
+) -> Option<Ended> {
+    let pin = digest(key);
+    if let Err(e) = shared.link.who.told(&pin, told) {
+        tracing::warn!(error = format!("{e:#}"), "who belongs: the home's answer");
+    }
+    let new = shared.link.who.moves(&pin)?;
+    if let Err(e) = repin(&new) {
+        tracing::error!(error = %e, "link: the home's key of today was not kept");
+    }
+    Some(Ended::Rotated {
+        from: pin,
+        new: digest(&new),
+    })
 }
 
 /// The computer that said where the jobs live is not trusted any more.

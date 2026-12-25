@@ -16,6 +16,7 @@ pub mod link;
 pub mod pair;
 /// What this machine allows, switched at the machine.
 pub mod permit;
+pub mod who;
 // What each game reader looks at now, for the window (playing.rs).
 pub mod playing;
 pub mod power;

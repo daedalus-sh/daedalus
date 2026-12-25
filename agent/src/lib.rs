@@ -68,6 +68,7 @@ pub mod private;
 pub mod procfs;
 pub mod time;
 pub mod util;
+pub mod who;
 
 // The app's TypeScript wire types, generated from the types above (a test
 // of the controller's build: the contract's constants are the server's).

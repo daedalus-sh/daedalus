@@ -50,6 +50,10 @@ pub struct Told {
 pub struct Known {
     /// The home's key: the note is believed for this one alone.
     pub key: Bytes32,
+    /// The key that signed the note, where the home has a new one since: its
+    /// address is the same, and the note under the new key comes over the link.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub signed_by: Option<Bytes32>,
     pub note: String,
     pub relay: Option<String>,
     pub pass: Option<String>,

@@ -51,6 +51,8 @@ struct Now {
     line: Option<Arc<Line>>,
     /// The line, and since when it is up.
     held: Option<(Held, Instant)>,
+    /// Who answered there with another key than the trusted one.
+    other: Option<Held>,
     /// This computer's own note, and what it says.
     mine: Option<(Reach, String)>,
     /// When the home was asked last on this link, and with which note.
@@ -91,6 +93,22 @@ impl NodeLine {
             return;
         };
         if open.kept.home.take().is_some() {
+            open.keep();
+        }
+    }
+
+    /// The home's key is `new` from now on (node/who.rs); where it is stays.
+    pub fn follow(&self, new: &[u8; 32]) {
+        let mut now = self.now.lock_ok();
+        now.end();
+        now.not_before = None;
+        now.wait = AGAIN;
+        let Some(open) = now.open.as_mut() else {
+            return;
+        };
+        if let Some(home) = open.kept.home.as_mut().filter(|home| home.key.0 != *new) {
+            let before = std::mem::replace(&mut home.key, Bytes32(*new));
+            home.signed_by.get_or_insert(before);
             open.keep();
         }
     }
@@ -148,9 +166,12 @@ impl NodeLine {
             return Ok(());
         };
         let new = Address::open(&note, key)?;
-        let before = open.kept.home.clone().filter(|h| h.key.0 == *key);
+        // A note the key of before signed says nothing beside one of today's.
+        let today = |h: &Known| h.key.0 == *key && h.signed_by.is_none();
+        let before = open.kept.home.clone().filter(today);
         let mut known = Known {
             key: Bytes32(*key),
+            signed_by: None,
             note,
             relay: told.relay,
             pass: told.pass,
@@ -204,6 +225,14 @@ impl NodeLine {
         .ok()
     }
 
+    /// The link's talk to whoever answers the home's line with another key,
+    /// and that key; once for each answer.
+    pub fn other(&self) -> Option<(Stream, [u8; 32])> {
+        let held = self.now.lock_ok().other.take()?;
+        let talk = held.open(talk::LINK, OPEN).ok()?;
+        Some((talk, held.peer))
+    }
+
     /// Another talk to that home over the line that is up, if one is.
     pub fn talk(&self, pin: &[u8; 32], what: &str) -> Option<Stream> {
         let held = self.now.lock_ok().up()?;
@@ -236,7 +265,8 @@ impl NodeLine {
             if digest(&home.key.0) != *pin {
                 return None;
             }
-            let mut to = Address::open(&home.note, &home.key.0).ok()?;
+            let signer = home.signed_by.unwrap_or(home.key);
+            let mut to = Address::open(&home.note, &signer.0).ok()?;
             if home.relay().is_none() {
                 // The relay lets nobody in without a pass.
                 to.reach.relays.clear();
@@ -261,6 +291,12 @@ impl NodeLine {
         let called = line.dial(&to, CALL);
         let mut now = self.now.lock_ok();
         match called {
+            Ok(held) if digest(&held.peer) != *pin => {
+                tracing::info!("line: another key answers");
+                now.other = Some(held);
+                now.later();
+                None
+            }
             Ok(held) => {
                 tracing::info!("line: up");
                 now.held = Some((held.clone(), Instant::now()));
@@ -352,6 +388,9 @@ impl Now {
     }
 
     fn end(&mut self) {
+        if let Some(held) = self.other.take() {
+            held.end();
+        }
         if let Some((held, _)) = self.held.take() {
             held.end();
         }

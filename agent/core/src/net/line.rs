@@ -250,7 +250,8 @@ impl Line {
         now.iter().any(|relay| relay.auth_denied_reason().is_some())
     }
 
-    /// Calls the computer that signed `to`.
+    /// Calls the computer at `to`. Who answers is in `Held::peer`, proved: the
+    /// one that signed the note, or whoever has its address since.
     pub fn dial(&self, to: &Address, wait: Duration) -> Result<Held> {
         ensure!(to.reach.kind == KIND, "a line this version cannot make");
         let id: EndpointId = to.reach.address.parse()?;
@@ -266,15 +267,14 @@ impl Line {
             let (mut tx, mut rx) = connection.open_bi().await?;
             prove(&self.id, &connection, DIALS, &mut tx).await?;
             let key = peer(&connection, ANSWERS, &mut rx).await?;
-            ensure!(key == to.key.0, "another computer answered");
-            Ok(connection)
+            anyhow::Ok((connection, key))
         };
         let runtime = runtime()?;
         let _in = runtime.enter();
-        let connection = runtime
+        let (connection, key) = runtime
             .block_on(async { timeout(wait, call).await })
             .context("the other computer does not answer")??;
-        Ok(Held::new(connection, to.key.0))
+        Ok(Held::new(connection, key))
     }
 
     /// Answers callers until the line is closed. Each that proves a key which
