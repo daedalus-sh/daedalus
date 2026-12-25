@@ -59,7 +59,7 @@ santree: SantreeDoor | null,
 runners: RunnersReport | null, 
 /**
  * The apps it runs in containers and their switch (node/containers/);
- * null where the agent runs none: Windows, macOS, the controller.
+ * null where the agent runs none: Windows, the controller.
  */
 containers: ContainersReport | null, 
 /**
