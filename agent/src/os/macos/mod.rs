@@ -105,6 +105,49 @@ pub fn port_holder(port: u16) -> Option<String> {
     None
 }
 
+/// Whose the program at `from` is, connected to `to` here; both ends are this
+/// computer's. None for a connection the system does not list, or not as this
+/// agent knows it.
+pub fn caller(
+    from: std::net::SocketAddr,
+    to: std::net::SocketAddr,
+) -> Option<crate::ipc::door::Peer> {
+    let name = c"net.inet.tcp.pcblist_n";
+    let mut size = 0;
+    // SAFETY: a name that ends in a zero, no buffer, and a size to write to.
+    let asked = unsafe {
+        libc::sysctlbyname(
+            name.as_ptr(),
+            std::ptr::null_mut(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if asked != 0 {
+        return None;
+    }
+    // More may have connected since.
+    size += size / 4 + 4096;
+    let mut list = vec![0u8; size];
+    // SAFETY: the buffer is `size` long, and the call says how much it wrote.
+    let read = unsafe {
+        libc::sysctlbyname(
+            name.as_ptr(),
+            list.as_mut_ptr().cast(),
+            &mut size,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    if read != 0 {
+        return None;
+    }
+    list.truncate(size);
+    crate::telemetry::parse::macos_sockets::tcp_uid(&list, from, to)
+        .map(crate::ipc::door::Peer::Uid)
+}
+
 // ── the local socket ──────────────────────────────────────────────────────
 
 /// Whom the agent's local socket serves (ipc/local/): root, the service's own

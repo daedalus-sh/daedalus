@@ -170,7 +170,7 @@ fn visits_and_uploads(relay: bool, mb: usize) {
     let got = t.ask("photos", "/echo").unwrap();
     assert!(
         got.body
-            .contains(&format!("host: photos.localhost:{}\n", t.port)),
+            .contains(&format!("Host: photos.localhost:{}\n", t.port)),
         "{}",
         got.body
     );

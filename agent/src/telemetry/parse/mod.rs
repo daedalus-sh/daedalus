@@ -9,6 +9,7 @@
 //! - `macos_tools`: the text of `launchctl`, `vm_stat`, `ps`, `df`,
 //!   `mount`, `diskutil`, `ioreg`, `powermetrics`, `netstat`, `pmset`, and
 //!   the plist helpers;
+//! - `macos_sockets`: the connections `sysctl` lists;
 //! - `linux_sys`: Linux's `/proc`, `/sys` and `/etc` files and the XDG
 //!   desktop entries; `linux_tools`: `smartctl`, `systemctl`,
 //!   `nvidia-smi` and the package managers;
@@ -16,6 +17,8 @@
 
 pub mod linux_sys;
 pub mod linux_tools;
+#[cfg(any(test, target_os = "macos"))]
+pub mod macos_sockets;
 pub mod macos_tools;
 pub mod smbios;
 pub mod system_profiler;

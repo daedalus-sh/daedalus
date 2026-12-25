@@ -80,7 +80,7 @@ fn win_err(e: windows::core::Error) -> io::Error {
 /// The string SID a token's user has.
 ///
 /// SAFETY: `token` is a token handle open for TOKEN_QUERY.
-unsafe fn token_sid(token: HANDLE) -> Option<String> {
+pub(super) unsafe fn token_sid(token: HANDLE) -> Option<String> {
     let mut len = 0u32;
     let _ = GetTokenInformation(token, TokenUser, None, 0, &mut len);
     if len == 0 {

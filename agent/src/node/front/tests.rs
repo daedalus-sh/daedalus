@@ -44,7 +44,11 @@ pub fn app(name: &'static str) -> TestApp {
         for sock in listener.incoming().flatten() {
             open.lock_ok().extend(sock.try_clone());
             let (saw, left) = (saw.clone(), left.clone());
-            std::thread::spawn(move || page(name, sock, &saw, &left));
+            let end = sock.try_clone().unwrap();
+            std::thread::spawn(move || {
+                page(name, sock, &saw, &left);
+                let _ = end.shutdown(Shutdown::Both);
+            });
         }
     });
     TestApp {

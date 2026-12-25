@@ -61,6 +61,12 @@ use decide::{From, Named, No};
 use http::Reader;
 use names::Found;
 pub use page::Why;
+/// The apps' names, gone from this Mac.
+#[cfg(target_os = "macos")]
+pub fn names_off() {
+    hosts::say(&[]);
+}
+
 #[cfg(test)]
 pub use run::run_at;
 pub use run::run_loop;

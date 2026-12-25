@@ -426,6 +426,7 @@ fn remove_jobs_and_record() -> Result<()> {
             std::fs::remove_file(&p).with_context(|| format!("removing {}", p.display()))?;
         }
     }
+    crate::node::front::names_off();
     let _ = std::fs::remove_file(installer_record());
     Ok(())
 }
