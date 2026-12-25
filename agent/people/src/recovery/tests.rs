@@ -141,7 +141,7 @@ fn rotation_and_revocation_ask_for_the_password() {
 fn the_key_an_owner_has_signs_for_the_computers_too() {
     let (p, dir) = people("signer");
     let (_, ana) = first_owner(&p);
-    let own = |pw: &str, key: &str| p.own_recovery_key(&ana, pw, key).unwrap();
+    let own = |pw: &str, key: &str| p.own_recovery_key(&ana, pw, key, 5).unwrap();
     assert_eq!(p.recovery_key_of(ana.person.id).unwrap(), None);
     let old = p.rotate_recovery_key(&ana, PW, 2).unwrap().unwrap();
     let key = p.rotate_recovery_key(&ana, PW, 3).unwrap().unwrap();

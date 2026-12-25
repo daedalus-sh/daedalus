@@ -7,8 +7,8 @@
 //! SHA-256 digest is the session's row in the controller's store. It needs
 //! no domain, no certificate the browser must trust for WebAuthn, no
 //! outside provider and no database server, so the same door serves a local
-//! site without a domain and private HTTPS. Passkeys can join later as a
-//! second credential on the same person.
+//! site without a domain and private HTTPS. A passkey (passkey.rs) does in the
+//! password's place wherever the browser has them.
 //!
 //! **The first owner** is made by an explicit ceremony on the host: someone
 //! who can read the controller's store mints a one-time code
@@ -174,6 +174,10 @@ pub enum Refusal {
     InvalidSubject,
     /// Another person is linked to that Pocket ID account.
     SubjectTaken,
+    /// Not one of theirs, or its answer was not right.
+    Passkey,
+    /// Nothing else would let them in.
+    LastWayIn,
 }
 impl Refusal {
     /// The word a client branches on; `sentence` is what a person reads.
@@ -190,6 +194,8 @@ impl Refusal {
             Self::Forbidden => "forbidden",
             Self::InvalidSubject => "invalid-subject",
             Self::SubjectTaken => "subject-taken",
+            Self::Passkey => "passkey",
+            Self::LastWayIn => "last-way-in",
         }
     }
     pub fn sentence(&self) -> &'static str {
@@ -205,6 +211,8 @@ impl Refusal {
             Self::Forbidden => "Only an owner can do that.",
             Self::InvalidSubject => "A Pocket ID account id is the id Pocket ID shows for the account: 1 to 64 letters, digits or dashes.",
             Self::SubjectTaken => "Another person is linked to that Pocket ID account.",
+            Self::Passkey => "That passkey did not work here. Try again.",
+            Self::LastWayIn => "You would have no way left to sign in. Set a password or add another passkey first.",
         }
     }
 }
@@ -223,6 +231,7 @@ pub struct People {
     authority: Option<Box<dyn EnrollmentAuthority>>,
     /// Verified against when a name is unknown, so both refusals cost the same.
     dummy: String,
+    passkeys: passkey::Passkeys,
 }
 impl People {
     /// Opens the controller's store and creates the area's tables if absent:
@@ -257,6 +266,7 @@ impl People {
             store: Mutex::new(store),
             authority,
             dummy: hash_password(&URL_SAFE_NO_PAD.encode(random::<32>()))?,
+            passkeys: Default::default(),
         })
     }
     fn store(&self) -> std::sync::MutexGuard<'_, Store> {
@@ -316,12 +326,7 @@ impl People {
         let made = self.access(true, |s| {
             s.setup_first_owner(&code, username, &phc, &token.digest(), now, TIMING)
         })?;
-        Ok(match made {
-            Setup::Created(person) => Ok((token, principal(person, now, now + TIMING.max))),
-            Setup::NoCode => Err(Refusal::Code),
-            Setup::OwnerExists => Err(Refusal::OwnerExists),
-            Setup::UsernameTaken => Err(Refusal::UsernameTaken),
-        })
+        Ok(set_up(made, token, now))
     }
 
     /// A password sign-in: a new session, or the one refusal for every
@@ -379,7 +384,7 @@ impl People {
         if !valid_password(next) {
             return Ok(Err(RecoveryRefusal::WeakPassword));
         }
-        if !self.verify_own_password(actor, current)? {
+        if !self.verify_own_password(actor, current, now)? {
             return Ok(Err(RecoveryRefusal::Password));
         }
         let phc = hash_password(next)?;
@@ -551,6 +556,14 @@ fn linking(change: Linking) -> Result<(), Refusal> {
         Linking::SubjectTaken => Err(Refusal::SubjectTaken),
     }
 }
+fn set_up(made: Setup, token: Token, now: i64) -> Result<(Token, Principal), Refusal> {
+    match made {
+        Setup::Created(person) => Ok((token, principal(person, now, now + TIMING.max))),
+        Setup::NoCode => Err(Refusal::Code),
+        Setup::OwnerExists => Err(Refusal::OwnerExists),
+        Setup::UsernameTaken => Err(Refusal::UsernameTaken),
+    }
+}
 fn principal(person: Person, last_seen: i64, expires_at: i64) -> Principal {
     Principal {
         person,
@@ -568,6 +581,7 @@ fn refusal(change: Change) -> Result<(), Refusal> {
 }
 
 mod note;
+pub mod passkey;
 pub use note::NoNote;
 mod recovery;
 pub use recovery::{RecoveryRefusal, RecoveryStatus, Restored, TypedKey, CONSOLE_TTL};

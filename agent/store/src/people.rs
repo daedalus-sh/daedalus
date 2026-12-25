@@ -1,9 +1,9 @@
 //! People, their browser sessions, the first-owner setup code, the recovery
 //! key and the console code (people/recovery.rs, wave 6.4.4) and the record
 //! of every grant and revocation (spec 5, D6). Area `people`, version 2
-//! (version 1 plus the optional Pocket ID links), and beside it area
-//! `recovery`, version 1: its own area, so the people schema and the
-//! invitations that check it are untouched by it.
+//! (version 1 plus the optional Pocket ID links), and beside it areas
+//! `recovery` and `passkeys`, version 1 each: their own, so the people schema
+//! and the invitations that check it are untouched by them.
 //!
 //! The schema exists only once browser sign-in is switched on: opening the
 //! store never creates it (`people_enable` does, explicitly). Every secret
@@ -123,6 +123,7 @@ pub enum Linking {
 
 const SCHEMA: i64 = 2;
 const RECOVERY: i64 = 1;
+const PASSKEYS: i64 = 1;
 fn version(db: &Connection, area: &str) -> Result<Option<i64>> {
     Ok(db.query_row(
         "SELECT max(version) FROM migrations WHERE area=?",
@@ -133,13 +134,18 @@ fn version(db: &Connection, area: &str) -> Result<Option<i64>> {
 fn schema(db: &Connection) -> Result<Option<i64>> {
     version(db, "people")
 }
-/// The recovery tables on a store that has people: created when absent,
-/// another version refused.
-fn recovery_ensure(tx: &Transaction) -> Result<()> {
+/// The recovery and passkey tables on a store that has people: created when
+/// absent, another version refused.
+fn beside_ensure(tx: &Transaction) -> Result<()> {
     match version(tx, "recovery")? {
         None => tx.execute_batch(include_str!("people-recovery.sql"))?,
         Some(RECOVERY) => (),
         _ => anyhow::bail!("incompatible recovery schema"),
+    }
+    match version(tx, "passkeys")? {
+        None => tx.execute_batch(include_str!("people-passkeys.sql"))?,
+        Some(PASSKEYS) => (),
+        _ => anyhow::bail!("incompatible passkeys schema"),
     }
     Ok(())
 }
@@ -163,6 +169,13 @@ fn owners(tx: &Transaction) -> Result<i64> {
     Ok(tx.query_row(
         "SELECT count(*) FROM people WHERE role='owner' AND disabled_at IS NULL",
         [],
+        |r| r.get(0),
+    )?)
+}
+fn code_live(tx: &Transaction, code: &[u8; 32], now: i64) -> Result<bool> {
+    Ok(tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM setup_codes WHERE digest=? AND purpose='first-owner' AND expires_at > ?)",
+        params![&code[..], now],
         |r| r.get(0),
     )?)
 }
@@ -191,14 +204,14 @@ pub(crate) fn install(tx: &Transaction) -> Result<()> {
         None => {
             tx.execute_batch(include_str!("people.sql"))?;
             tx.execute_batch(include_str!("people-2.sql"))?;
-            recovery_ensure(tx)
+            beside_ensure(tx)
         }
         // Version 1 gains the Pocket ID links; nothing in it changes.
         Some(1) => {
             tx.execute_batch(include_str!("people-2.sql"))?;
-            recovery_ensure(tx)
+            beside_ensure(tx)
         }
-        Some(SCHEMA) => recovery_ensure(tx),
+        Some(SCHEMA) => beside_ensure(tx),
         _ => anyhow::bail!("incompatible people schema"),
     }
 }
@@ -215,9 +228,9 @@ impl Store {
             // Version 1 gains the Pocket ID links; nothing in it changes.
             Some(1) => {
                 tx.execute_batch(include_str!("people-2.sql"))?;
-                recovery_ensure(&tx)?;
+                beside_ensure(&tx)?;
             }
-            Some(SCHEMA) => recovery_ensure(&tx)?,
+            Some(SCHEMA) => beside_ensure(&tx)?,
             _ => (),
         }
         tx.commit()?;
@@ -241,6 +254,10 @@ impl Store {
         ensure!(
             version(&tx, "recovery")? == Some(RECOVERY),
             "recovery schema absent"
+        );
+        ensure!(
+            version(&tx, "passkeys")? == Some(PASSKEYS),
+            "passkeys schema absent"
         );
         Ok(tx)
     }
@@ -267,6 +284,11 @@ impl Store {
         Ok(true)
     }
 
+    /// Whether this code would make the first owner at `now`.
+    pub fn setup_code_live(&mut self, code: &[u8; 32], now: i64) -> Result<bool> {
+        code_live(&self.people_tx()?, code, now)
+    }
+
     /// The first owner, in one transaction with the code's consumption and
     /// their first session. A wrong code spends nothing.
     pub fn setup_first_owner(
@@ -278,16 +300,37 @@ impl Store {
         now: i64,
         t: Timing,
     ) -> Result<Setup> {
+        self.setup_owner(code, username, password, None, session, now, t)
+    }
+    /// The same with a passkey, and no password.
+    pub fn setup_first_owner_with_passkey(
+        &mut self,
+        code: &[u8; 32],
+        username: &str,
+        passkey: &passkeys::New,
+        session: &[u8; 32],
+        now: i64,
+        t: Timing,
+    ) -> Result<Setup> {
+        let none = passkeys::NO_PASSWORD;
+        self.setup_owner(code, username, none, Some(passkey), session, now, t)
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn setup_owner(
+        &mut self,
+        code: &[u8; 32],
+        username: &str,
+        password: &str,
+        passkey: Option<&passkeys::New>,
+        session: &[u8; 32],
+        now: i64,
+        t: Timing,
+    ) -> Result<Setup> {
         let tx = self.people_tx()?;
         if owners(&tx)? > 0 {
             return Ok(Setup::OwnerExists);
         }
-        let live: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM setup_codes WHERE digest=? AND purpose='first-owner' AND expires_at > ?)",
-            params![&code[..], now],
-            |r| r.get(0),
-        )?;
-        if !live {
+        if !code_live(&tx, code, now)? {
             return Ok(Setup::NoCode);
         }
         let taken: bool = tx.query_row(
@@ -304,6 +347,9 @@ impl Store {
             params![username, password, now],
         )?;
         let id = tx.last_insert_rowid();
+        if let Some(passkey) = passkey {
+            passkeys::insert(&tx, id, passkey, now)?;
+        }
         insert_session(&tx, session, id, now, t)?;
         event(&tx, now, Some(username), "first-owner", username)?;
         tx.commit()?;
@@ -762,6 +808,7 @@ impl Store {
     }
 }
 
+pub mod passkeys;
 pub mod recovery;
 #[cfg(test)]
 mod tests;

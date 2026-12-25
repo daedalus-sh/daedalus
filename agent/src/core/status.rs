@@ -142,7 +142,7 @@ pub fn document(shared: &Shared) -> StatusDocument {
         santree: santree_door(shared),
         runners: shared.runners.get(),
         containers: shared.containers.get(),
-        front: shared.role.link.then(|| shared.front.report()),
+        front: shared.role.works.then(|| shared.front.report()),
         allow: shared.settings.allow_view(),
         controller: shared.link.status(),
         state: {

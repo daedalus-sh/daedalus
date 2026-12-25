@@ -10,8 +10,8 @@
 //! | endpoint                         | what                                               |
 //! |----------------------------------|----------------------------------------------------|
 //! | `GET  /access/api/session`       | who this session is; whether the site has an owner  |
-//! | `POST /access/api/sign-in`       | `{username, password}` → session cookie             |
-//! | `POST /access/api/setup`         | `{code, username, password}` → first owner + cookie |
+//! | `POST /access/api/sign-in`       | `{username, password}` or `{passkey}` → session cookie |
+//! | `POST /access/api/setup`         | `{code, username, password}`, or `passkey` in its place → first owner + cookie |
 //! | `POST /access/api/sign-out`      | ends this session, clears the cookie                |
 //! | `GET  /access/api/people`        | owner: everyone, their role and open sessions       |
 //! | `POST /access/api/people/add`    | owner: `{username, password, role}`                 |
@@ -24,7 +24,8 @@
 //! | `POST /access/api/people/pocket-id` | owner: `{username, subject}`, links a Pocket ID account |
 //! | `POST /access/api/people/pocket-id/unlink` | owner, or the person: `{username}` |
 //!
-//! The phones have theirs beside these (access/phones.rs), and so have the
+//! The passkeys (access/passkeys.rs) and the phones (access/phones.rs) have
+//! theirs beside these, and so have the
 //! codes a computer or a phone joins by (access/meeting.rs).
 //! The recovery key and the console code have their own endpoints beside
 //! these (recovery.rs, wave 6.4.4).
@@ -226,13 +227,13 @@ fn fail(status: StatusCode, error: &str, message: &str) -> Response<Body> {
 }
 fn refused(r: &Refusal) -> Response<Body> {
     let status = match r {
-        Refusal::Credentials => StatusCode::UNAUTHORIZED,
+        Refusal::Credentials | Refusal::Passkey => StatusCode::UNAUTHORIZED,
         Refusal::Code | Refusal::Forbidden => StatusCode::FORBIDDEN,
         Refusal::OwnerExists | Refusal::UsernameTaken | Refusal::LastOwner => StatusCode::CONFLICT,
         Refusal::InvalidUsername | Refusal::WeakPassword | Refusal::InvalidSubject => {
             StatusCode::BAD_REQUEST
         }
-        Refusal::SubjectTaken => StatusCode::CONFLICT,
+        Refusal::SubjectTaken | Refusal::LastWayIn => StatusCode::CONFLICT,
         Refusal::NotFound => StatusCode::NOT_FOUND,
     };
     fail(status, r.code(), r.sentence())
@@ -520,6 +521,15 @@ impl Gate {
                     Ok(f) => f,
                     Err(res) => return Ok(res),
                 };
+                if let Some(answer) = form.get("passkey").cloned() {
+                    let page = self.page(&parts.headers);
+                    let done = blocking(move || people.sign_in_with_passkey(&answer, &page, now()))
+                        .await?;
+                    return match done {
+                        Ok((token, me)) => self.signed_in(&token, &me),
+                        Err(refusal) => Ok(refused(&refusal)),
+                    };
+                }
                 let (user, pass) = (field(&form, "username"), field(&form, "password"));
                 let name = user.clone();
                 let outcome = self
@@ -542,12 +552,15 @@ impl Gate {
                     return Ok(unavailable());
                 };
                 let outcome = blocking({
-                    let (code, user, pass) = (
-                        field(&form, "code"),
-                        field(&form, "username"),
-                        field(&form, "password"),
-                    );
-                    move || people.setup(&code, &user, &pass, now())
+                    let page = self.page(&parts.headers);
+                    let (code, user) = (field(&form, "code"), field(&form, "username"));
+                    let (pass, passkey) = (field(&form, "password"), form.get("passkey").cloned());
+                    move || match passkey {
+                        Some(answer) => {
+                            people.setup_with_passkey(&code, &user, &answer, &page, now())
+                        }
+                        None => people.setup(&code, &user, &pass, now()),
+                    }
                 })
                 .await?;
                 match outcome {
@@ -682,6 +695,9 @@ impl Gate {
                     .await
             }
             (p, _, _) if meeting::owns(p) => self.meeting(&parts, p, get, post, body, people).await,
+            (p, _, _) if passkeys::owns(p) => {
+                self.passkeys(&parts, p, get, post, body, people).await
+            }
             (p, _, _) if phones::owns(p) => self.phones(&parts, p, get, post, body, people).await,
             // The recovery key and the console code (recovery.rs, wave 6.4.4).
             (p, _, _) if recovery::owns(p) => {
@@ -802,7 +818,7 @@ impl Gate {
                 |_| true,
                 move || {
                     Ok(people
-                        .verify_own_password(&me, &password)?
+                        .verify_own_password(&me, &password, now())?
                         .then_some(())
                         .ok_or(daedalus_people::RecoveryRefusal::Password))
                 },
@@ -923,6 +939,7 @@ fn field(form: &HashMap<String, String>, name: &str) -> String {
 mod enrollment;
 mod machine;
 mod meeting;
+mod passkeys;
 mod phones;
 mod recovery;
 mod who;

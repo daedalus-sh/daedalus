@@ -239,10 +239,11 @@ impl Gate {
                             return Ok(unavailable());
                         };
                         self.guess(&user, wrong_password, move || {
-                            let key = match people.own_recovery_key(&me, &password, &typed)? {
-                                Ok(key) => key,
-                                Err(r) => return Ok(Err(r)),
-                            };
+                            let key =
+                                match people.own_recovery_key(&me, &password, &typed, now())? {
+                                    Ok(key) => key,
+                                    Err(r) => return Ok(Err(r)),
+                                };
                             b.name(&people, &me, &key)?;
                             Ok(Ok(json!({ "ok": true })))
                         })
@@ -256,7 +257,7 @@ impl Gate {
                             return Ok(refused(&RecoveryRefusal::Forbidden));
                         }
                         self.guess(&user, wrong_password, move || {
-                            if !people.verify_own_password(&me, &password)? {
+                            if !people.verify_own_password(&me, &password, now())? {
                                 return Ok(Err(RecoveryRefusal::Password));
                             }
                             Ok(b.hold(&me, &typed)?.map(|()| json!({ "ok": true })))
