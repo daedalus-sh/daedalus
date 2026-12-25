@@ -1,0 +1,30 @@
+{
+  "tag_name": "v0.1.17",
+  "assets": [
+    {
+      "name": "t3-0.1.17-darwin-arm64.tar.gz",
+      "size": 164344577,
+      "digest": "sha256:602fd5e77515e30f04c9f1b08b7e2ea6f4a1cd8a32b4f375d0d669dd030f8cec"
+    },
+    {
+      "name": "t3-0.1.17-linux-arm64.tar.gz",
+      "size": 184026724,
+      "digest": "sha256:16e3f22dcad0a3263d8c8908961ab085a7ccdfcbc69abd9400f262a7def0f931"
+    },
+    {
+      "name": "t3-0.1.17-linux-x64.tar.gz",
+      "size": 199887452,
+      "digest": "sha256:bf4f5fb427ccc44d980f67884252febc8f34f5902ac07734c1cac2b2b33f332e"
+    },
+    {
+      "name": "t3-0.1.17-win32-arm64.zip",
+      "size": 170532362,
+      "digest": "sha256:284cbef4643438045bfa778d6654d18f394cd0b2707201167fe24d49a6b36e5f"
+    },
+    {
+      "name": "t3-0.1.17-win32-x64.zip",
+      "size": 198550762,
+      "digest": "sha256:9ac0650518e96406ea44c5d81dc5ab4e6baf31637a054fdf0e7ddf00bb18295a"
+    }
+  ]
+}
