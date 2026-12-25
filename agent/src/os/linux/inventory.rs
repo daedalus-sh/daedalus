@@ -144,10 +144,17 @@ fn firewalld() -> Firewall {
         };
     };
     let mut rules = zone.ports;
-    for service in &zone.services {
+    let mut services = zone.services;
+    let mut at = 0;
+    while let Some(service) = services.get(at) {
         if let Some(text) = of("services", service) {
-            rules.extend(firewall::firewalld(&text).ports);
+            let more = firewall::firewalld(&text);
+            rules.extend(more.ports);
+            let more = more.services.into_iter();
+            let more: Vec<_> = more.filter(|s| !services.contains(s)).collect();
+            services.extend(more);
         }
+        at += 1;
     }
     if zone.all {
         rules.push(Rule::allow());

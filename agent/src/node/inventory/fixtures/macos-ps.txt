@@ -1,0 +1,6 @@
+    1 /sbin/launchd
+  312 /usr/sbin/mDNSResponder
+  640 /System/Library/CoreServices/ControlCenter.app/Contents/MacOS/ControlCenter
+  688 /Applications/Daedalus.app/Contents/MacOS/daedalus-agent
+  901 /Applications/Spotify.app/Contents/MacOS/Spotify
+ 1202 /opt/homebrew/opt/postgresql@17/bin/postgres

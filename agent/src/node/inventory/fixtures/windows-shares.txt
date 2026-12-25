@@ -1,0 +1,7 @@
+
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanServer\Shares
+    Games    REG_MULTI_SZ    CATimeout=0\0CSCFlags=0\0MaxUses=4294967295\0Path=D:\Games\0Permissions=0\0Remark=\0ShareName=Games\0Type=0
+    Printer    REG_MULTI_SZ    CSCFlags=0\0MaxUses=4294967295\0Path=Printer,LocalsplOnly\0Permissions=0\0ShareName=Printer\0Type=1
+
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\LanmanServer\Shares\Security
+

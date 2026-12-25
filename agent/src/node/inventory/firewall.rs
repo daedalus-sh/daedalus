@@ -165,7 +165,9 @@ pub fn ufw(rules: &str, v6: bool) -> Vec<Rule> {
         let [action, proto, to, _dst, _from_port, from, rest @ ..] = t.as_slice() else {
             continue;
         };
-        let way = rest.last().copied().unwrap_or("in");
+        // A comment comes last, when there is one.
+        let way = rest.iter().rev().find(|w| !w.starts_with("comment="));
+        let way = way.copied().unwrap_or("in");
         if action.starts_with("route:") || way.starts_with("out") {
             continue;
         }
@@ -241,6 +243,10 @@ pub fn firewalld(xml: &str) -> Zone {
         match name {
             "zone" => zone.all = attribute(tag, "target") == Some("ACCEPT"),
             "rule" => zone.rich = true,
+            // One service may be made of others.
+            "include" => zone
+                .services
+                .extend(attribute(tag, "service").map(str::to_string)),
             "service" => zone
                 .services
                 .extend(attribute(tag, "name").map(str::to_string)),
@@ -280,7 +286,8 @@ pub fn macos(said: &str) -> Firewall {
     let state = match number {
         Some(0) => State::Off,
         Some(2) => State::On(Vec::new()),
-        Some(1) => {
+        // Later ones list the programs without saying what is done with each.
+        Some(1) if said.contains("incoming connections") => {
             let mut stopped = Vec::new();
             let mut app = None;
             for line in said.lines() {
@@ -305,7 +312,11 @@ pub fn macos(said: &str) -> Firewall {
     };
     Firewall {
         untold: matches!(state, State::NotTold)
-            .then(|| "macOS did not say what its firewall does.".to_string())
+            .then_some(match number {
+                Some(_) => "The firewall is on, and macOS did not say which programs it stops.",
+                None => "macOS did not say what its firewall does.",
+            })
+            .map(String::from)
             .into_iter()
             .collect(),
         state,

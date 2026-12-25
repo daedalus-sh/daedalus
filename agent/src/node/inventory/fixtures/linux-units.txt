@@ -1,0 +1,21 @@
+avahi-daemon.service                                                                                                                 loaded    active     running         Avahi mDNS/DNS-SD Stack
+bluetooth.service                                                                                                                    loaded    active     running         Bluetooth service
+fail2ban.service                                                                                                                     loaded    active     running         Fail2Ban Service
+getty@tty1.service                                                                                                                   loaded    active     running         Getty on tty1
+garden-camera.service                                                                                                                   loaded    active     running         The direct line's trial (Daedalus 1.0, 11.1)
+logrotate.service                                                                                                                    loaded    inactive   dead            Logrotate Service
+nix-gc.service                                                                                                                       loaded    inactive   dead            Nix Garbage Collector
+nscd.service                                                                                                                         loaded    active     running         Name Service Cache Daemon (nsncd)
+podman-traefik.service                                                                                                               loaded    active     running         podman-traefik.service
+smartd.service                                                                                                                       loaded    active     running         S.M.A.R.T. Daemon
+sshd.service                                                                                                                         loaded    active     running         SSH Daemon
+systemd-journald.service                                                                                                             loaded    active     running         Journal Service
+systemd-timesyncd.service                                                                                                            loaded    active     running         Network Time Synchronization
+zfs-scrub.service                                                                                                                    loaded    inactive   dead            ZFS pools scrubbing
+avahi-daemon.socket                                                                                                                  loaded    active     running         Avahi mDNS/DNS-SD Stack Activation Socket
+dbus.socket                                                                                                                          loaded    active     running         D-Bus System Message Bus Socket
+fail2ban.socket                                                                                                                      loaded    active     running         Fail2Ban Socket
+systemd-journald.socket                                                                                                              loaded    active     running         Journal Sockets
+logrotate.timer                                                                                                                      loaded    active     waiting         logrotate.timer
+nix-gc.timer                                                                                                                         loaded    active     waiting         nix-gc.timer
+zfs-scrub.timer                                                                                                                      loaded    active     waiting         zfs-scrub.timer

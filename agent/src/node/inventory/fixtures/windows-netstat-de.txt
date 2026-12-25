@@ -1,0 +1,17 @@
+
+Aktive Verbindungen
+
+  Proto  Lokale Adresse         Remoteadresse          Status          PID
+  TCP    0.0.0.0:135            0.0.0.0:0              ABHÖREN         1048
+  TCP    0.0.0.0:445            0.0.0.0:0              ABHÖREN         4
+  TCP    0.0.0.0:22             0.0.0.0:0              ABHÖREN         3320
+  TCP    0.0.0.0:27036          0.0.0.0:0              ABHÖREN         9124
+  TCP    127.0.0.1:80           0.0.0.0:0              ABHÖREN         5210
+  TCP    192.168.1.40:139       0.0.0.0:0              ABHÖREN         4
+  TCP    192.168.1.40:52144     140.82.112.25:443      HERGESTELLT     9124
+  TCP    [::]:135               [::]:0                 ABHÖREN         1048
+  TCP    [::]:445               [::]:0                 ABHÖREN         4
+  TCP    [::1]:80               [::]:0                 ABHÖREN         5210
+  UDP    0.0.0.0:5353           *:*                                    7788
+  UDP    [::]:5353              *:*                                    7788
+  UDP    [fe80::a1b2:c3d4%12]:1900  *:*                                2204

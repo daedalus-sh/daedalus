@@ -1,0 +1,12 @@
+Firewall is enabled. (State = 1)
+
+ALF: total number of apps = 3
+
+1 :  /Applications/Spotify.app
+ 	 ( Block incoming connections )
+
+2 :  /Applications/Zoom.us.app
+ 	 ( Allow incoming connections )
+
+3 :  /usr/libexec/remoted
+ 	 ( Allow incoming connections )

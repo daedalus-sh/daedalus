@@ -1,0 +1,13 @@
+
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{0a1b2c3d-0000-4000-8000-00000000000a}
+    EnableDHCP    REG_DWORD    0x1
+    NameServer    REG_SZ    
+    DhcpIPAddress    REG_SZ    10.20.0.7
+    DhcpNameServer    REG_SZ    10.20.0.1
+
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\Interfaces\{0a1b2c3d-0000-4000-8000-00000000000b}
+    EnableDHCP    REG_DWORD    0x1
+    NameServer    REG_SZ    9.9.9.9,1.1.1.1
+    DhcpIPAddress    REG_SZ    192.168.1.40
+    DhcpNameServer    REG_SZ    192.168.1.1
+

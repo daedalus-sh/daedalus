@@ -1,0 +1,18 @@
+
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\DomainProfile
+    EnableFirewall    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules
+    FPS-SMB-In-TCP    REG_SZ    v2.32|Action=Allow|Active=TRUE|Dir=In|Protocol=6|Profile=Private|LPort=445|RA4=LocalSubnet|RA6=LocalSubnet|App=System|Name=@FirewallAPI.dll,-28511|Desc=@FirewallAPI.dll,-28514|EmbedCtxt=@FirewallAPI.dll,-28502|
+    OpenSSH-Server-In-TCP    REG_SZ    v2.32|Action=Allow|Active=TRUE|Dir=In|Protocol=6|LPort=22|App=%SystemRoot%\system32\OpenSSH\sshd.exe|Name=OpenSSH SSH Server (sshd)|Desc=Inbound rule for OpenSSH SSH Server (sshd)|EmbedCtxt=OpenSSH Server|
+    {0A1B2C3D-0000-4000-8000-000000000001}    REG_SZ    v2.32|Action=Allow|Active=TRUE|Dir=In|Protocol=6|App=C:\Program Files (x86)\Steam\steam.exe|Name=Steam|
+    {0A1B2C3D-0000-4000-8000-000000000002}    REG_SZ    v2.32|Action=Allow|Active=FALSE|Dir=In|Protocol=6|LPort=135|Name=An old rule|
+    {0A1B2C3D-0000-4000-8000-000000000003}    REG_SZ    v2.32|Action=Block|Active=TRUE|Dir=In|Protocol=17|App=C:\Program Files\Google\Chrome\Application\chrome.exe|Name=Chrome|
+    mDNS-In    REG_SZ    v2.32|Action=Allow|Active=TRUE|Dir=In|Protocol=17|LPort=5353|App=%SystemRoot%\system32\svchost.exe|Svc=dnscache|Name=mDNS|
+
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\PublicProfile
+    EnableFirewall    REG_DWORD    0x1
+
+HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\StandardProfile
+    EnableFirewall    REG_DWORD    0x1
+

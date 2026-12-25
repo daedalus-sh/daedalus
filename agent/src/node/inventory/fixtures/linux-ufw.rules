@@ -1,0 +1,42 @@
+*filter
+:ufw-user-input - [0:0]
+:ufw-user-output - [0:0]
+:ufw-user-forward - [0:0]
+:ufw-before-logging-input - [0:0]
+:ufw-before-logging-output - [0:0]
+:ufw-before-logging-forward - [0:0]
+:ufw-user-logging-input - [0:0]
+:ufw-user-logging-output - [0:0]
+:ufw-user-logging-forward - [0:0]
+:ufw-after-logging-input - [0:0]
+:ufw-after-logging-output - [0:0]
+:ufw-after-logging-forward - [0:0]
+:ufw-logging-deny - [0:0]
+:ufw-logging-allow - [0:0]
+:ufw-user-limit - [0:0]
+:ufw-user-limit-accept - [0:0]
+### RULES ###
+
+### tuple ### allow tcp 22 0.0.0.0/0 any 0.0.0.0/0 in
+-A ufw-user-input -p tcp --dport 22 -j ACCEPT
+
+### tuple ### allow tcp 445 0.0.0.0/0 any 192.168.1.0/24 in
+-A ufw-user-input -p tcp --dport 445 -s 192.168.1.0/24 -j ACCEPT
+
+### tuple ### allow udp 6000:6007 0.0.0.0/0 any 0.0.0.0/0 in
+-A ufw-user-input -p udp -m multiport --dports 6000:6007 -j ACCEPT
+
+### tuple ### deny any 5432 0.0.0.0/0 any 0.0.0.0/0 in
+-A ufw-user-input -p tcp --dport 5432 -j DROP
+-A ufw-user-input -p udp --dport 5432 -j DROP
+
+### tuple ### limit tcp 22 0.0.0.0/0 any 0.0.0.0/0 OpenSSH - in
+-A ufw-user-input -p tcp --dport 22 -m conntrack --ctstate NEW -m recent --set -m comment --comment 'dapp_OpenSSH'
+-A ufw-user-input -p tcp --dport 22 -m conntrack --ctstate NEW -m recent --update --seconds 30 --hitcount 6 -j ufw-user-limit -m comment --comment 'dapp_OpenSSH'
+-A ufw-user-input -p tcp --dport 22 -j ufw-user-limit-accept -m comment --comment 'dapp_OpenSSH'
+
+### tuple ### allow any 53 0.0.0.0/0 any 0.0.0.0/0 in_wg0
+-A ufw-user-input -i wg0 -p tcp --dport 53 -j ACCEPT
+-A ufw-user-input -i wg0 -p udp --dport 53 -j ACCEPT
+
+### END RULES ###

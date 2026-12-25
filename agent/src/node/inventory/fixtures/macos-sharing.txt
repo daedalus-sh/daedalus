@@ -1,0 +1,19 @@
+List of Share Points
+name:		Holidays
+path:		/Users/alex/Holidays
+	smb:	{
+		name:		Holidays
+		shared:		1
+		guest access:	1
+		read-only:	0
+		sealed:		0
+	}
+name:		Old things
+path:		/Users/alex/Old things
+	smb:	{
+		name:		Old things
+		shared:		0
+		guest access:	0
+		read-only:	0
+		sealed:		0
+	}

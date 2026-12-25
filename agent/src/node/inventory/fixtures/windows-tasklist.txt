@@ -1,0 +1,8 @@
+"System Idle Process","0","N/A"
+"System","4","N/A"
+"svchost.exe","1048","RpcEptMapper,RpcSs"
+"svchost.exe","2204","SSDPSRV"
+"sshd.exe","3320","sshd"
+"daedalus-agent.exe","5210","SERVICE"
+"chrome.exe","7788","N/A"
+"steam.exe","9124","Nicht zutreffend"

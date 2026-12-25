@@ -1,0 +1,6 @@
+
+HKEY_USERS\S-1-5-21-1111111111-2222222222-3333333333-1001\Software\Microsoft\Windows\CurrentVersion\Run
+    OneDrive    REG_SZ    "C:\Users\alex\AppData\Local\Microsoft\OneDrive\OneDrive.exe" /background
+    Steam    REG_SZ    "C:\Program Files (x86)\Steam\steam.exe" -silent
+    My Tool    REG_EXPAND_SZ    %USERPROFILE%\tool.exe --token not-to-be-shown
+
