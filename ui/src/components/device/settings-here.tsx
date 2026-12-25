@@ -4,6 +4,8 @@ import type { NodeRow } from '../../lib/repo/nodes'
 import { isScheme } from '../../lib/theme'
 import { forgetNodeFn, revokeNodeFn } from '../../server/nodes'
 import { Ago } from '../ago'
+import { elsewhere } from '../placed/says'
+import { usePlaced } from '../placed/use-placed'
 import { REPORT_IS, SaveReport } from '../save-report'
 import type { Here } from '../this-computer/use-computer'
 import { isJoined, linkWords, plain, tunnelWords } from '../this-computer/words'
@@ -11,6 +13,7 @@ import { SEGMENT_ITEM, SEGMENT_ITEM_ON, SEGMENT_TRACK } from '../tokens'
 import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
 import { useAction } from '../use-action'
+import { both } from './belongs'
 import { Costly } from './costly'
 import { Fold, Group, type LineRow, Lines, PLACE, Setting } from './kit'
 import { State } from './overview'
@@ -332,6 +335,8 @@ export function Leave({ here: { c, ask, busy } }: { here: Here }) {
 /** Ends a device's access. */
 export function EndAccess({ n }: { n: NodeRow }) {
   const { run, busy, error } = useAction()
+  const { placed } = usePlaced(!n.light)
+  const apps = placed.filter((p) => p.computer === n.id && elsewhere(p)).map((p) => p.name)
   return (
     <Group title="Leave" place={PLACE('Leave')}>
       <Costly
@@ -340,7 +345,12 @@ export function EndAccess({ n }: { n: NodeRow }) {
         wrong={error}
         label="End access"
         doing="Ending it"
-        cost={`${n.name} is turned away until it asks to join and you approve it again. Nothing on it is removed.`}
+        cost={
+          `${n.name} is turned away until it asks to join and you approve it again. ` +
+          (apps.length === 0
+            ? 'Nothing on it is removed.'
+            : `${both(apps)} and ${apps.length === 1 ? 'its' : 'their'} data stay on it, where you cannot reach them from here any more. Take ${apps.length === 1 ? 'it' : 'them'} off first if you want ${apps.length === 1 ? 'it' : 'them'} elsewhere.`)
+        }
         busy={busy}
         danger
         onConfirm={() => run(() => revokeNodeFn({ data: { id: n.id } }))}

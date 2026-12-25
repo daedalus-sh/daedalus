@@ -1,4 +1,5 @@
 import { type ReactNode, useEffect, useState } from 'react'
+import type { PlacedApp } from '../../host/controller/generated'
 import { type ModuleSwitch, structuralWhy } from '../../lib/module-switch'
 import {
   installPreview,
@@ -7,17 +8,19 @@ import {
   type Shelf,
   stateOf,
 } from '../../lib/modules/catalog'
-import type { Catalog, CatalogNeed, SetupStep, SetupSteps } from '../../lib/operation-types'
+import type { Catalog, CatalogNeed, SetupSteps } from '../../lib/operation-types'
 import { errorText } from '../../lib/redact'
 import { fetchSetupSteps } from '../../server/catalog'
 import { setModuleEnabledFn } from '../../server/modules'
-import { OutIcon } from '../out-icon'
 import { SidePanel } from '../parts/panel'
+import { says } from '../placed/says'
+import { Where } from '../placed/where'
 import { ServiceSettingsButton } from '../service-settings'
 import { MONO } from '../tokens'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
 import { Dot, type DotState, FACT } from '../viz'
+import { Setup } from './setup'
 import { EntryFace } from './tile'
 import { lineOf, nameOf, needWords } from './words'
 
@@ -28,16 +31,26 @@ export function EntryPanel({
   shelf,
   catalog,
   switches,
+  away,
   onClose,
 }: {
   shelf: Shelf | null
   catalog: Catalog
   switches: ModuleSwitch[]
+  /** Another computer has it. */
+  away: PlacedApp | null
   onClose: () => void
 }) {
   return (
     shelf !== null && (
-      <Entry key={shelf.id} shelf={shelf} catalog={catalog} switches={switches} onClose={onClose} />
+      <Entry
+        key={shelf.id}
+        shelf={shelf}
+        catalog={catalog}
+        switches={switches}
+        away={away}
+        onClose={onClose}
+      />
     )
   )
 }
@@ -46,11 +59,13 @@ function Entry({
   shelf,
   catalog,
   switches,
+  away,
   onClose,
 }: {
   shelf: Shelf
   catalog: Catalog
   switches: ModuleSwitch[]
+  away: PlacedApp | null
   onClose: () => void
 }) {
   const { id, entry } = shelf
@@ -116,7 +131,9 @@ function Entry({
             ? structural
               ? 'Always here'
               : 'Here already'
-            : lineOf(shelf) || 'Not here yet'
+            : away !== null
+              ? says(away).words
+              : lineOf(shelf) || 'Not here yet'
       }
       {...(pkg ? {} : { beside: <ServiceSettingsButton ids={[id]} size="xs" /> })}
       onClose={onClose}
@@ -124,6 +141,10 @@ function Entry({
         structural ? (
           <p className="m-0 text-muted-foreground text-ui">
             {structuralWhy(switches.find((s) => s.id === id) ?? {})}
+          </p>
+        ) : away !== null && !running && !desired ? (
+          <p className="m-0 text-muted-foreground text-ui">
+            An app is on one computer. Delete it there to have it here.
           </p>
         ) : (
           <>
@@ -150,6 +171,7 @@ function Entry({
       }
     >
       <div className="flex flex-col gap-7">
+        {!pkg && entry.form !== 'connector' && <Where app={id} />}
         {needs.length > 0 && (
           <Part title="What it needs">
             <ul className="m-0 list-none p-0">
@@ -205,63 +227,6 @@ function Need({ n }: { n: CatalogNeed }) {
       </span>
       <span className="flex-none text-muted-foreground text-ui">{word}</span>
     </li>
-  )
-}
-
-const DONE: Record<SetupStep['state'], readonly [DotState, string]> = {
-  provided: ['ok', 'Done'],
-  missing: ['warn', 'To do'],
-  manual: ['off', 'You check it'],
-}
-
-/** In order: what to do, where, what to enter, and how it is known done. */
-function Setup({ steps }: { steps: readonly SetupStep[] }) {
-  return (
-    <ol className="m-0 list-none p-0">
-      {steps.map((s, i) => {
-        const [dot, word] = DONE[s.state]
-        return (
-          <li
-            key={s.id}
-            className="flex items-baseline gap-3 border-border border-b py-2.5 last:border-b-0"
-          >
-            <span className="mt-2 flex self-start">
-              <Dot state={dot} />
-            </span>
-            <div className="grid min-w-0 flex-1 gap-1">
-              <span>
-                {String(i + 1)}. {s.text}
-              </span>
-              {s.url !== null && (
-                <a
-                  className="text-ui [overflow-wrap:anywhere]"
-                  href={s.url}
-                  target="_blank"
-                  rel="noreferrer noopener"
-                >
-                  {s.url} <OutIcon />
-                </a>
-              )}
-              {Object.entries(s.values).map(([k, v]) => (
-                <span key={k} className="text-ui [overflow-wrap:anywhere]">
-                  <span className="text-muted-foreground">{k}</span>{' '}
-                  <code className={MONO}>{v}</code>
-                </span>
-              ))}
-              {s.slot !== null && (
-                <span className="text-muted-foreground text-ui">
-                  Kept as the secret <code className={MONO}>{s.slot}</code>
-                </span>
-              )}
-              {s.verify !== null && (
-                <span className="text-muted-foreground text-ui">Done when {s.verify}</span>
-              )}
-            </div>
-            <span className="flex-none text-muted-foreground text-ui">{word}</span>
-          </li>
-        )
-      })}
-    </ol>
   )
 }
 

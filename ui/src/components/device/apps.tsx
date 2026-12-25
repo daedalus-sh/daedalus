@@ -1,24 +1,41 @@
 import { useState } from 'react'
-import type { Opens } from '../../host/controller/generated'
+import type { Opens, PlacedApp } from '../../host/controller/generated'
 import { OutIcon } from '../out-icon'
+import { Choices } from '../placed/choices'
+import { usePlaced } from '../placed/use-placed'
 import { type Asked, AskFirst } from '../settings/ask-first'
 import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
 import { Code, Details, Lines, Setting } from './kit'
+import { PlacedHere } from './placed'
 import type { View } from './view'
 
 /** The apps this computer runs, each with who can open it and where; on the computer itself, also the
- * ones of the others that open here. */
+ * ones of the others that open here. From the home, also those a person put there. */
 export function Apps({ v }: { v: View }) {
   const front = v.d.status?.front ?? null
-  if (front === null) return null
-  const others = v.here === null ? [] : front.apps.filter((a) => a.computer !== null)
+  const { placed, load } = usePlaced(v.here === null)
+  const mine = placed.filter((p) => p.computer === v.d.node.id)
+  const own = front?.apps.filter((a) => a.computer === null) ?? []
+  const put = (id: string) => mine.find((p) => p.app === id && p.now === 'runs')
+  const waiting = mine.filter((p) => put(p.app) === undefined || own.every((a) => a.id !== p.app))
+  const others = v.here === null ? [] : (front?.apps.filter((a) => a.computer !== null) ?? [])
   return (
     <>
-      {front.apps
-        .filter((a) => a.computer === null)
+      {waiting.map((p) => (
+        <PlacedHere key={p.app} p={p} onChanged={load} />
+      ))}
+      {own
+        .filter((a) => waiting.every((p) => p.app !== a.id))
         .map((a) => (
-          <App key={a.id} a={a} v={v} problem={v.here === null ? null : front.problem} />
+          <App
+            key={a.id}
+            a={a}
+            v={v}
+            problem={v.here === null ? null : (front?.problem ?? null)}
+            placed={put(a.id)}
+            onChanged={load}
+          />
         ))}
       {others.length > 0 && (
         <Details title="Apps on your other computers" place="device/work#Other apps">
@@ -47,7 +64,20 @@ function Address({ of: { address } }: { of: Opens }) {
   )
 }
 
-function App({ a, v, problem }: { a: Opens; v: View; problem: string | null }) {
+function App({
+  a,
+  v,
+  problem,
+  placed,
+  onChanged,
+}: {
+  a: Opens
+  v: View
+  problem: string | null
+  /** A person put it there from the home. */
+  placed: PlacedApp | undefined
+  onChanged: () => unknown
+}) {
   const [asking, setAsking] = useState<Asked | null>(null)
   const { here } = v
   const open = a.network === true
@@ -124,6 +154,7 @@ function App({ a, v, problem }: { a: Opens; v: View; problem: string | null }) {
           />
         )}
       </Setting>
+      {placed !== undefined && <Choices p={placed} onChanged={onChanged} />}
       <AskFirst asked={asking} onClose={() => setAsking(null)} />
     </Details>
   )

@@ -57,15 +57,15 @@ pub struct Asks {
 
 /// What it needs of NixOS, for the words a manifest has for it.
 const NIXOS: [(&str, &str); 9] = [
-    ("devices", "the devices of your server"),
-    ("hostNetwork", "the network of your server"),
-    ("game", "a port that is open to the internet"),
+    ("devices", "what is plugged into it"),
+    ("hostNetwork", "the whole network of its computer"),
+    ("game", "a port open to the internet"),
     ("namespace", "a network of its own"),
-    ("database", "the database of your server"),
-    ("gateway", "the models of your server"),
+    ("database", "a database it shares with other apps"),
+    ("gateway", "the models your apps share"),
     ("storage", "folders it shares with other apps"),
-    ("build", "a program your server builds"),
-    ("jobs", "jobs that run at set times"),
+    ("build", "a program that is built there"),
+    ("jobs", "jobs at set times"),
 ];
 
 fn list(of: &[&str]) -> String {

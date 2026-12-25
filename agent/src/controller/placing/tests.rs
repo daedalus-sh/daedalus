@@ -77,7 +77,7 @@ fn an_app_says_itself_whether_another_computer_can_run_it() {
     let why = |id: &str| all.cannot(id).join(" ");
     assert_eq!(
         why("minecraft"),
-        "It needs NixOS, for a port that is open to the internet and jobs that run at set times."
+        "It needs NixOS, for a port open to the internet and jobs at set times."
     );
     assert_eq!(
         why("ryot"),
@@ -112,7 +112,7 @@ fn a_word_in_its_file_changes_the_answer() {
     let all = catalog().word("memos", "/native", json!({"requires": {"devices": 1}}));
     assert_eq!(
         all.cannot("memos"),
-        ["It needs NixOS, for the devices of your server."]
+        ["It needs NixOS, for what is plugged into it."]
     );
     let mut all = catalog();
     all.images.remove("memos-database");
