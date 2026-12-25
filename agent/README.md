@@ -932,6 +932,7 @@ write it. `src/core/allow.rs` is the reference.
 | entry             | what the server gets |
 |-------------------|----------------------|
 | `state`           | how the machine is: telemetry, processor, memory, uptime |
+| `inventory`       | what is set up on it: open ports, DNS, SSH, shared folders, what starts by itself. Off for a machine that joined before it existed |
 | `apps`            | apps in containers (Linux; a Mac's screens do not show it yet) |
 | `providers`       | model hosting: the providers' policy, their residency, install and power verbs; not read at all without it |
 | `claude_sessions` | the verbs on Claude sessions, their list, and update Claude Code |
@@ -950,6 +951,18 @@ controller key rotation is no entry: the key in force signs it.
 **Another server, a log-out and a revocation empty the list.** A rotated key
 keeps it. A machine joined before the list was needed (0.46 and earlier) keeps
 what it did: its first start writes every name down (`src/node/permit.rs`).
+
+### What a computer has
+
+`src/node/inventory/` reads what is set up on the machine, made by Daedalus or
+not, each with who can reach it and whose it is: `os::inventory` is the one
+reader for each system, the parsers are plain text to plain rows. It is read
+when a page asks (`inventory` on the link and on the local socket), changes
+nothing and is stored, logged and measured nowhere. Whose a thing is comes from
+what Daedalus made (this process, the services `install` registers, on the
+server the site's `ownership` export), never from a name; what the system does
+not tell is said in `untold`. To see it by hand:
+`cargo test --lib this_computer -- --ignored --nocapture`.
 
 ### What a computer needs
 

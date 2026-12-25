@@ -30,6 +30,7 @@ it('says whether Daedalus made it, and who did if not', () => {
     notes: ['root may'],
   })
   expect(underWords(bare)).toBe('Not made by Daedalus. Root may')
+  expect(underWords(thing({}))).toBe('sshd, not made by Daedalus. TCP')
   expect(reachWords('unknown')).toBe('Not known who can reach it')
   expect(reachWords(null)).toBeUndefined()
 })

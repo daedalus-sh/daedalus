@@ -87,8 +87,10 @@ function Kind({ part }: { part: Part }) {
           <Lines rows={rest.map(row)} />
         </Fold>
       )}
-      {part.more > 0 && <Nothing>{`${String(part.more)} more, too many to list.`}</Nothing>}
-      {part.untold.map((x) => (
+      {[
+        ...(part.more > 0 ? [`${String(part.more)} more, too many to list.`] : []),
+        ...part.untold,
+      ].map((x) => (
         <p key={x} className="m-0 text-ui text-muted-foreground">
           {x}
         </p>

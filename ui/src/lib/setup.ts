@@ -29,7 +29,7 @@ export function whoseWords({ by, name: of }: Whose, what?: string): string {
 
 /** What stands under a thing: whose it is, and what else is known, a sentence each. */
 export const underWords = ({ what, whose, notes }: Thing): string =>
-  [whoseWords(whose, what), ...notes].map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join('. ')
+  [whoseWords(whose, what), ...notes.map((s) => s.charAt(0).toUpperCase() + s.slice(1))].join('. ')
 
 /** Under the name of a kind of thing: how many of them are Daedalus's. */
 export function countWords({ things, more }: Part): string | undefined {
