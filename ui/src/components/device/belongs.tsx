@@ -1,6 +1,6 @@
 import { useRouter } from '@tanstack/react-router'
 import { useCallback, useEffect, useState } from 'react'
-import { type Recovery, recovery } from '../../lib/browser-sign-in'
+import { type Recovery, recovery, session } from '../../lib/browser-sign-in'
 import type { WhoPage } from '../../lib/dashboard/machines'
 import { type Ask, KeyDialog } from '../access/key-form'
 import { Ago } from '../ago'
@@ -18,6 +18,8 @@ const CARD = 'mb-11 flex flex-wrap items-center gap-5 rounded-2xl bg-raised p-5'
 /** Above the rest: what waits for the owner. */
 export function BelongsFirst({ who }: { who: WhoPage | null }) {
   const [known, setKnown] = useState<Recovery | null>(null)
+  // Only an owner may ask for it: nobody else's browser does.
+  const [owner, setOwner] = useState(false)
   const [ask, setAsk] = useState<Ask | null>(null)
   const router = useRouter()
   const load = useCallback(
@@ -28,9 +30,15 @@ export function BelongsFirst({ who }: { who: WhoPage | null }) {
     [],
   )
   useEffect(() => {
-    if (HAS_SESSION) void load()
-  }, [load])
-  usePoll(load, 10_000, HAS_SESSION && ask === null)
+    if (!HAS_SESSION) return
+    session()
+      .then((s) => setOwner(s.state === 'signed-in' && s.role === 'owner'))
+      .catch(() => undefined)
+  }, [])
+  useEffect(() => {
+    if (owner) void load()
+  }, [owner, load])
+  usePoll(load, 10_000, owner && ask === null)
 
   const home = known?.home ?? null
   const has = known !== null && known.keyMadeAt !== null
