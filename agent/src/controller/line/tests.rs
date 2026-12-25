@@ -331,7 +331,10 @@ impl World {
                 }
             }
         });
-        let dir = std::env::temp_dir().join(format!("daedalus-line-{name}-{}", std::process::id()));
+        // Two tests may choose one name.
+        static NEXT: AtomicU32 = AtomicU32::new(1);
+        let (n, pid) = (NEXT.fetch_add(1, Ordering::Relaxed), std::process::id());
+        let dir = std::env::temp_dir().join(format!("daedalus-line-{name}-{pid}-{n}"));
         std::fs::create_dir_all(&dir).unwrap();
         Self {
             url,
