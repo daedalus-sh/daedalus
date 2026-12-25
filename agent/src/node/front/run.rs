@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::io::{self, ErrorKind};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -33,6 +34,7 @@ struct Door {
     port: u16,
     stop: Arc<AtomicBool>,
     at: Vec<SocketAddr>,
+    threads: Vec<std::thread::JoinHandle<()>>,
 }
 
 impl Drop for Door {
@@ -45,6 +47,10 @@ impl Drop for Door {
             };
             // Whoever waits for the next visit wakes, and sees that it is over.
             let _ = TcpStream::connect_timeout(&(ip, at.port()).into(), Duration::from_secs(1));
+        }
+        // Closed when this is over, not a moment later.
+        for thread in self.threads.drain(..) {
+            let _ = thread.join();
         }
     }
 }
@@ -60,14 +66,16 @@ impl Door {
             port,
             stop: Arc::default(),
             at: Vec::new(),
+            threads: Vec::new(),
         };
         let came = Arc::new(came);
         for listener in listeners {
             let at = listener.local_addr()?;
             let (front, stop, came) = (front.clone(), door.stop.clone(), came.clone());
-            std::thread::Builder::new()
+            let thread = std::thread::Builder::new()
                 .name("front".into())
                 .spawn(move || accept(&front, &listener, &stop, &came))?;
+            door.threads.push(thread);
             door.at.push(at);
         }
         Ok(door)
@@ -158,6 +166,13 @@ impl Doors {
             port,
             ..Self::new(front)
         }
+    }
+
+    /// Where anything listens now.
+    #[cfg(test)]
+    pub fn open_at(&self) -> Vec<SocketAddr> {
+        let all = self.here.iter().chain(self.network.values());
+        all.flat_map(|d| d.at.clone()).collect()
     }
 
     pub fn look(&mut self) {
@@ -264,8 +279,19 @@ impl Doors {
 
 /// The front, until `stop`.
 pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
+    let doors = Doors::new(shared.front.clone());
+    run(&shared, doors, &crate::core::paths::data_dir(), stop);
+}
+
+/// The same at a port and in a folder of its own, for a test.
+#[cfg(test)]
+pub fn run_at(shared: &Shared, port: u16, dir: &Path, stop: Shutdown) {
+    run(shared, Doors::at(shared.front.clone(), port), dir, stop);
+}
+
+fn run(shared: &Shared, mut doors: Doors, dir: &Path, stop: Shutdown) {
     let front = shared.front.clone();
-    front.open(crate::core::paths::data_dir().join("front.json"));
+    front.open(dir.join("front.json"));
     let follower = {
         let (front, link, stop) = (front.clone(), shared.link.clone(), stop.clone());
         let thread = std::thread::Builder::new().name("front-apps".into());
@@ -274,7 +300,6 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
     if let Err(e) = follower {
         tracing::warn!(error = %e, "front: the other computers' apps are not followed");
     }
-    let mut doors = Doors::new(front.clone());
     loop {
         doors.look();
         #[cfg(target_os = "macos")]

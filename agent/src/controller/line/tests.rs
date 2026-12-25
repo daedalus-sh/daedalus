@@ -24,6 +24,7 @@ use crate::identity::{digest, format_fingerprint};
 use crate::link::Way;
 
 mod who;
+mod visits;
 
 const ROLE: &str = "DAEDALUS_LINE_TEST";
 /// A closed port: the way of before leads nowhere.
@@ -80,6 +81,7 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
     let registry = Arc::new(registry.with_who(Arc::new(belongs::Home::open(dir, keys.clone()))));
     let allow = |keys: &str| {
         let known = keys.split_whitespace().map(|key| {
+            let (key, name) = key.split_once(':').unwrap_or((key, ""));
             let key: [u8; 32] = hex::decode(key).unwrap().try_into().unwrap();
             DesiredEntry {
                 id: node_id_of(&key),
@@ -90,7 +92,7 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
                     ..Default::default()
                 },
                 kind: crate::link::wire::NodeKind::Agent,
-                name: None,
+                name: Some(name.to_string()).filter(|name| !name.is_empty()),
                 offer_lemonade: false,
                 alert_link: true,
             }
@@ -107,6 +109,7 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
         server: Server::at(&relay),
         dir: dir.into(),
         port: (!only_relay).then_some(address.port()),
+        visits: Arc::new(Visits::new(dir, visits::moved())),
     });
     let open = open.unwrap();
     std::thread::scope(|s| {
@@ -154,13 +157,15 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
         ..Config::default()
     };
     let stop = Shutdown::new();
-    let shared = Arc::new(Shared::new(
+    let shared = Shared::new(
         crate::core::role::Role::plain(),
         Default::default(),
         Default::default(),
         Default::default(),
         stop.clone(),
-    ));
+    );
+    let shared = visits::with_front(shared, dir, &stop);
+    let mut apps = visits::Apps::default();
     let pin = crate::identity::parse_fingerprint(&pin).unwrap();
     let facts = crate::core::facts::Facts {
         os: "linux".into(),
@@ -230,6 +235,9 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
         for line in std::io::stdin().lines() {
             let line = line.unwrap();
             let (what, n) = line.split_once(' ').unwrap();
+            if apps.told(&shared.front, what, n) {
+                continue;
+            }
             let n: u64 = n.parse().unwrap();
             match what {
                 "push" => s.spawn(move || told("pushed", push(n as usize))),
@@ -712,6 +720,7 @@ fn the_home_believes_only_its_computers_own_note() {
         server: Server::at(&world.url),
         dir: world.dir.clone(),
         port: Some(0),
+        visits: Arc::new(Visits::new(&world.dir, vec![])),
     });
     let open = open.unwrap();
     until("on", 10, || open.0.now.lock_ok().on.is_some());
@@ -747,6 +756,7 @@ fn a_pass_that_ended_is_followed_by_the_new_one() {
             server: Server::at(&world.url),
             dir: world.dir.clone(),
             port: Some(0),
+            visits: Arc::new(Visits::new(&world.dir, vec![])),
         },
         now: Mutex::default(),
         stop: Shutdown::new(),

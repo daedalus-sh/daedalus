@@ -46,6 +46,8 @@ pub enum Said {
     Asleep,
     /// There is no such app any more, or none for the one who asks.
     Gone,
+    /// Too many visits to that computer at once.
+    Full,
 }
 
 impl Ask {
@@ -95,6 +97,7 @@ pub fn open(line: &NodeLine, app: &Elsewhere) -> Result<Sock, Why> {
             computer: app.computer_name.clone(),
         }),
         Some(Said::Gone) => Err(Why::NoApp(app.id.clone())),
+        Some(Said::Full) => Err(Why::Full),
         None => Err(no_home()),
     }
 }

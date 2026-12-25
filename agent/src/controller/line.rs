@@ -14,8 +14,9 @@
 //! before anything a caller says is read, and again while its line is open.
 //!
 //! **What a line carries** is one of `talk`'s names: the link, which then
-//! goes through the same admission as over TCP, and the session host's own
-//! connection, which the home only passes on.
+//! goes through the same admission as over TCP, the session host's own
+//! connection, which the home only passes on, and visits to the apps of its
+//! other computers (visits.rs).
 
 use std::collections::HashMap;
 use std::io::{Read, Write};
@@ -31,6 +32,7 @@ use daedalus_core::net::line::{Held, Line, Relay, Setup, Stream, KIND};
 
 use super::link::Registry;
 use super::rotation::Keys;
+use super::visits::Visits;
 use crate::identity::{node_id_of, Identity};
 use crate::line::{talk, Ask, Kept, Told};
 use crate::meeting::{number, Server};
@@ -58,6 +60,8 @@ pub struct Place {
     /// number, which the host's firewall lets in. `None` is by the relay
     /// alone.
     pub port: Option<u16>,
+    /// The way to the home's apps.
+    pub visits: Arc<Visits>,
 }
 
 #[derive(Default)]
@@ -281,7 +285,7 @@ impl HomeLine {
     }
 
     /// One computer's line, until it ends.
-    fn serve(&self, held: Held) {
+    fn serve(self: &Arc<Self>, held: Held) {
         let peer = held.peer;
         let node = node_id_of(&peer);
         let talks = match held.talks() {
@@ -301,11 +305,15 @@ impl HomeLine {
                 break;
             };
             let (keys, stop) = (self.place.keys.clone(), self.stop.clone());
-            let node = node.clone();
+            let (node, this) = (node.clone(), self.clone());
             let spawned = std::thread::Builder::new()
                 .name("line-talk".into())
                 .spawn(move || match what.as_str() {
                     talk::LINK => super::link::serve_line(talk, &registry, &keys, &stop),
+                    talk::APPS => this.place.visits.tell(talk, &registry, &peer, &node),
+                    talk::VISIT => {
+                        this.place.visits.visit(talk, &this, &registry, &peer, &node);
+                    }
                     talk::SESSIONS => {
                         let address = registry.sessions_for(&peer);
                         if let Err(e) = sessions(talk, address) {
@@ -389,12 +397,17 @@ fn sessions(talk: Stream, address: Option<String>) -> Result<()> {
     let host = Dialer::Direct.connect(&address, SESSION_DIAL);
     let host = host.map_err(anyhow::Error::msg)?;
     host.set_nodelay()?;
-    let talk = Sock::Line(talk);
-    let (back_from, back_to) = (host.try_clone()?, talk.try_clone()?);
+    both(Sock::Line(talk), host)?;
+    Ok(())
+}
+
+/// What each side says, to the other, until both are done.
+pub(super) fn both(a: Sock, b: Sock) -> std::io::Result<()> {
+    let (back_from, back_to) = (b.try_clone()?, a.try_clone()?);
     let back = std::thread::Builder::new()
         .name("line-talk".into())
         .spawn(move || carry(back_from, back_to))?;
-    carry(talk, host);
+    carry(a, b);
     let _ = back.join();
     Ok(())
 }

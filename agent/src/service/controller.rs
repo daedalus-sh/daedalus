@@ -151,6 +151,10 @@ fn lines(cfg: &Config, shared: &Shared, listener: Option<&link::Listener>) -> Op
         server: crate::meeting::Server::ours(),
         dir: paths::data_dir(),
         port: Some(listener.local_addr.port()),
+        visits: Arc::new(crate::controller::visits::Visits::new(
+            &paths::data_dir(),
+            cfg.controller.front.clone(),
+        )),
     });
     opened
         .map_err(|e| tracing::error!(error = format!("{e:#}"), "no direct lines"))

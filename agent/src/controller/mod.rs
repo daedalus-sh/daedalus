@@ -28,5 +28,6 @@ pub mod root;
 pub mod roster;
 pub mod rotation;
 pub mod session_host;
+pub mod visits;
 pub mod vpn;
 pub mod who;

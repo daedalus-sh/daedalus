@@ -54,13 +54,15 @@ use std::time::Duration;
 use daedalus_plan::document::Who;
 use serde::{Deserialize, Serialize};
 
-pub use away::{answer, Ask, Said};
+pub use away::{answer, one_line, Ask, Said};
 use carry::Last;
 pub use carry::{answers, line};
 use decide::{From, Named, No};
 use http::Reader;
 use names::Found;
 pub use page::Why;
+#[cfg(test)]
+pub use run::run_at;
 pub use run::run_loop;
 
 use crate::core::shared::LinkHub;
@@ -531,3 +533,6 @@ fn shown(name: &str) -> String {
     let name = name.strip_suffix(".localhost").unwrap_or(name);
     name.chars().filter(|c| !c.is_control()).take(40).collect()
 }
+
+#[cfg(test)]
+pub(crate) mod tests;

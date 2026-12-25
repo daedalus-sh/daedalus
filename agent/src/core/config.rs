@@ -255,6 +255,20 @@ pub struct ControllerConfig {
     /// so: there is no update family then.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub updates: Option<UpdatesConfig>,
+    /// Apps of this computer that were moved to the agent's own front
+    /// (`[[controller.front]]`, controller/visits.rs).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub front: Vec<MovedApp>,
+}
+
+/// `[[controller.front]]`: an app, and where it answers, on this computer
+/// alone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MovedApp {
+    pub id: String,
+    pub name: String,
+    pub at: std::net::SocketAddr,
 }
 
 /// `[controller.updates]`: where the update verbs write their status files
