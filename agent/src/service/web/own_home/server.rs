@@ -59,7 +59,10 @@ pub(in crate::service) fn keep(front: Vec<MovedApp>, stop: &Shutdown) -> anyhow:
                         TRIED.lock_ok().0 = problem;
                         tries.made();
                     }
-                    Err(_) => tries.made(),
+                    Err(_) => {
+                        tracing::warn!("first apps: the last try did not get there");
+                        tries.made();
+                    }
                 }
             }
         })?;
@@ -91,7 +94,10 @@ async fn step(ctx: &Context) -> Result<Option<Option<String>>, OpError> {
         name: String,
     }
     let plan = machines::call(ApiRequest::ApplyPreview).await?;
-    let plan = plan.map_err(|_| OpError::Failed)?;
+    let plan = match plan {
+        Ok(plan) => plan,
+        Err(e) => return Ok(Some(Some(format!("It cannot be planned: {}", e.msg)))),
+    };
     let plan: Plan = serde_json::from_str(plan.get()).map_err(|_| OpError::Failed)?;
     // Why nothing can be applied is no other change, though it stands among them.
     if plan.blocked.is_some() {
@@ -101,7 +107,8 @@ async fn step(ctx: &Context) -> Result<Option<Option<String>>, OpError> {
         tracing::info!(other = other.name, "first apps: another change waits");
         return Ok(Some(Some(OTHERS.into())));
     }
-    let digest = plan.digest.ok_or(OpError::Failed)?;
+    // Without a plan this starts nothing, and answers why there is none.
+    let digest = plan.digest.unwrap_or_default();
     let ran = mcp::apply_flow("first apps".into(), digest).await?;
     Ok(Some(match ran {
         mcp::Flow::Value(_) => None,
