@@ -258,7 +258,7 @@ jobs:
           said="$(codesign -dv --entitlements - --xml "$linux" 2>&1)"
           grep -qx 'Identifier=me.toscanini.daedalus-agent-linux' <<< "$said"
           grep -q com.apple.security.virtualization <<< "$said"
-          "$linux" state "$RUNNER_TEMP/none" | grep -q '"running":false'
+          "$linux" state "$(mktemp -d)/none" | grep -q '"running":false'
           "$app/Contents/MacOS/daedalus-agent" version
           # The menu and the window built in the window server, then gone.
           DAEDALUS_AGENT_SMOKE=1 "$app/Contents/MacOS/daedalus-agent-tray"
@@ -281,7 +281,7 @@ jobs:
         run: |
           case "$TMPDIR" in /private/tmp/dci.*) rm -rf "$TMPDIR" ;; esac
 
-  # An agent people have, released as 0.47.0, takes this tree as its next
+  # An agent people have, released as 0.48.0, takes this tree as its next
   # release, and comes back by itself where it does not last.
   update:
     name: A released agent updates to this, and back

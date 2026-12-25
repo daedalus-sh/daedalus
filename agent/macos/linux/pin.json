@@ -1,1 +1,7 @@
-{"url":null,"sha256":"0000000000000000000000000000000000000000000000000000000000000000","size":0,"unpacked":0,"protocol":1}
+{
+  "url": "https://github.com/uru-sh/daedalus/releases/download/mac-linux-v1/linux-arm64.tar.xz",
+  "sha256": "99de22f946f0febe698850660856fa84ab6c80a6dbab218f5fa0feae7401fa2f",
+  "size": 96229068,
+  "unpacked": 355028992,
+  "protocol": 1
+}
