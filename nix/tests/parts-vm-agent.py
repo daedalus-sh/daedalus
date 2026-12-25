@@ -30,7 +30,7 @@ def settled():
 
     def well(_):
         s = status()
-        return not s["problem"] and all(r["running"] for a in s["apps"] for r in a["runs"])
+        return not s["problem"] and not s["doing"] and all(r["running"] for a in s["apps"] for r in a["runs"])
 
     retry(well, timeout_seconds=240)
 
