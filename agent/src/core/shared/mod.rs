@@ -97,6 +97,8 @@ pub struct Shared {
     pub runners: Arc<crate::node::runners::RunnersHub>,
     /// The apps this machine runs in containers (node/containers/).
     pub containers: Arc<crate::node::containers::ContainersHub>,
+    /// Who opens an app here, and the way to it (node/front/).
+    pub front: Arc<crate::node::front::Front>,
     /// The newest picture of an integration's window, for the link (integrations/screen/).
     pub screen: Arc<crate::integrations::screen::ScreenHub>,
     /// Each integration's messages waiting for the link (integrations/).
@@ -115,7 +117,9 @@ impl Shared {
     /// The shared state for `role`, `policy` standing until the box says
     /// otherwise; `stop` is the service's.
     pub fn new(role: Role, facts: Facts, state: State, policy: Policy, stop: Shutdown) -> Self {
+        let link = Arc::new(LinkHub::new(stop.clone()));
         Self {
+            front: Arc::new(crate::node::front::Front::here_and_away(&link)),
             started: Instant::now(),
             facts,
             role,
@@ -132,7 +136,7 @@ impl Shared {
             containers: Arc::default(),
             screen: Arc::default(),
             integrations: Arc::default(),
-            link: Arc::new(LinkHub::new(stop.clone())),
+            link,
             joins: Arc::default(),
             update: Arc::new(UpdateState::new(stop.clone())),
             power: Arc::default(),

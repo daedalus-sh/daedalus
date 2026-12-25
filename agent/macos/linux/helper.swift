@@ -6,15 +6,16 @@
 //   start DIR            make it run; running, take DIR/machine.json's folders
 //   stop DIR             a clean stop: apps, then Linux, then this program
 //   state DIR            one line of JSON
-//   forward DIR PORT…    these ports, and no others, on 127.0.0.1
 //   time DIR [MS]        give Linux the Mac's time (or MS), and say how far off it was
 //   remove DIR           stop, and delete DIR with everything in it
 //   run DIR              the machine itself: launchd's job, from `start`
 //
 // DIR/machine.json is what is wanted (`Wanted`); the agent writes it, and
 // nothing in DIR but `own/` is this program's to change. DIR/own belongs to
-// the person the machine runs as: the two disks, and `calls.sock`, which
-// leads to the agent inside (vsock port 1024).
+// the person the machine runs as: the two disks, `calls.sock`, which leads to
+// the agent inside (vsock port 1024), and `visits.sock`, which leads to an app
+// (1026). Nothing listens on the network, nor on 127.0.0.1, where any program
+// and any website could knock.
 //
 // The system disk is a fresh copy of the image at every start. The data disk is
 // made once, empty, and never touched again. Both are "cached, full writes":
@@ -24,7 +25,7 @@ import Foundation
 import IOKit.pwr_mgt
 import Virtualization
 
-let revision = 2
+let revision = 3
 let callsPort: UInt32 = 1024
 /// Takes a port as two bytes, then is a connection to it.
 let doorPort: UInt32 = 1026
@@ -59,7 +60,7 @@ func log(_ s: String) { print(ISO8601DateFormatter().string(from: Date()), s) }
 
 let args = CommandLine.arguments
 guard args.count >= 3 else {
-    fputs("usage: \(args[0]) start|stop|state|forward|time|remove|run DIR\n", stderr)
+    fputs("usage: \(args[0]) start|stop|state|time|remove|run DIR\n", stderr)
     exit(2)
 }
 let dir = URL(fileURLWithPath: args[2])
@@ -95,21 +96,6 @@ func listenUnix(_ url: URL) throws -> Int32 {
     let s = socket(AF_UNIX, SOCK_STREAM, 0)
     guard with(&a, { bind(s, $0, $1) }) == 0, listen(s, 64) == 0 else {
         throw Failure("\(url.path): \(String(cString: strerror(errno)))")
-    }
-    return s
-}
-
-func listenHere(_ port: UInt16) -> Int32? {
-    let s = socket(AF_INET, SOCK_STREAM, 0)
-    var one: Int32 = 1
-    setsockopt(s, SOL_SOCKET, SO_REUSEADDR, &one, 4)
-    var a = sockaddr_in()
-    a.sin_family = sa_family_t(AF_INET)
-    a.sin_port = port.bigEndian
-    a.sin_addr.s_addr = inet_addr("127.0.0.1")
-    guard with(&a, { bind(s, $0, $1) }) == 0, listen(s, 128) == 0 else {
-        close(s)
-        return nil
     }
     return s
 }
@@ -195,8 +181,6 @@ final class Machine: NSObject, VZVirtualMachineDelegate {
     var folders: [String: String]
     let since = Date()
     var stopping = false
-    var doors: [UInt16: DispatchSourceRead] = [:]
-    var taken: [UInt16] = []
     var held: [DispatchSourceProtocol] = []
 
     init(_ w: Wanted) throws {
@@ -350,37 +334,9 @@ final class Machine: NSObject, VZVirtualMachineDelegate {
         }
     }
 
-    func forward(_ ports: [UInt16]) {
-        for (p, s) in doors where !ports.contains(p) {
-            s.cancel()
-            doors[p] = nil
-        }
-        taken = []
-        for p in ports where doors[p] == nil {
-            guard let s = listenHere(p) else {
-                taken.append(p)
-                continue
-            }
-            doors[p] = accepting(s) { c in
-                var one: Int32 = 1
-                setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &one, 4)
-                self.connect(doorPort) { fd in
-                    guard let fd, sendAll(fd, Data([UInt8(p >> 8), UInt8(p & 255)])) else {
-                        fd.map { _ = close($0) }
-                        close(c)
-                        return
-                    }
-                    join(c, fd)
-                }
-            }
-        }
-        try? JSONEncoder().encode(ports).write(to: mine("ports.json"), options: .atomic)
-    }
-
     func state() -> [String: Any] {
         ["running": vm.state == .running && !stopping, "image": image, "revision": revision,
-         "since": Int(since.timeIntervalSince1970), "ports": doors.keys.sorted().map(Int.init),
-         "taken": taken.map(Int.init)]
+         "since": Int(since.timeIntervalSince1970)]
     }
 
     /// One command from the same program run with other words.
@@ -409,9 +365,6 @@ final class Machine: NSObject, VZVirtualMachineDelegate {
                     }
                     self.share(w.folders)
                     answer(self.state())
-                case "forward":
-                    self.forward((o["ports"] as? [Int] ?? []).compactMap { UInt16(exactly: $0) })
-                    answer(self.state())
                 case "time":
                     self.giveTime((o["ms"] as? NSNumber)?.int64Value) { said in
                         let read = said.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
@@ -426,17 +379,16 @@ final class Machine: NSObject, VZVirtualMachineDelegate {
 
     func start() throws {
         held.append(accepting(try listenUnix(mine("control.sock")), command))
-        held.append(accepting(try listenUnix(mine("calls.sock"))) { c in
-            self.connect(callsPort) { fd in
-                guard let fd else {
-                    close(c)
-                    return
+        for (name, port) in [("calls.sock", callsPort), ("visits.sock", doorPort)] {
+            held.append(accepting(try listenUnix(mine(name))) { c in
+                self.connect(port) { fd in
+                    guard let fd else {
+                        close(c)
+                        return
+                    }
+                    join(c, fd)
                 }
-                join(c, fd)
-            }
-        })
-        if let d = try? Data(contentsOf: mine("ports.json")), let ports = try? JSONDecoder().decode([UInt16].self, from: d) {
-            forward(ports)
+            })
         }
         signal(SIGTERM, SIG_IGN)
         let term = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
@@ -574,9 +526,6 @@ do {
     case "start": try start()
     case "stop": try stop()
     case "state": try show(try tell(["do": "state"]) ?? ["running": false, "revision": revision])
-    case "forward":
-        guard let r = try tell(["do": "forward", "ports": args.dropFirst(3).compactMap { Int($0) }]) else { throw Failure("it does not run") }
-        try show(r)
     case "time":
         var o: [String: Any] = ["do": "time"]
         if args.count > 3 { o["ms"] = Int64(args[3]) }

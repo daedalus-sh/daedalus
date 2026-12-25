@@ -125,6 +125,7 @@ fn print_help() {
          containers on|off|status\n                       (Linux, macOS) whether this computer runs apps for your home, and which run\n  \
          containers check FILE | apply FILE | undo\n                       (Linux, macOS; root) a computer's plan: could it run, run it, go back\n  \
          containers place APP FOLDER [PATH]\n                       (Linux, macOS; root) where a folder of an app is kept, and on which disk;\n                       without PATH, with Daedalus again. Nothing is moved\n  \
+         containers network APP on|off\n                       (Linux, macOS) whether anyone on your home network can open an app\n  \
          containers remove\n                       (macOS, root) as off, and all the apps kept is gone too\n  \
          claude restart       ask the session to restart `claude remote-control`\n  \
          claude-holder …      (Windows) a resumed session's terminal; the tray starts it\n  \
@@ -737,7 +738,7 @@ fn allow_cmd(args: &[String]) -> Result<()> {
 /// machine (node/containers/). The service does the work; this waits for it.
 fn containers_cmd(args: &[String]) -> Result<()> {
     use daedalus_agent::core::status::StatusDocument;
-    use daedalus_agent::ipc::local::{call, PlanParams, SwitchParams};
+    use daedalus_agent::ipc::local::{call, NetworkParams, PlanParams, SwitchParams};
     use daedalus_agent::node::containers::{ContainersReport, PlaceAsk};
     config::load_for_user()?;
     let look = || -> Result<ContainersReport> {
@@ -773,6 +774,18 @@ fn containers_cmd(args: &[String]) -> Result<()> {
             );
             return Ok(());
         }
+        ["network", app, on @ ("on" | "off")] => {
+            let (app, on) = (app.to_string(), on == "on");
+            call::<serde_json::Value>(&LocalRequest::FrontNetwork(NetworkParams { app, on }))?;
+            println!(
+                "{}",
+                match on {
+                    true => "on: anyone on your home network can open it now, without signing in",
+                    false => "off: only your computers and phones open it",
+                }
+            );
+            return Ok(());
+        }
         ["remove"] => {
             call::<serde_json::Value>(&LocalRequest::ContainersRemove)?;
             let r = wait(&|r| !r.on && r.doing.is_none())?;
@@ -804,7 +817,7 @@ fn containers_cmd(args: &[String]) -> Result<()> {
             }))?
         }
         _ => bail!(
-            "usage: daedalus-agent containers on|off|status|check FILE|apply FILE|undo|remove|place APP FOLDER [PATH]"
+            "usage: daedalus-agent containers on|off|status|check FILE|apply FILE|undo|remove|place APP FOLDER [PATH]|network APP on|off"
         ),
     };
     let last = |r: &ContainersReport| r.last.clone().filter(|l| l.id == id);

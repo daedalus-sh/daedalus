@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use daedalus_plan::places::Places;
 
+use crate::net::Sock;
 use crate::node::containers::{Look, Machine, Ready, State};
 use crate::util::Shutdown;
 
@@ -17,6 +18,10 @@ pub fn notes() -> Vec<String> {
 }
 
 const WHY: &str = "this agent runs apps on Linux and on a Mac";
+
+pub fn connect(_: &str) -> std::io::Result<Sock> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
 
 pub struct Podman;
 
@@ -100,9 +105,6 @@ impl Machine for Podman {
     }
     fn secret_path(&self, _: &str, _: &str) -> String {
         String::new()
-    }
-    fn port_free(&mut self, _: u16) -> bool {
-        false
     }
     fn answers(&mut self, _: &str, _: &str) -> bool {
         false

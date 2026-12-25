@@ -252,6 +252,12 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
             .spawn("containers", crate::node::containers::run_loop)
             .context("spawning the containers' loop")?;
     }
+    // The apps' own front (node/front/): it opens nothing while there is no app.
+    if role.link {
+        workers
+            .spawn("front", crate::node::front::run_loop)
+            .context("spawning the front")?;
+    }
     // The integrations (integrations/), on a node with a link, unless the
     // machine reports nothing at all; each reads once `allow` names it and the
     // policy asks.

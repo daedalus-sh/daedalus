@@ -114,11 +114,21 @@ pub fn sample() -> Dashboard {
                 }],
                 addresses: vec![crate::node::containers::ContainerAddress {
                     name: "web".into(),
-                    port: 20000,
                     answers: true,
                 }],
             }],
             ..Default::default()
+        }),
+        front: Some(crate::node::front::FrontReport {
+            apps: vec![crate::node::front::Opens {
+                id: "metube".into(),
+                name: "MeTube".into(),
+                computer: None,
+                address: Some("http://metube.localhost".into()),
+                network: Some(false),
+                network_address: None,
+            }],
+            problem: None,
         }),
         runners: Some(crate::node::runners::RunnersReport {
             enabled: true,

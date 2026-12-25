@@ -28,6 +28,8 @@ use crate::telemetry::parse::linux_sys::{mountinfo, Mount};
 use crate::util::{mint_id, write_atomic, Access, Shutdown};
 
 pub const SUPPORTED: bool = true;
+pub use super::visits::connect;
+
 pub const SHOWN: bool = true;
 
 /// What a person should know of apps here: nothing that is not so of any.
@@ -577,12 +579,8 @@ impl Machine for Podman {
         secret_path(app, name)
     }
 
-    fn port_free(&mut self, port: u16) -> bool {
-        std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
-    }
-
-    fn answers(&mut self, host: &str, path: &str) -> bool {
-        answers(host, path)
+    fn answers(&mut self, at: &str, path: &str) -> bool {
+        answers(at, path)
     }
 
     fn sleep(&mut self, time: Duration) {

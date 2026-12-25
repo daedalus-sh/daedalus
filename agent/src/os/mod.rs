@@ -100,6 +100,8 @@ pub use imp::{
 };
 // the local sockets: the controller's API (controller/api/) and the agent's own door (ipc/local/)
 pub use imp::{connect_local, local_allowed, local_socket_path, serve_local, LocalSocket};
+// whose the other end of a connection from this computer is (node/front/)
+pub use imp::caller;
 // the operator: whom santree's socket (santree.rs) and a log-in (enroll.rs) serve
 #[cfg(unix)]
 pub use self::unix::user_name;
@@ -134,10 +136,12 @@ pub mod lemonade {
 /// The agent in the small Linux of a Mac.
 #[cfg(target_os = "linux")]
 pub use imp::inside;
+#[cfg(windows)]
+pub use imp::local_allowed as operator_allowed;
 /// Podman for the apps' own user (node/containers/): the same names on every
 /// OS, refusing where the agent runs no apps (`SUPPORTED`).
 pub mod containers {
-    pub use super::imp::containers::{notes, Podman, SHOWN, SUPPORTED};
+    pub use super::imp::containers::{connect, notes, Podman, SHOWN, SUPPORTED};
 }
 /// GitHub's runner as a job of the OS in its user's session, and the
 /// account it runs as (node/runners/): the same names on every OS, refusing

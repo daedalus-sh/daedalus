@@ -11,7 +11,7 @@
 //! it answers the link moves over (`better`).
 
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
@@ -70,8 +70,13 @@ struct Open {
     kept: Kept,
 }
 
+/// Told what a talk is for, on a thread of its own.
+pub type Answers = Arc<dyn Fn(String, Stream) + Send + Sync>;
+
 #[derive(Default)]
 pub struct NodeLine {
+    /// What takes a talk the home opens.
+    answers: OnceLock<Answers>,
     now: Mutex<Now>,
     /// One call at a time.
     calling: Mutex<()>,
@@ -242,6 +247,50 @@ impl NodeLine {
         held.open(what, OPEN).ok()
     }
 
+    /// Another talk over the line that is up, if one is: to the home, whose
+    /// line it is.
+    pub fn any(&self, what: &str, within: Duration) -> Option<Stream> {
+        let held = self.now.lock_ok().up()?;
+        held.open(what, within).ok()
+    }
+
+    /// What takes the talks the home opens, for every line from now on.
+    pub fn answer(&self, answers: Answers) {
+        let _ = self.answers.set(answers);
+    }
+
+    /// Whether this computer knows a home by its line; None before it looked.
+    pub fn has_home(&self) -> Option<bool> {
+        let now = self.now.lock_ok();
+        now.open.as_ref().map(|open| open.kept.home.is_some())
+    }
+
+    /// Hears what the home opens on a line, until it ends.
+    fn hear(&self, held: &Held) {
+        let Some(answers) = self.answers.get().cloned() else {
+            return;
+        };
+        let talks = match held.talks() {
+            Ok(talks) => talks,
+            Err(e) => {
+                tracing::warn!(error = format!("{e:#}"), "line: the home is not heard");
+                return;
+            }
+        };
+        let run = move || {
+            while let Ok((what, talk)) = talks.recv() {
+                let answers = answers.clone();
+                let thread = std::thread::Builder::new().name("line-talk".into());
+                if let Err(e) = thread.spawn(move || answers(what, talk)) {
+                    tracing::warn!(error = %e, "line: no thread for a talk");
+                }
+            }
+        };
+        let _ = std::thread::Builder::new()
+            .name("line-talks".into())
+            .spawn(run);
+    }
+
     /// The home refused what came over the line, or did not answer: the way
     /// of before is next, and the line waits.
     pub fn failed(&self) {
@@ -299,6 +348,7 @@ impl NodeLine {
             }
             Ok(held) => {
                 tracing::info!("line: up");
+                self.hear(&held);
                 now.held = Some((held.clone(), Instant::now()));
                 Some(held)
             }

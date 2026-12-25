@@ -31,6 +31,8 @@ struct World {
     images: BTreeSet<String>,
     folders: BTreeMap<String, String>,
     files: BTreeMap<String, String>,
+    /// A Mac's small Linux.
+    published: bool,
     places: Places,
     /// The disk mounted at a path.
     disks: BTreeMap<String, String>,
@@ -426,17 +428,21 @@ impl Machine for Fake {
     fn secret_path(&self, app: &str, name: &str) -> String {
         format!("/s/{app}/{name}.env")
     }
-    fn port_free(&mut self, port: u16) -> bool {
-        port != 20001
+    fn publishes(&self) -> bool {
+        self.0.borrow().published
     }
-    fn answers(&mut self, host: &str, _: &str) -> bool {
+    fn answers(&mut self, at: &str, _: &str) -> bool {
         let w = self.0.borrow();
-        let port = host.strip_prefix("127.0.0.1:").unwrap();
-        let published = format!("--publish=127.0.0.1:{port}:");
-        w.boxes.values().any(|b| {
-            b.running
-                && !w.broken.contains(&b.image)
-                && b.args.iter().any(|a| a.starts_with(&published))
+        w.boxes.iter().any(|(name, b)| {
+            let own = match w.published {
+                true => {
+                    (b.args.iter()).any(|a| a.starts_with(&format!("--publish=127.0.0.1:{at}:")))
+                }
+                false => at
+                    .strip_prefix(name.as_str())
+                    .is_some_and(|p| p.starts_with(':')),
+            };
+            b.running && !w.broken.contains(&b.image) && own
         })
     }
     fn sleep(&mut self, _: Duration) {}
@@ -518,7 +524,6 @@ fn only_what_changed_is_started_again() {
     run(&f, &plan(&[("a", a.clone()), ("b", app("b", 'b'))])).unwrap();
     let args = f.running()["daedalus-a.web"].1.clone();
     for has in [
-        "--publish=127.0.0.1:20000:80",
         "--network=daedalus-a",
         "--restart=always",
         "--mount=type=bind,source=/d/apps/a/data,destination=/data",
@@ -527,8 +532,9 @@ fn only_what_changed_is_started_again() {
         assert!(args.iter().any(|x| x == has), "{has} in {args:?}");
     }
     assert_eq!(args.last().unwrap(), &image('a'));
-    // 20001 is somebody's.
-    assert_eq!(f.0.borrow().disk.ports["b/web/80"], 20002);
+    // Nothing of an app is a port of this computer.
+    assert!(!args.iter().any(|a| a.starts_with("--publish")));
+    assert!(f.0.borrow().disk.ports.is_empty());
     assert_eq!(f.0.borrow().folders["/d/apps/a/data"], "70:70");
 
     let (was_a, was_b) = (f.born("daedalus-a.web"), f.born("daedalus-b.web"));
@@ -1072,9 +1078,29 @@ fn a_secret_and_its_note_are_files_of_one_folder() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
+/// In a Mac's small Linux an address has a port of its own there, and only
+/// what the plan gives an address has one. A computer that used to have them
+/// has none after an update.
+#[test]
+fn only_a_mac_s_small_linux_has_ports() {
+    let f = Fake::new();
+    f.0.borrow_mut().published = true;
+    let p = plan(&[("a", app("a", 'a')), ("b", app("b", 'b'))]);
+    run(&f, &p).unwrap();
+    let args = |f: &Fake| f.running()["daedalus-b.web"].1.clone();
+    assert!(args(&f).contains(&"--publish=127.0.0.1:20001:80".into()));
+    assert_eq!(f.runner().at("b", "web", 80).unwrap(), "20001");
+
+    f.0.borrow_mut().published = false;
+    f.runner().keep().unwrap();
+    assert!(!args(&f).iter().any(|a| a.starts_with("--publish")));
+    assert_eq!(f.runner().at("b", "web", 80).unwrap(), "daedalus-b.web:80");
+}
+
 #[test]
 fn a_boot_starts_what_ran_and_a_hand_is_put_right() {
     let f = Fake::new();
+    f.0.borrow_mut().published = true;
     run(&f, &plan(&[("a", app("a", 'a')), ("b", app("b", 'b'))])).unwrap();
     for b in f.0.borrow_mut().boxes.values_mut() {
         b.running = false;
@@ -1514,9 +1540,6 @@ fn the_parts_of_an_app_start_in_order_and_each_once_it_is_ready() {
     assert!(!database.args.contains(&"--init".into()));
     let words = [&image('c'), "quick", "--save", "a b"];
     assert!(cache.args.ends_with(&words.map(String::from)));
-    // Only what the plan gives an address has a door.
-    let doors = |b: &Held| b.args.iter().filter(|a| a.starts_with("--publish")).count();
-    assert_eq!([&page, &cache, &database].map(doors), [1, 0, 0]);
     // The network is made so that no other one has a way in.
     assert!(f
         .0

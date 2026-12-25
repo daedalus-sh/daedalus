@@ -95,6 +95,9 @@ pub struct StatusDocument {
     /// The apps it runs in containers and their switch (node/containers/);
     /// null where the agent runs none: Windows, the controller.
     pub containers: Option<crate::node::containers::ContainersReport>,
+    /// The apps that open in a browser here, and where (node/front/); null on
+    /// the controller.
+    pub front: Option<crate::node::front::FrontReport>,
     /// What this machine accepts from the box (core/allow.rs): config.toml's
     /// `allow`, what the box's policy asks that it refused, and the commands
     /// it refused — what the box's page shows as "refused by the machine".
@@ -139,6 +142,7 @@ pub fn document(shared: &Shared) -> StatusDocument {
         santree: santree_door(shared),
         runners: shared.runners.get(),
         containers: shared.containers.get(),
+        front: shared.role.link.then(|| shared.front.report()),
         allow: shared.settings.allow_view(),
         controller: shared.link.status(),
         state: {
@@ -202,6 +206,7 @@ pub fn for_box(shared: &Shared, allow: &Allow) -> StatusDocument {
         santree: all.santree.filter(|_| allow.permits(Entry::Santree)),
         runners: all.runners.filter(|_| allow.permits(Entry::Runners)),
         containers: all.containers.filter(|_| allow.permits(Entry::Apps)),
+        front: all.front.filter(|_| allow.permits(Entry::Apps)),
         allow: without_facts(all.allow),
         controller: None,
         state: State::default(),

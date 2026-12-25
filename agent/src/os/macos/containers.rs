@@ -8,12 +8,15 @@
 //! that was picked for an app is ever shared, and never a home folder whole.
 
 use std::collections::BTreeSet;
+use std::io::{self, Write};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 use daedalus_plan::places::Places;
 
 use super::linux::{Linux, Off};
+use crate::net::Sock;
 use crate::node::containers::calls::Call;
 use crate::node::containers::{
     answers, dir, load, made, mint_secret, note_made, places, save, save_places, secret,
@@ -29,6 +32,15 @@ pub const SHOWN: bool = false;
 
 /// A call that only looks.
 const LOOK: Duration = Duration::from_secs(60);
+
+/// An app of this Mac. `at` is its port inside the Linux, which only root and
+/// the person the Linux runs as get to.
+pub fn connect(at: &str) -> io::Result<Sock> {
+    let port: u16 = at.parse().map_err(|_| io::ErrorKind::InvalidInput)?;
+    let mut to = UnixStream::connect(super::linux::visits())?;
+    to.write_all(&port.to_be_bytes())?;
+    Ok(Sock::Unix(to))
+}
 
 pub struct Podman {
     stop: Shutdown,
@@ -70,12 +82,9 @@ impl Podman {
         // One that never answered was not met: `ask` waits for it.
         self.start = up.is_ok().then(|| self.linux.start_of()).flatten();
         let folders = up?;
-        (self.linux).call::<()>(&Call::Folders(folders), LOOK, &stopping)?;
-        // Nobody visits apps that are being removed: a taken port is no matter.
-        if self.leaving {
-            return Ok(());
-        }
-        self.linux.forward(load(&dir())?.ports.values().copied())
+        (self.linux)
+            .call::<()>(&Call::Folders(folders), LOOK, &stopping)
+            .map_err(String::from)
     }
 
     /// The Linux ended and launchd started it again: its apps are not up.
@@ -290,13 +299,7 @@ impl Machine for Podman {
     }
 
     fn save(&mut self, state: &State) -> Result<(), String> {
-        save(state)?;
-        // While the apps are removed nobody visits them, and the Linux may be
-        // off, as after a restart of the Mac: the record is kept all the same.
-        if self.linux.running() && !self.leaving {
-            self.linux.forward(state.ports.values().copied())?;
-        }
-        Ok(())
+        save(state)
     }
 
     fn written(&mut self) -> Result<(), String> {
@@ -327,12 +330,12 @@ impl Machine for Podman {
         secret_path(app, name)
     }
 
-    fn port_free(&mut self, port: u16) -> bool {
-        std::net::TcpListener::bind(("127.0.0.1", port)).is_ok()
+    fn publishes(&self) -> bool {
+        true
     }
 
-    fn answers(&mut self, host: &str, path: &str) -> bool {
-        answers(host, path)
+    fn answers(&mut self, at: &str, path: &str) -> bool {
+        answers(at, path)
     }
 
     fn sleep(&mut self, time: Duration) {

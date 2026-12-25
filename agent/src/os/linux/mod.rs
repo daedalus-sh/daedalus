@@ -30,6 +30,7 @@ mod power;
 pub mod runner;
 pub mod systemd;
 mod telemetry;
+mod visits;
 
 pub use super::unix::{
     claude_holder, connect_local, contain, create_private, ensure_private, file_owner,
@@ -97,6 +98,20 @@ pub fn port_holder(port: u16) -> Option<String> {
     let text = read("/proc/net/tcp")?;
     crate::telemetry::parse::linux_sys::tcp_listener_uid(&text, port)
         .map(|uid| format!("uid {uid}"))
+}
+
+/// Whose the program at `from` is, connected to `to` here; both ends are this
+/// computer's. None for a connection the system no longer lists.
+pub fn caller(
+    from: std::net::SocketAddr,
+    to: std::net::SocketAddr,
+) -> Option<crate::ipc::door::Peer> {
+    let text = read(if from.is_ipv4() {
+        "/proc/net/tcp"
+    } else {
+        "/proc/net/tcp6"
+    })?;
+    linux_sys::tcp_uid(&text, from, to).map(crate::ipc::door::Peer::Uid)
 }
 
 // ── the local socket ──────────────────────────────────────────────────────

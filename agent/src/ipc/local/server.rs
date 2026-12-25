@@ -127,6 +127,13 @@ pub(super) fn handle(
         R::ContainersPlace(p) => {
             containers_ask(shared, peer, crate::node::containers::Ask::Place(p))
         }
+        R::FrontNetwork(p) => {
+            containers_here(shared)?;
+            changes(peer)?;
+            (shared.front.set_network(&p.app, p.on))
+                .map_err(|e| ApiError::new(ErrorCode::Refused, e))?;
+            Ok(Value::Null)
+        }
         R::LinkReload => link_reload(shared, &crate::core::paths::config_path()),
         R::JoinView => value(&shared.joins.view()),
         R::JoinBegin(_) | R::JoinAnswer(_) | R::JoinEnd => join(shared, peer, req),

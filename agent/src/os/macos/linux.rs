@@ -39,7 +39,7 @@ use crate::util::{write_atomic, Access};
 
 /// helper.swift has the same number: a change of the program that a running
 /// one must not outlive raises both.
-const REVISION: u32 = 2;
+const REVISION: u32 = 3;
 /// helper.swift's `folderPlaces`: how many folders may be shared.
 const PLACES: usize = 16;
 /// How long a Linux has to answer once it is started.
@@ -216,7 +216,6 @@ struct Wanted {
 struct Seen {
     running: bool,
     revision: u32,
-    taken: Vec<u16>,
 }
 
 /// Why a call has no answer.
@@ -277,6 +276,11 @@ fn label() -> String {
 
 pub struct Linux {
     dir: PathBuf,
+}
+
+/// What leads into it, of the person it runs as.
+pub fn visits() -> PathBuf {
+    home().join("own/visits.sock")
 }
 
 impl Linux {
@@ -499,16 +503,6 @@ impl Linux {
             }
         }
         Ok(())
-    }
-
-    /// These ports of 127.0.0.1, and no others, lead to the apps.
-    pub fn forward(&self, ports: impl Iterator<Item = u16>) -> Result<(), String> {
-        let ports: Vec<String> = ports.map(|p| p.to_string()).collect();
-        let seen = self.seen(&self.helper("forward", &ports, QUICK)?);
-        match seen.taken.first() {
-            Some(p) => Err(format!("another program on this Mac uses the port {p}")),
-            None => Ok(()),
-        }
     }
 
     pub fn stop(&self) -> Result<(), String> {

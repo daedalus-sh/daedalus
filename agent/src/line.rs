@@ -20,6 +20,12 @@ pub mod talk {
     pub const LINK: &str = "link";
     /// To the session host on the home, which checks the key itself.
     pub const SESSIONS: &str = "sessions";
+    /// To the home: which apps of its other computers open here
+    /// (node/front/away.rs).
+    pub const APPS: &str = "apps";
+    /// A visit to one of them: from a computer to the home, and from the home to
+    /// the computer with the app.
+    pub const VISIT: &str = "visit";
 }
 
 /// The link's `line`: a computer asks how to call its home.

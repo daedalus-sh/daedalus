@@ -145,9 +145,14 @@ pub trait Machine {
     /// Note that the value that is there was made here.
     fn note_made(&mut self, app: &str, name: &str) -> Result<(), String>;
     fn secret_path(&self, app: &str, name: &str) -> String;
-    fn port_free(&mut self, port: u16) -> bool;
-    /// A GET of `http://HOST PATH` came back under 500.
-    fn answers(&mut self, host: &str, path: &str) -> bool;
+    /// Whether a container's port is also one of the 127.0.0.1 it runs beside:
+    /// inside a Mac's small Linux, where no person's program is. On Linux the
+    /// front goes into the app's own network, and nothing leads there else.
+    fn publishes(&self) -> bool {
+        false
+    }
+    /// A GET of `path` came back under 500 (`Containers::at`).
+    fn answers(&mut self, at: &str, path: &str) -> bool;
     fn sleep(&mut self, time: Duration);
     /// The service stops, or the switch went off: leave everything as it is.
     fn stopping(&self) -> bool;
@@ -689,8 +694,12 @@ impl<M: Machine> Containers<M> {
         c.wrong.map_or(Ok(()), |why| Err(nothing_started(&why)))
     }
 
-    /// Set a loopback port aside for every address that has none.
+    /// Set a port aside for every address that has none, where they have one.
     fn set_ports(&mut self, plan: &Plan) -> Result<(), String> {
+        if !self.m.publishes() {
+            self.state.ports.clear();
+            return Ok(());
+        }
         for key in render::ports(plan) {
             if self.state.ports.contains_key(&key) {
                 continue;
@@ -698,8 +707,8 @@ impl<M: Machine> Containers<M> {
             let taken: BTreeSet<u16> = self.state.ports.values().copied().collect();
             let port = render::PORTS
                 .into_iter()
-                .find(|p| !taken.contains(p) && self.m.port_free(*p))
-                .ok_or("no loopback port is free")?;
+                .find(|p| !taken.contains(p))
+                .ok_or("no port is free")?;
             self.state.ports.insert(key, port);
         }
         Ok(())
@@ -1055,16 +1064,26 @@ impl<M: Machine> Containers<M> {
         format!(": {}", line.collect::<String>())
     }
 
+    /// Where a port of a run answers, for `os::containers::connect`. None: no
+    /// port was set aside for it.
+    pub fn at(&self, app: &str, run: &str, port: u16) -> Option<String> {
+        if !self.m.publishes() {
+            return Some(format!("{}:{port}", render::container(app, run)));
+        }
+        let port = self.state.ports.get(&render::port_key(app, run, port))?;
+        Some(port.to_string())
+    }
+
     /// Each address with something to GET, and the run behind it.
     fn probes(&self, plan: &Plan) -> Vec<(String, String, Probe)> {
         let mut all = Vec::new();
         for (id, app) in &plan.apps {
             for (name, a) in &app.addresses {
-                let port = self.state.ports.get(&render::port_key(id, &a.run, a.port));
-                if let (Some(port), Some(path)) = (port, &a.health) {
+                let at = self.at(id, &a.run, a.port);
+                if let (Some(host), Some(path)) = (at, &a.health) {
                     let probe = Probe {
                         name: format!("apps.{id}.addresses.{name}"),
-                        host: format!("127.0.0.1:{port}"),
+                        host,
                         path: path.clone(),
                     };
                     all.push((id.clone(), a.run.clone(), probe));
@@ -1161,9 +1180,9 @@ impl<M: Machine> Runner for Containers<M> {
     }
 
     /// What a container cannot be, or this machine has nothing for. The
-    /// sign-in, the route and the drawings are the Controller's, in front of
-    /// the loopback port: they ask nothing here, but for telling the app who
-    /// signed in, which anybody on this machine could say to that port.
+    /// sign-in, the public route and the drawings are the Controller's: they
+    /// ask nothing here, but for telling the app who signed in, which the front
+    /// does not yet.
     fn supports(&self, need: Need) -> bool {
         match need {
             Need::OthersFolder
@@ -1174,10 +1193,13 @@ impl<M: Machine> Runner for Containers<M> {
             | Need::OpenGet
             | Need::Open
             | Need::Dashboards
+            | Need::HomeNetwork
             | Need::MayBePublic => true,
-            // The front is not here yet (10.4), and nothing may say it is.
-            Need::Public | Need::HomeNetwork | Need::OthersDoor => false,
-            Need::Secret(Source::Database | Source::Mail)
+            // The front opens nothing to people who are not known (10.8), nor
+            // one app to another.
+            Need::Public
+            | Need::OthersDoor
+            | Need::Secret(Source::Database | Source::Mail)
             | Need::WaitsFor
             | Need::WaitsForSignIn
             | Need::HealthKey

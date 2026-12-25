@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 pub const MACHINE: &str = "daedalus.machine";
 pub const REVISION: &str = "daedalus.revision";
 
-/// The ports given out, on 127.0.0.1 alone.
+/// The ports given out inside a Mac's small Linux (`Machine::publishes`).
 pub const PORTS: std::ops::Range<u16> = 20000..30000;
 
 /// A `.` is in no ID, so no two runs share a name.
@@ -415,11 +415,10 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
             continue;
         }
         published.push(x.port);
-        let host = here
-            .state
-            .ports
-            .get(&port_key(app, name, x.port))
-            .ok_or_else(|| format!("{at}: no port was set aside for {}", x.port))?;
+        // Only inside a Mac's small Linux is one set aside.
+        let Some(host) = here.state.ports.get(&port_key(app, name, x.port)) else {
+            continue;
+        };
         put("publish", format!("127.0.0.1:{host}:{}", x.port));
     }
 

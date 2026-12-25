@@ -46,6 +46,7 @@
 //! | `containers.undo` | —               | its ID; the plan before it runs again (root)   |
 //! | `containers.remove` | —             | null; apps off and all they kept gone (macOS, root) |
 //! | `containers.place` | `{app, folder, at}` | its ID; where an app's folder is kept (root) |
+//! | `front.network`  | `{app, on}`      | null; an app of this computer is open on the home network, or not (the operator) |
 //! | `link.reload`    | —                | a sentence; the link reads config.toml again   |
 //! | `link.tunnel`    | —                | a sentence; the link goes through its own tunnel |
 //! | `link.leave`     | —                | a sentence; logged out                         |
@@ -126,6 +127,7 @@ methods! {
         "containers.undo" => ContainersUndo,
         "containers.remove" => ContainersRemove,
         "containers.place" => ContainersPlace(crate::node::containers::PlaceAsk),
+        "front.network" => FrontNetwork(NetworkParams),
         "link.reload" => LinkReload,
         "link.tunnel" => LinkTunnel,
         "link.leave" => LinkLeave,
@@ -170,6 +172,14 @@ pub struct SwitchParams {
 #[serde(deny_unknown_fields)]
 pub struct AllowParams {
     pub entry: crate::core::allow::Entry,
+    pub on: bool,
+}
+
+/// `front.network`'s parameters.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkParams {
+    pub app: String,
     pub on: bool,
 }
 

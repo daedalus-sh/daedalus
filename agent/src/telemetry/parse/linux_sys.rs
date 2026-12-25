@@ -21,6 +21,30 @@ pub fn tcp_listener_uid(text: &str, port: u16) -> Option<u32> {
     })
 }
 
+/// An address as /proc/net/tcp and tcp6 write it: each four bytes a number in
+/// this processor's order.
+fn hex_address(a: std::net::SocketAddr) -> String {
+    let bytes = match a.ip() {
+        std::net::IpAddr::V4(ip) => ip.octets().to_vec(),
+        std::net::IpAddr::V6(ip) => ip.octets().to_vec(),
+    };
+    let words = bytes.chunks_exact(4);
+    let words = words.map(|w| format!("{:08X}", u32::from_ne_bytes([w[0], w[1], w[2], w[3]])));
+    format!("{}:{:04X}", words.collect::<String>(), a.port())
+}
+
+/// The uid of the socket at `from` that is connected to `to`. One that nobody
+/// holds any more (its inode is 0) says uid 0, and is nobody's.
+pub fn tcp_uid(text: &str, from: std::net::SocketAddr, to: std::net::SocketAddr) -> Option<u32> {
+    let (from, to) = (hex_address(from), hex_address(to));
+    text.lines().skip(1).find_map(|l| {
+        let f: Vec<&str> = l.split_whitespace().collect();
+        let this = f.get(1) == Some(&from.as_str()) && f.get(2) == Some(&to.as_str());
+        let held = f.get(9).is_some_and(|inode| *inode != "0");
+        (this && held).then(|| f[7].parse().ok()).flatten()
+    })
+}
+
 /// `/etc/os-release` (os-release(5)): `KEY=value`, the value optionally
 /// quoted, with backslash escapes inside double quotes.
 pub fn os_release(text: &str) -> HashMap<String, String> {
@@ -513,6 +537,19 @@ mod tests {
             "established, not listening"
         );
         assert_eq!(tcp_listener_uid(t, 80), None);
+    }
+
+    #[test]
+    fn a_connection_is_the_one_who_holds_it() {
+        let t = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n   0: 0100007F:0050 0100007F:9C40 01 00000000:00000000 00:00000000 00000000     0        0 11 1\n   1: 0100007F:9C40 0100007F:0050 01 00000000:00000000 00:00000000 00000000  1001        0 12 1\n   2: 0100007F:9C41 0100007F:0050 06 00000000:00000000 03:00000000 00000000     0        0 0 3\n";
+        let at = |port| std::net::SocketAddr::from(([127, 0, 0, 1], port));
+        assert_eq!(tcp_uid(t, at(40000), at(80)), Some(1001));
+        // Left behind by whoever had it: root's by the look of it, and nobody's.
+        assert_eq!(tcp_uid(t, at(40001), at(80)), None);
+        assert_eq!(tcp_uid(t, at(40002), at(80)), None);
+        let six = "h\n   0: 00000000000000000000000001000000:9C40 00000000000000000000000001000000:0050 01 0:0 0:0 0 1002 0 5 1\n";
+        let at = |port| std::net::SocketAddr::from((std::net::Ipv6Addr::LOCALHOST, port));
+        assert_eq!(tcp_uid(six, at(40000), at(80)), Some(1002));
     }
 
     #[test]

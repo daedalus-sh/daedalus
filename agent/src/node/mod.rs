@@ -12,6 +12,8 @@ pub mod containers;
 // Leaving the box, and a tunnel of this machine's own (tunnel/).
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod enroll;
+// Who may open an app, and the way to it.
+pub mod front;
 pub mod jobs;
 pub mod line;
 pub mod link;

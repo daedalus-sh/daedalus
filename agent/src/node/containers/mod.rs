@@ -21,9 +21,9 @@
 //! the disk's ID with it: without that disk the app waits and says so
 //! (`ContainerApp::waiting`). What is there is never made, handed over or
 //! removed. Containers
-//! are named `daedalus-<app>.<run>` on a network of the app's own; ports
-//! open on 127.0.0.1 alone, from 20000 (`ContainersReport` has them).
-//! Nothing listens on the network.
+//! are named `daedalus-<app>.<run>` on a network of the app's own, and nothing
+//! of theirs listens anywhere else: who may open an app, and the way to it, is
+//! the front's (node/front/).
 //!
 //! **Secrets.** The plan has their names. A value is the lines `NAME=value`
 //! in `<data>/containers/secrets/<app>/<secret>.env`, root's alone: whoever
@@ -55,6 +55,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::allow::Entry;
 use crate::core::shared::Shared;
 use crate::node::checks;
+use crate::node::front;
 use crate::os::containers as os;
 use crate::util::{mint_id, write_atomic, Access, LockExt, Shutdown};
 
@@ -261,19 +262,9 @@ pub fn mint_secret(app: &str, name: &str, variable: &str) -> Result<(), String> 
     put_secret(app, name, &format!("{variable}={value}\n"))
 }
 
-/// A GET of `http://HOST PATH` came back under 500.
-pub fn answers(host: &str, path: &str) -> bool {
-    let asked = ureq::AgentBuilder::new()
-        .timeout(Duration::from_secs(5))
-        .redirects(0)
-        .build()
-        .get(&format!("http://{host}{path}"))
-        .call();
-    match asked {
-        Ok(_) => true,
-        Err(ureq::Error::Status(code, _)) => code < 500,
-        Err(_) => false,
-    }
+/// A GET of `path` came back under 500, from where `os::connect` leads.
+pub fn answers(at: &str, path: &str) -> bool {
+    os::connect(at).is_ok_and(|app| crate::node::front::answers(app, path))
 }
 
 // ── the hub ───────────────────────────────────────────────────────────────
@@ -340,8 +331,6 @@ pub struct ContainerRun {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct ContainerAddress {
     pub name: String,
-    /// On 127.0.0.1.
-    pub port: u16,
     pub answers: bool,
 }
 
@@ -455,20 +444,48 @@ fn report<M: Machine>(r: &mut Containers<M>, problem: Option<String>) -> Contain
             addresses: a
                 .addresses
                 .iter()
-                .filter_map(|(name, x)| {
-                    let port = r.state.ports.get(&render::port_key(id, &x.run, x.port))?;
+                .map(|(name, x)| {
                     let probe = format!("apps.{id}.addresses.{name}");
-                    Some(ContainerAddress {
+                    ContainerAddress {
                         name: name.clone(),
-                        port: *port,
                         answers: !seen.silent.contains(&probe)
                             && !seen.down.contains(&format!("{id}/{}", x.run)),
-                    })
+                    }
                 })
                 .collect(),
         });
     }
     out
+}
+
+/// The apps with a way in, for the front. One that is not to be opened now has
+/// the reason with it.
+fn opens<M: Machine>(r: &Containers<M>, now: Option<&ContainersReport>) -> Vec<front::App> {
+    let apps = r.state.current.iter().flat_map(|p| &p.apps);
+    let app = |(id, a): (&String, &daedalus_plan::document::App)| {
+        let route = a.route.as_ref()?;
+        let x = a.addresses.get(&route.address)?;
+        let not = match now {
+            None => Some("It is being started.".into()),
+            Some(now) => match now.apps.iter().find(|a| a.id == *id) {
+                None => now.problem.clone(),
+                Some(a) if a.waiting.is_some() => a.waiting.clone(),
+                Some(a) => {
+                    let up = a.runs.iter().any(|r| r.name == x.run && r.running);
+                    (!up).then(|| "It stopped, and is started again within a minute.".into())
+                }
+            },
+        };
+        Some(front::App {
+            id: id.clone(),
+            name: a.name.clone(),
+            who: route.who,
+            network: route.home_network,
+            at: r.at(id, &x.run, x.port)?,
+            not,
+        })
+    };
+    apps.filter_map(app).collect()
 }
 
 // ── the loop ──────────────────────────────────────────────────────────────
@@ -505,16 +522,19 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
             if on {
                 if was_on != Some(since) {
                     hub.begin(on, "Getting ready");
+                    shared.front.here(opens(&r, None));
                 }
                 problem = up(&mut r).err();
                 was_on = Some(since);
                 let now = report(&mut r, problem.clone());
+                shared.front.here(opens(&r, Some(&now)));
                 if !now.well() {
                     due = Instant::now() + AGAIN;
                 }
                 hub.publish(now);
             } else if was_on != Some(None) || remove_file().exists() {
                 hub.begin(on, "Removing the apps");
+                shared.front.here(vec![]);
                 problem = leave(&mut r).err();
                 // Not all gone: tried again.
                 if problem.is_none() {
@@ -535,7 +555,7 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
         }
         if on {
             if let Some((id, ask)) = hub.take() {
-                let settled = answer(hub, &mut r, id, ask);
+                let settled = answer(&shared, &mut r, id, ask);
                 due = Instant::now() + if settled { KEEP } else { Duration::ZERO };
             }
         }
@@ -620,7 +640,8 @@ fn remember<M: Machine>(r: &mut Containers<M>, last: ContainersLast) {
 
 /// Do what was asked. False when the loop should look at once: something is
 /// not up (a check may have brought another Linux), or nothing is to run now.
-fn answer(hub: &ContainersHub, r: &mut Containers<os::Podman>, id: u32, ask: Ask) -> bool {
+fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) -> bool {
+    let hub = &shared.containers;
     let (doing, done) = match &ask {
         Ask::Check(_) => ("Checking", "This computer can run it."),
         Ask::Apply(_) => ("Starting", "It runs."),
@@ -671,6 +692,7 @@ fn answer(hub: &ContainersHub, r: &mut Containers<os::Podman>, id: u32, ask: Ask
     }
     let now = report(r, None);
     let settled = now.well() && !r.idle();
+    shared.front.here(opens(r, Some(&now)));
     hub.publish(now);
     settled
 }

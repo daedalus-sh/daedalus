@@ -16,7 +16,8 @@ pub struct State {
     pub next: Option<Plan>,
     /// Every folder made here, by path. Kept when the app goes.
     pub folders: BTreeMap<String, Made>,
-    /// The loopback port of each `app/run/port`.
+    /// The port each `app/run/port` has on a small Linux's own 127.0.0.1, on a
+    /// Mac.
     pub ports: BTreeMap<String, u16>,
     /// Images pulled here.
     pub images: BTreeSet<String>,

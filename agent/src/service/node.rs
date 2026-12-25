@@ -30,8 +30,6 @@ pub fn start_node(
     facts: &Facts,
     workers: &mut Workers,
 ) -> Result<NodeDoor> {
-    #[cfg(windows)]
-    let _ = shared;
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     if shared.role.link {
         crate::node::enroll::start(shared, &crate::node::enroll::Files::here());
@@ -46,6 +44,8 @@ pub fn start_node(
     ));
     #[cfg(windows)]
     let door = None;
+    // Before the first call home, so that no line is up without it.
+    crate::node::front::answer(&shared.front, &shared.link.line);
     let (cfg, facts) = (cfg.clone(), facts.clone());
     workers
         .spawn("link", move |shared, stop| {
