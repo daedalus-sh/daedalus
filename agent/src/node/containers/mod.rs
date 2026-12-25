@@ -625,12 +625,17 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
     // None: nothing is known yet, so either way something is to be done.
     let mut was_on = None;
     let mut due = Instant::now();
+    let mut looked = due;
     let mut said = None;
     loop {
         let since = said_on();
         let on = since.is_some();
         let mut problem = None;
         if on && r.m.restarted() {
+            due = Instant::now();
+        }
+        // Not at every turn of one that keeps crashing.
+        if on && looked.elapsed() >= AGAIN && r.ended() {
             due = Instant::now();
         }
         if was_on != Some(since) || Instant::now() >= due || remove_file().exists() {
@@ -648,6 +653,7 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
                     due = Instant::now() + AGAIN;
                 }
                 hub.publish(now);
+                looked = Instant::now();
             } else if was_on != Some(None) || remove_file().exists() {
                 hub.begin(on, "Removing the apps");
                 shared.front.here(vec![]);

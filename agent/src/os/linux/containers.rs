@@ -9,6 +9,7 @@
 use std::collections::BTreeSet;
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -277,10 +278,11 @@ impl Podman {
 
         if !Path::new("/var/lib/systemd/linger").join(USER).exists() {
             tool("loginctl", &["enable-linger", USER])?;
+        } else {
+            manager_again(a.uid)?;
         }
-        let bus = format!("/run/user/{}/bus", a.uid);
         let until = Instant::now() + Duration::from_secs(20);
-        while !Path::new(&bus).exists() {
+        while !Podman::answers(self) {
             if Instant::now() >= until {
                 return Err(fix("the apps' user has no D-Bus session"));
             }
@@ -304,7 +306,8 @@ impl Podman {
 
     /// Whether what runs can be asked to end: its manager is there.
     pub fn answers(&self) -> bool {
-        (self.account).is_some_and(|a| Path::new(&format!("/run/user/{}/bus", a.uid)).exists())
+        let bus = |a: Account| format!("/run/user/{}/bus", a.uid);
+        (self.account).is_some_and(|a| UnixStream::connect(bus(a)).is_ok())
     }
 
     /// Nothing of the apps' user runs, or starts again. Its manager is asked
@@ -448,6 +451,26 @@ impl Podman {
     }
 }
 
+/// The apps' manager, started again if it is gone: nothing else does. All it
+/// ran ended with it, and podman learns that as it does after a boot, from
+/// what it notes in `/run/user` not being there.
+fn manager_again(uid: u32) -> Result<(), String> {
+    let manager = format!("user@{uid}.service");
+    let now = tool(
+        "systemctl",
+        &["show", "--property=ActiveState", "--value", &manager],
+    )?;
+    if !matches!(now.trim(), "failed" | "inactive") {
+        return Ok(());
+    }
+    tracing::info!(was = now.trim(), "containers: the apps' manager is started");
+    tool(
+        "systemctl",
+        &["stop", &format!("user-runtime-dir@{uid}.service")],
+    )?;
+    tool("systemctl", &["start", &manager]).map(|_| ())
+}
+
 /// The transient unit a command is, and what follows it.
 fn unit_args(unit: &str, command: &[String], limit: Duration) -> Vec<String> {
     let mut all = vec![
@@ -531,6 +554,10 @@ impl Machine for Podman {
             let _ = std::fs::remove_file(file);
         }
         ran
+    }
+
+    fn alive(&self, pid: u32) -> bool {
+        Path::new(&format!("/proc/{pid}")).exists()
     }
 
     fn root(&self) -> String {

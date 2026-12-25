@@ -116,6 +116,10 @@ pub trait Machine {
     }
     /// What is at `path`, no symlink followed.
     fn look(&mut self, path: &str) -> Look;
+    /// Whether the process a container is still is there, where it can be seen.
+    fn alive(&self, _pid: u32) -> bool {
+        true
+    }
     /// The machine's ID for one inside a container.
     fn host_id(&mut self, inside: u32) -> Result<u32, String>;
     /// What a person does so that `id` may `may` (setfacl's word) in `path`.
@@ -182,6 +186,8 @@ pub struct Containers<M> {
     checked: Option<Plan>,
     /// Apps that wait for a folder or a secret, and the words for a person.
     pub waiting: BTreeMap<String, String>,
+    /// The processes of the parts that ran at the last look.
+    pids: Vec<u32>,
 }
 
 /// A container as `podman ps --format json` has it.
@@ -192,6 +198,8 @@ struct Listed {
     #[serde(default)]
     labels: Option<BTreeMap<String, String>>,
     state: String,
+    #[serde(default)]
+    pid: u32,
 }
 
 #[derive(Deserialize)]
@@ -212,6 +220,8 @@ struct Have {
     ours: bool,
     revision: String,
     running: bool,
+    /// Podman says it runs, and its process is gone.
+    lost: bool,
 }
 
 /// A refusal of the checks, in their own words.
@@ -263,7 +273,13 @@ impl<M: Machine> Containers<M> {
             state,
             checked: None,
             waiting: BTreeMap::new(),
+            pids: Vec::new(),
         }
+    }
+
+    /// Whether a part that ran at the last look has ended since.
+    pub fn ended(&mut self) -> bool {
+        self.pids.iter().any(|pid| !self.m.alive(*pid))
     }
 
     fn podman(&mut self, args: &[&str]) -> Result<String, String> {
@@ -295,6 +311,8 @@ impl<M: Machine> Containers<M> {
         let text = self.podman(&["ps", "--all", "--external", "--format=json"])?;
         let all: Option<Vec<Listed>> =
             serde_json::from_str(&text).map_err(|e| format!("podman ps answered: {e}"))?;
+        let (m, pids) = (&mut self.m, &mut self.pids);
+        pids.clear();
         Ok(all
             .unwrap_or_default()
             .into_iter()
@@ -302,14 +320,20 @@ impl<M: Machine> Containers<M> {
                 let labels = c.labels.unwrap_or_default();
                 let name = c.names.into_iter().next()?;
                 let half_made = c.state == "storage" && name.starts_with("daedalus-");
-                Some((
-                    name,
-                    Have {
-                        ours: half_made || labels.get(MACHINE).is_some_and(|m| m == machine),
-                        revision: labels.get(REVISION).cloned().unwrap_or_default(),
-                        running: c.state == "running",
-                    },
-                ))
+                let ours = half_made || labels.get(MACHINE).is_some_and(|m| m == machine);
+                // Without its helper beside it nobody tells podman of its end.
+                let said = c.state == "running";
+                let running = said && m.alive(c.pid);
+                if ours && running {
+                    pids.push(c.pid);
+                }
+                let have = Have {
+                    ours,
+                    revision: labels.get(REVISION).cloned().unwrap_or_default(),
+                    running,
+                    lost: said && !running,
+                };
+                Some((name, have))
             })
             .collect())
     }
@@ -967,7 +991,7 @@ impl<M: Machine> Containers<M> {
 
     /// The container `was`, started again, or a new one in its place.
     fn start(&mut self, r: &Rendered, was: Option<&Have>) -> Result<(), String> {
-        let same = was.is_some_and(|c| c.revision == r.revision);
+        let same = was.is_some_and(|c| c.revision == r.revision && !c.lost);
         if same && self.podman(&["start", &r.name]).is_ok() {
             return Ok(());
         }

@@ -69,6 +69,8 @@ struct World {
     /// Images that start an init process themselves, and a podman without one.
     inits: BTreeSet<String>,
     no_init: bool,
+    /// Processes that ended with nobody there to tell podman.
+    dead: BTreeSet<usize>,
     /// Images for another processor.
     foreign: BTreeSet<String>,
     controllers: Vec<String>,
@@ -186,7 +188,7 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
                 .iter()
                 .map(|(n, b)| {
                     let state = if b.running { "running" } else { "exited" };
-                    json!({"Names": [n], "Labels": b.labels, "State": state, "Id": "x"})
+                    json!({"Names": [n], "Labels": b.labels, "State": state, "Id": "x", "Pid": b.born})
                 })
                 .chain(half)
                 .collect();
@@ -379,6 +381,9 @@ impl Machine for Fake {
     }
     fn free_at(&mut self, _: &str) -> Option<u64> {
         None
+    }
+    fn alive(&self, pid: u32) -> bool {
+        !self.0.borrow().dead.contains(&(pid as usize))
     }
     fn layers(&mut self, image: &str, _: &str) -> Result<Vec<Layer>, String> {
         let size = self.0.borrow().sizes.get(image).cloned().unwrap_or(Ok(1))?;
@@ -1856,6 +1861,22 @@ fn a_disk_that_fills_under_what_runs_is_said_and_forgotten() {
     assert!(now.apps[0].runs[0].running && !now.well());
     f.0.borrow_mut().here = None;
     assert_eq!(report(&mut r, None).problem, None);
+}
+
+/// Podman still says it runs, and starting it does nothing: it is made anew.
+#[test]
+fn a_part_whose_process_is_gone_is_seen_and_made_again() {
+    let f = one_runs(|_| {});
+    let mut r = f.runner();
+    r.keep().unwrap();
+    assert!(!r.ended());
+    let was = f.born("daedalus-a.web");
+    f.0.borrow_mut().dead.insert(was);
+    assert!(r.ended());
+    assert!(!report(&mut r, None).apps[0].runs[0].running);
+    r.keep().unwrap();
+    assert!(f.born("daedalus-a.web") > was);
+    assert!(report(&mut r, None).well() && !r.ended());
 }
 
 /// One that cannot start is said and tried again; the others are up at once.
