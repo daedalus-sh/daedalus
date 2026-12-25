@@ -41,7 +41,7 @@ def up():
 
 
 def podman(words):
-    return (f"cd / && setpriv --reuid={WHO} --regid={WHO} --clear-groups env HOME={APPS_HOME} "
+    return (f"cd / && setpriv --reuid={WHO} --regid={WHO} --clear-groups env USER={WHO} HOME={APPS_HOME} "
             f"XDG_RUNTIME_DIR=/run/user/$(id -u {WHO}) podman {words}")
 
 

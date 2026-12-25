@@ -35,7 +35,7 @@ use daedalus_plan::document::{
 use daedalus_plan::places::{self, Found, Place, Places};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// A `podman` that only reads or starts something.
 const QUICK: Duration = Duration::from_secs(120);
@@ -51,6 +51,11 @@ const ANSWERS: &str = include_str!("../../../../nix/lib/plan/assets/answers.sh")
 const OWN_INITS: &str = include_str!("../../../../nix/lib/plan/assets/own-inits");
 /// Restarted this often while it is waited for, it is not going to stay up.
 const RESTARTS: u32 = 3;
+/// A part that ended this often in `WITHIN` is left alone for `PAUSE`:
+/// podman starts it again the moment it ends, several times a second.
+const CRASHES: usize = 5;
+const WITHIN: Duration = Duration::from_secs(300);
+const PAUSE: Duration = Duration::from_secs(60);
 
 /// What the machine offers once it can run containers at all.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -116,6 +121,9 @@ pub trait Machine {
     }
     /// What is at `path`, no symlink followed.
     fn look(&mut self, path: &str) -> Look;
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
     /// Whether the process a container is still is there, where it can be seen.
     fn alive(&self, _pid: u32) -> bool {
         true
@@ -188,6 +196,8 @@ pub struct Containers<M> {
     pub waiting: BTreeMap<String, String>,
     /// The processes of the parts that ran at the last look.
     pids: Vec<u32>,
+    /// How often each container ended lately.
+    crashes: BTreeMap<String, Crashes>,
 }
 
 /// A container as `podman ps --format json` has it.
@@ -200,6 +210,35 @@ struct Listed {
     state: String,
     #[serde(default)]
     pid: u32,
+    #[serde(default)]
+    restarts: u32,
+}
+
+#[derive(Default)]
+struct Crashes {
+    /// Podman's own count at the last look.
+    seen: Option<u32>,
+    at: Vec<Instant>,
+    held: Option<Instant>,
+}
+
+impl Crashes {
+    fn count(&mut self, restarts: u32, now: Instant) {
+        let new = restarts.saturating_sub(self.seen.unwrap_or(restarts));
+        self.seen = Some(restarts);
+        let new = (new as usize).min(CRASHES);
+        self.at.extend(std::iter::repeat_n(now, new));
+    }
+
+    /// Whether it is left alone now.
+    fn held(&mut self, now: Instant) -> bool {
+        self.at.retain(|at| now.duration_since(*at) < WITHIN);
+        if self.at.len() >= CRASHES {
+            self.at.clear();
+            self.held = Some(now + PAUSE);
+        }
+        self.held.is_some_and(|until| now < until)
+    }
 }
 
 #[derive(Deserialize)]
@@ -274,6 +313,7 @@ impl<M: Machine> Containers<M> {
             checked: None,
             waiting: BTreeMap::new(),
             pids: Vec::new(),
+            crashes: BTreeMap::new(),
         }
     }
 
@@ -311,7 +351,8 @@ impl<M: Machine> Containers<M> {
         let text = self.podman(&["ps", "--all", "--external", "--format=json"])?;
         let all: Option<Vec<Listed>> =
             serde_json::from_str(&text).map_err(|e| format!("podman ps answered: {e}"))?;
-        let (m, pids) = (&mut self.m, &mut self.pids);
+        let (m, pids, crashes) = (&mut self.m, &mut self.pids, &mut self.crashes);
+        let now = m.now();
         pids.clear();
         Ok(all
             .unwrap_or_default()
@@ -324,6 +365,10 @@ impl<M: Machine> Containers<M> {
                 // Without its helper beside it nobody tells podman of its end.
                 let said = c.state == "running";
                 let running = said && m.alive(c.pid);
+                if ours {
+                    let all = crashes.entry(name.clone()).or_default();
+                    all.count(c.restarts, now);
+                }
                 if ours && running {
                     pids.push(c.pid);
                 }
@@ -880,9 +925,17 @@ impl<M: Machine> Containers<M> {
     /// Nothing the plan does not name is removed here (`prune`). A part that
     /// starts after another one is waited for with `wait`; without, it is left
     /// for the next look, so no app is held up by another.
-    fn up(&mut self, plan: &Plan, wait: bool) -> Result<BTreeSet<(String, String)>, String> {
+    pub(super) fn up(
+        &mut self,
+        plan: &Plan,
+        wait: bool,
+    ) -> Result<BTreeSet<(String, String)>, String> {
         let mut touched = BTreeSet::new();
         let mut todo = Vec::new();
+        if wait {
+            // A person asks for it now.
+            self.crashes.clear();
+        }
         self.set_ports(plan)?;
         self.save()?;
         let have = self.containers(&plan.machine)?;
@@ -935,7 +988,19 @@ impl<M: Machine> Containers<M> {
                 if was.is_some_and(|c| !c.ours) {
                     return Err(format!("the container {} was not made here", r.name));
                 }
-                if was.is_some_and(|c| c.revision == r.revision && c.running) {
+                let runs = was.is_some_and(|c| c.running);
+                let now = self.m.now();
+                if (self.crashes.get_mut(&r.name)).is_some_and(|all| all.held(now)) {
+                    let why = format!(
+                        "Its part \"{name}\" keeps stopping. It is tried again every minute."
+                    );
+                    self.waiting.insert(id.clone(), why);
+                    if runs {
+                        self.m.podman(&words(&["stop", &r.name]), None, STOP)?;
+                    }
+                    continue;
+                }
+                if runs && was.is_some_and(|c| c.revision == r.revision) {
                     continue;
                 }
                 todo.push((id.clone(), name, r));
@@ -966,6 +1031,11 @@ impl<M: Machine> Containers<M> {
                     left.push((id, name, r));
                     continue;
                 }
+                if have.contains_key(&r.name) {
+                    // It ended, and podman did not start it.
+                    let all = self.crashes.entry(r.name.clone()).or_default();
+                    all.at.push(self.m.now());
+                }
                 touched.insert((id, name));
                 waited = Duration::ZERO;
             }
@@ -974,7 +1044,9 @@ impl<M: Machine> Containers<M> {
             };
             if !wait {
                 let words = |(id, held)| (id, format!("Not all of it runs yet: {held}."));
-                self.waiting.extend(why.into_iter().map(words));
+                for (id, held) in why.into_iter().map(words) {
+                    self.waiting.entry(id).or_insert(held);
+                }
                 return failed.map_or(Ok(touched), Err);
             }
             if self.m.stopping() {

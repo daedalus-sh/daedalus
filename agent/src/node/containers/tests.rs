@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 /// The runner as the orders ask it, in a process of its own: for the tests of
 /// the line alone, and built where those are.
@@ -71,6 +72,9 @@ struct World {
     no_init: bool,
     /// Processes that ended with nobody there to tell podman.
     dead: BTreeSet<usize>,
+    /// How often podman started each again, and how much later it is.
+    again: BTreeMap<String, u32>,
+    later: u64,
     /// Images for another processor.
     foreign: BTreeSet<String>,
     controllers: Vec<String>,
@@ -188,7 +192,7 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
                 .iter()
                 .map(|(n, b)| {
                     let state = if b.running { "running" } else { "exited" };
-                    json!({"Names": [n], "Labels": b.labels, "State": state, "Id": "x", "Pid": b.born})
+                    json!({"Names": [n], "Labels": b.labels, "State": state, "Id": "x", "Pid": b.born, "Restarts": w.again.get(n).copied().unwrap_or(0)})
                 })
                 .chain(half)
                 .collect();
@@ -381,6 +385,9 @@ impl Machine for Fake {
     }
     fn free_at(&mut self, _: &str) -> Option<u64> {
         None
+    }
+    fn now(&self) -> Instant {
+        Instant::now() + Duration::from_secs(self.0.borrow().later)
     }
     fn alive(&self, pid: u32) -> bool {
         !self.0.borrow().dead.contains(&(pid as usize))
@@ -1877,6 +1884,48 @@ fn a_part_whose_process_is_gone_is_seen_and_made_again() {
     r.keep().unwrap();
     assert!(f.born("daedalus-a.web") > was);
     assert!(report(&mut r, None).well() && !r.ended());
+}
+
+#[test]
+fn a_part_that_keeps_crashing_rests_between_tries_and_is_said() {
+    let f = Fake::new();
+    let two = plan(&[("a", app("a", '1')), ("b", app("b", '2'))]);
+    run(&f, &two).unwrap();
+    let web = "daedalus-a.web";
+    let podman_did = |times| {
+        f.0.borrow_mut().again.insert(web.into(), times);
+    };
+    // Counted from what it was when the agent came.
+    podman_did(100);
+    let mut r = f.runner();
+    r.keep().unwrap();
+    // A few times is not all the time.
+    podman_did(104);
+    r.keep().unwrap();
+    assert!(r.waiting.is_empty() && f.running().len() == 2);
+    f.0.borrow_mut().later = 299;
+    podman_did(105);
+    r.keep().unwrap();
+    assert!(r.waiting["a"].contains("keeps stopping"), "{:?}", r.waiting);
+    assert_eq!(f.running().keys().collect::<Vec<_>>(), ["daedalus-b.web"]);
+    f.0.borrow_mut().later = 350;
+    r.keep().unwrap();
+    assert!(!f.running().contains_key(web));
+    f.0.borrow_mut().later = 360;
+    r.keep().unwrap();
+    assert!(r.waiting.is_empty() && f.running().contains_key(web));
+    // One podman does not start itself is counted by the starts here.
+    let stop = || f.0.borrow_mut().boxes.get_mut(web).unwrap().running = false;
+    for _ in 0..4 {
+        stop();
+        r.keep().unwrap();
+    }
+    stop();
+    r.keep().unwrap();
+    assert!(r.waiting.contains_key("a") && !f.running().contains_key(web));
+    // Asked for by a person, it is started at once.
+    r.up(&two, true).unwrap();
+    assert!(f.running().contains_key(web));
 }
 
 /// One that cannot start is said and tried again; the others are up at once.
