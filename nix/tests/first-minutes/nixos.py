@@ -54,12 +54,8 @@ with subtest("an app is picked, and its controller dies at once"):
     browse("pictures", "/tmp/server-start", **OVER)
     for look in ["wide-light", "wide-dark", "narrow-light", "narrow-dark"]:
         server.copy_from_machine(f"/tmp/server-start-{look}.png", "pictures")
-    # The Apply keeps the settings once it has looked at what runs.
-    server.wait_until_succeeds("git -c safe.directory=/etc/nixos -C /etc/nixos log --format=%s | grep -c . | grep -x 2", timeout=120)
-    log = on(server, USER, "git -C /etc/nixos log --format=%s")
-    print("LOG", log)
-    print("LISTENS " + server.succeed("ss -Hltn | awk '{print $4}' | sort | tr '\\n' ' '"))
-    assert len(log.strip().split("\n")) == 2, log
+    settings = json.loads(server.succeed("cat /etc/nixos/site/modules.json"))
+    assert settings["modules"][APP]["enabled"] is True, settings
 
 with subtest("the app answers nobody but Daedalus"):
     port = server.succeed("ss -Hltn | grep -o '127.0.0.1:181[0-9]*'").strip()
