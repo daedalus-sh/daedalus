@@ -247,12 +247,15 @@ pub(super) struct Fetched {
     pub(super) body: Vec<u8>,
     pub(super) more: bool,
     pub(super) backoff: Option<u64>,
+    /// Answered from the repository's new name (`super::moved`).
+    pub(super) moved: bool,
 }
 struct Https;
 impl Net for Https {
     fn fetch(&self, url: &str, timeout: Duration) -> Result<Fetched, Failure> {
         let (response, more, backoff) = get(url, timeout)?;
         Ok(Fetched {
+            moved: super::was_moved(&response),
             body: bounded(response.into_reader())?,
             more,
             backoff,
@@ -580,7 +583,8 @@ impl Live {
             .get(&source.cache_key(), &self.now, || {
                 let page: Result<Page, Failure> = source.window(|number| {
                     let fetched = self.fetch(&source.page_url(number), deadline)?;
-                    let mut page = source.decode(&fetched.body[..], fetched.more)?;
+                    let mut page =
+                        source.decode_from(&fetched.body[..], fetched.more, fetched.moved)?;
                     page.backoff = fetched.backoff;
                     Ok(page)
                 });

@@ -251,6 +251,7 @@ pub(super) fn get(url: &str, timeout: Duration, token: &str) -> Result<Fetched, 
             .max(60)
     });
     Ok(Fetched {
+        moved: super::super::was_moved(&response),
         body: bounded(response.into_reader()).map_err(Refusal::Failed)?,
         more,
         backoff,
@@ -482,6 +483,7 @@ mod tests {
                 body: b"[]".to_vec(),
                 more: false,
                 backoff: None,
+                moved: false,
             })
         }
         fn fetch_as(&self, url: &str, _t: Duration, token: &str) -> Result<Fetched, Refusal> {
@@ -493,6 +495,7 @@ mod tests {
                     body: b"[]".to_vec(),
                     more: false,
                     backoff: None,
+                    moved: false,
                 }),
                 401 => Err(Refusal::Unauthorized),
                 s => Err(Refusal::Failed(Failure::Quota(s))),

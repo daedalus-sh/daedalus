@@ -80,6 +80,7 @@ impl Net for Recorded {
             body,
             more: false,
             backoff: None,
+            moved: false,
         })
     }
 }

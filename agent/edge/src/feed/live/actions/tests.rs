@@ -46,6 +46,7 @@ impl Net for Arc<GitHub> {
                 body: body.into_bytes(),
                 more: false,
                 backoff: None,
+                moved: false,
             })
     }
     fn actions(&self, url: &str, _: Duration, token: &str) -> Result<Answered, Failure> {

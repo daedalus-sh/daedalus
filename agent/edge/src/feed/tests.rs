@@ -406,3 +406,25 @@ fn a_renamed_repository_is_followed_once_and_only_inside_github_s_api() {
         assert_eq!(moved(old, 301, Some(elsewhere)), None);
     }
 }
+
+#[test]
+fn a_renamed_repository_s_releases_are_told_under_the_name_asked_for() {
+    let alloy = source("alloy").unwrap();
+    let renamed = ROW.replace(
+        "https://github.com/grafana/alloy/",
+        "https://github.com/new/name/",
+    );
+    assert_ne!(renamed, ROW);
+    // From the old name's own address, another project's rows are refused.
+    assert!(alloy.decode(renamed.as_bytes(), false).is_err());
+    let page = alloy.decode_from(renamed.as_bytes(), false, true).unwrap();
+    let same = alloy.decode(ROW.as_bytes(), false).unwrap();
+    assert_eq!(page.releases[0].html_url, same.releases[0].html_url);
+    let elsewhere = ROW.replace(
+        "https://github.com/grafana/alloy/",
+        "https://example.org/a/b/",
+    );
+    assert!(alloy
+        .decode_from(elsewhere.as_bytes(), false, true)
+        .is_err());
+}

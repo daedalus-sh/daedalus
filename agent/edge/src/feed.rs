@@ -77,6 +77,13 @@ enum Failure {
 }
 impl Source {
     fn decode(&self, reader: impl Read, more: bool) -> Result<Page, Failure> {
+        self.decode_from(reader, more, false)
+    }
+
+    /// `moved`: GitHub answered from the repository's new name, so its rows
+    /// carry that one. They are told under the name asked for, which GitHub
+    /// forwards, and every check stays as strict as for any other answer.
+    fn decode_from(&self, reader: impl Read, more: bool, moved: bool) -> Result<Page, Failure> {
         let bytes = bounded(reader)?;
         let mut rows: Vec<Release> = match self.kind {
             Kind::Python => return Self::python(&bytes),
@@ -96,6 +103,19 @@ impl Source {
             Kind::Releases => serde_json::from_slice(&bytes).map_err(|_| Failure::Invalid)?,
             Kind::Postgres => return Err(Failure::Invalid),
         };
+        if moved {
+            for row in &mut rows {
+                let tag = row
+                    .html_url
+                    .strip_prefix("https://github.com/")
+                    .and_then(|page| page.split_once("/releases/tag/"))
+                    .filter(|(repo, _)| valid_repo(repo))
+                    .map(|(_, tag)| tag.to_owned());
+                if let Some(tag) = tag {
+                    row.html_url = format!("https://github.com/{}/releases/tag/{tag}", self.repo);
+                }
+            }
+        }
         self.validate(&rows, self.page_size())?;
         let more = more || rows.len() == self.page_size();
         rows.retain(|r| !r.draft);
@@ -248,7 +268,8 @@ impl Source {
     fn fetch_page(&self, number: u8, timeout: Duration) -> Result<Page, Failure> {
         let url = self.page_url(number);
         let (response, more, backoff) = get(&url, timeout)?;
-        let mut page = self.decode(response.into_reader(), more)?;
+        let moved = was_moved(&response);
+        let mut page = self.decode_from(response.into_reader(), more, moved)?;
         page.backoff = backoff;
         Ok(page)
     }
@@ -282,11 +303,16 @@ fn accept(url: &str) -> &'static str {
     }
 }
 
+const REPOSITORIES: &str = "https://api.github.com/repositories/";
+/// Whether an answer came through `moved`.
+fn was_moved(response: &ureq::Response) -> bool {
+    response.get_url().starts_with(REPOSITORIES)
+}
+
 /// Where GitHub's API says a repository lives now: it answers a renamed one's
 /// old name with the repository's number, on the same host. The one redirect
 /// these readers follow, and once.
 fn moved(asked: &str, status: u16, location: Option<&str>) -> Option<String> {
-    const REPOSITORIES: &str = "https://api.github.com/repositories/";
     (status == 301 && asked.starts_with("https://api.github.com/repos/"))
         .then_some(location?)
         .filter(|l| l.starts_with(REPOSITORIES))
