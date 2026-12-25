@@ -566,6 +566,8 @@ let
   # Written into config.toml so the agent and the scrape below agree.
   inherit (config.fleet.daedalus) statusPort;
 
+  # Without a domain nobody else can look its name up.
+  calledAt = if config.fleet.noDomain then config.fleet.lanIp else config.fleet.wanHost;
   configFile = (pkgs.formats.toml { }).generate "daedalus-agent-controller.toml" {
     holds = [
       "settings"
@@ -589,7 +591,7 @@ let
       # container's connections arrive at (pasta's host alias), and the
       # upgrade guard's checks dial.
       metrics_listen = "${config.fleet.lanIp}:${toString statusPort}";
-      advertise = [ "${config.fleet.wanHost}:${toString port}" ];
+      advertise = [ "${calledAt}:${toString port}" ];
     }
     // {
       # The update family in the store (updates-plan.nix): `updates.*`, and
@@ -599,7 +601,7 @@ let
     // lib.optionalAttrs sessionHost.enable {
       # The session host (session-host.nix).
       session_host = {
-        address = "${config.fleet.wanHost}:${toString sessionHost.port}";
+        address = "${calledAt}:${toString sessionHost.port}";
         allow_list = sessionHost.allowList;
         status_file = sessionHost.statusFile;
         config = sessionHost.configFile;
