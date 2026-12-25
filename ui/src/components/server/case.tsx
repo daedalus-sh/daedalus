@@ -16,7 +16,7 @@ export function Case() {
         src={box.src}
         width={box.width}
         height={box.height}
-        alt="The server"
+        alt="Your home"
         className={cn(MACHINE, 'h-auto max-h-[304px] object-contain')}
       />
     )

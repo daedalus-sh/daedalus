@@ -22,7 +22,7 @@ import { State } from '../overview'
 
 function targetWords(t: Target, names: Map<string, string>): string {
   if (t.machine === 'outside') return `${t.model === '*' ? 'Any model' : t.model}, from outside`
-  return `${t.model} on ${t.machine === 'box' ? 'the server' : (names.get(t.machine) ?? t.machine)}`
+  return `${t.model} on ${t.machine === 'box' ? 'your home' : (names.get(t.machine) ?? t.machine)}`
 }
 
 const STATE: Record<AliasState, { dot: DotState; words: string }> = {
@@ -86,7 +86,7 @@ export function AliasRow({
       v:
         serving === null || serving.reportedAt === null ? (
           serving?.machine === 'box' ? (
-            'It is the server'
+            'It is your home'
           ) : (
             'Never'
           )

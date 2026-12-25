@@ -97,7 +97,7 @@ export function Install({ controller }: { controller: ControllerView }) {
       </fieldset>
       {pinned === null && (
         <Wrong>
-          The server does not say where devices reach it
+          Your home does not say where phones and computers reach it
           {controller.reachable ? '' : ` (${controller.error})`}, so a computer cannot join now.
         </Wrong>
       )}
@@ -116,8 +116,8 @@ export function Install({ controller }: { controller: ControllerView }) {
       {pinned !== null && (
         <Fold title="Daedalus is installed there already" className="text-muted-foreground">
           <div className="mt-2 flex flex-col gap-3">
-            <p className="m-0">Open it and paste the server’s key:</p>
-            <CopyLine command={pinned.fingerprint} label="server’s key" />
+            <p className="m-0">Open it and paste your home’s key:</p>
+            <CopyLine command={pinned.fingerprint} label="home’s key" />
             {pairLine !== undefined && (
               <>
                 <p className="m-0">Or run this in {pairLine.where}:</p>

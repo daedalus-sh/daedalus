@@ -7,7 +7,7 @@ import { fetchMachinesFn } from '../server/nodes'
 
 // Every device: the server, the computers and phones with Daedalus, and a phone's watch.
 
-export const Route = createFileRoute('/devices/')({
+export const Route = createFileRoute('/computers/')({
   loader: async () => ({
     // Asked of every computer, so it comes after the page.
     machines: fetchMachinesFn(),

@@ -128,8 +128,8 @@ function ActivityBoard({ m, owner }: { m: Mailbox; owner: string | null }) {
         </>
       )}
       <p className={FOOT}>
-        All Mail by the day each message arrived, by the server&rsquo;s own clock. Sent is mail from
-        one of the account&rsquo;s own addresses.
+        All Mail by the day each message arrived, by your home’s own clock. Sent is mail from one of
+        the account&rsquo;s own addresses.
       </p>
     </Board>
   )

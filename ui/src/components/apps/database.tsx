@@ -93,7 +93,7 @@ export function Database({
           <Facts
             list
             rows={[
-              { k: 'Server', v: 'The shared Postgres' },
+              { k: 'Where', v: 'The shared Postgres' },
               { k: 'Database', v: <code>{app.name}</code> },
               { k: 'User', v: <code>{app.name}</code> },
               { k: 'Address', v: <code>pg:5432</code> },

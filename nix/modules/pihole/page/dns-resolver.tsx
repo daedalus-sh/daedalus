@@ -108,7 +108,7 @@ export function ResolverView({
                       </span>
                     ),
                 },
-                { k: 'Devices asking now', v: num(d.clients.active) },
+                { k: 'Asking now', v: num(d.clients.active) },
               ]}
             />
             <p className="explain">
@@ -138,7 +138,7 @@ const KIND: Record<string, string> = {
   AAAA: 'New address',
   PTR: 'Whose address',
   HTTPS: 'Web page',
-  SRV: 'Where a service is',
+  SRV: 'Where an app is',
   TXT: 'Text',
   SOA: 'Who decides',
   NS: 'Who answers',

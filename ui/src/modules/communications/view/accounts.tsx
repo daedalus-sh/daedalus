@@ -52,7 +52,7 @@ export function AccountsBoard({ report }: { report: BridgeReport }) {
           {report.error !== null
             ? `The status file could not be read: ${report.error}`
             : s === null
-              ? 'Bridge has written no status since the server started.'
+              ? 'Bridge has written no status since your home started.'
               : 'Bridge has been silent for over two minutes: the container is down or restarting.'}
         </p>
       ) : s?.phase === 'starting' && users.length === 0 ? (
@@ -67,9 +67,9 @@ export function AccountsBoard({ report }: { report: BridgeReport }) {
         </ul>
       )}
       <p className={FOOT}>
-        Each account is one Proton login, served to mail clients on this server over IMAP and SMTP.
-        A signed-out or locked account serves nothing until it signs in again, from a terminal on
-        the server: <span className={MONO}>sudo proton-bridge-cli</span>, then{' '}
+        Each account is one Proton login, served to mail clients on the home computer over IMAP and
+        SMTP. A signed-out or locked account serves nothing until it signs in again, from a terminal
+        on your home: <span className={MONO}>sudo proton-bridge-cli</span>, then{' '}
         <span className={MONO}>login</span>. Storage is the account&rsquo;s quota at Proton; a full
         one refuses new mail.
       </p>

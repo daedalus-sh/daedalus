@@ -219,7 +219,7 @@ function LatelyTable({ f }: { f: ArrFacts }) {
       title="Lately"
       foot={
         <p className={FOOT}>
-          Only failures are coloured. A grab and an import are the machine working, and colouring
+          Only failures are coloured. A grab and an import are the computer working, and colouring
           those would bury the two events that mean somebody has to look.
         </p>
       }

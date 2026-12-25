@@ -5,7 +5,7 @@ import { AddButton } from '../components/access/people'
 import { HAS_SESSION } from '../components/in-browser'
 import { later } from '../components/later'
 import { Measure } from '../components/page'
-import { ServerPage } from '../components/parts'
+import { PlacePage } from '../components/parts'
 import { PlaceHead } from '../components/place-head'
 import { SiteDiff } from '../components/settings/site-diff'
 import { useGithubLanding } from '../components/settings/use-github-landing'
@@ -196,7 +196,7 @@ function SettingsPage() {
     </>
   )
   // Two of these tabs are pages of the Server place, with its head and its width.
-  if (placeOf(page)[0].id === 'server') return <ServerPage page={page}>{body}</ServerPage>
+  if (placeOf(page)[0].id === 'here') return <PlacePage page={page}>{body}</PlacePage>
   return (
     <div>
       <PlaceHead

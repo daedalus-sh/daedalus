@@ -124,7 +124,7 @@ export function HostView({ d }: { d: Host }) {
         <Section
           title="The system"
           aside={
-            <AllLink to={{ to: '/server/$page', params: { page: 'nixos' } }}>
+            <AllLink to={{ to: '/computers/home/$page', params: { page: 'nixos' } }}>
               Restart, or go back
             </AllLink>
           }

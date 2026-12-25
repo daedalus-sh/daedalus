@@ -82,7 +82,7 @@ function Computers({ d }: { d: Runners }) {
       title="Your computers"
       aside={
         <Link
-          to="/devices/roles"
+          to="/computers/roles"
           className="relative font-medium text-muted-foreground no-underline before:absolute before:-inset-x-2 before:-inset-y-3 hover:text-foreground hover:no-underline"
         >
           Turn on or off

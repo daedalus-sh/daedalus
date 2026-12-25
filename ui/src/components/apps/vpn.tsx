@@ -32,7 +32,7 @@ export function Vpn({
     <>
       <StatStrip>
         <Stat
-          label="Tunnel"
+          label="VPN"
           value={data.up === null ? 'Not known' : data.up ? 'Connected' : 'Down'}
           tone={data.up === null ? 'warn' : data.up ? 'ok' : 'bad'}
           sub={
@@ -57,7 +57,7 @@ export function Vpn({
           <Facts
             list
             rows={[
-              { k: 'Tunnel', v: <code>{app.egressContainer}</code> },
+              { k: 'VPN', v: <code>{app.egressContainer}</code> },
               { k: 'Port kept for it', v: <code>{app.egressHostPort ?? DASH}</code> },
               { k: 'Measured as', v: <code>{app.egressContainer}</code> },
             ]}
@@ -77,13 +77,13 @@ export function Vpn({
           <Facts
             list
             rows={[
-              { k: 'What it sends', v: 'Through the tunnel' },
-              { k: 'Tunnel down', v: 'The app is offline' },
-              { k: 'Names (DNS)', v: 'Looked up in the tunnel' },
+              { k: 'What it sends', v: 'Through the VPN' },
+              { k: 'VPN down', v: 'The app is offline' },
+              { k: 'Names (DNS)', v: 'Looked up in the VPN' },
             ]}
           />
           <p className={FOOT}>
-            If the tunnel drops, the app loses the network rather than falling back to the house
+            If the VPN drops, the app loses the network rather than falling back to the house
             connection. That is the point of borrowing the namespace instead of routing.
           </p>
         </Board>

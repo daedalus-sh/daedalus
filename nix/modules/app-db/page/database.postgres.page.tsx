@@ -117,7 +117,7 @@ function PostgresView({ d }: { d: Postgres }) {
             source: { unit: 'app-db-bootstrap.service' },
             label: 'Setting up a database',
             role: 'makes the database and the key of an app',
-            note: 'Materialises one role, one database and one env file per fleet.appDatabases entry, generating the password on the box rather than in the store. An app that suddenly cannot connect after being declared is usually this not having run. Every tenant is ordered after it, and after podman-pg itself, so a mass restart re-queues them.',
+            note: 'Materialises one role, one database and one env file per fleet.appDatabases entry, generating the password on the home computer rather than in the store. An app that suddenly cannot connect after being declared is usually this not having run. Every tenant is ordered after it, and after podman-pg itself, so a mass restart re-queues them.',
           },
           ...(d.mcp === null
             ? []
@@ -132,13 +132,13 @@ function PostgresView({ d }: { d: Postgres }) {
                   source: { unit: 'app-db-mcp-dsn.service' },
                   label: 'Its connection',
                   role: 'gives it the address and the key',
-                  note: 'Renders the connection string from the password the role unit minted, before the server starts. A server that cannot sign in after a rotation needs a restart: this runs again first.',
+                  note: 'Renders the connection string from the password the role unit minted, before the tool server starts. A tool server that cannot sign in after a rotation needs a restart: this runs again first.',
                 },
                 {
                   source: { unit: 'app-db-claude-ro.service' },
                   label: 'Read-only role',
                   role: 'says what it may read',
-                  note: 'Mints the role’s password on the box the first time, then grants read on everything and CONNECT on every database but a private app’s. A database created since its last run is not readable until it runs again.',
+                  note: 'Mints the role’s password on the home computer the first time, then grants read on everything and CONNECT on every database but a private app’s. A database created since its last run is not readable until it runs again.',
                 },
               ]),
         ]}

@@ -92,7 +92,7 @@ export function ShotterView({ data }: { data: ShotterTab }) {
         foot={
           <p className="explain">
             The browser comes inside the image of Playwright, so this is the whole story of a new
-            version. Two values move together in the file of this module,{' '}
+            version. Two values move together in the file of this app,{' '}
             <span className={MONO}>playwrightVersion</span> and{' '}
             <span className={MONO}>playwrightDigest</span>, and the next Apply builds it anew.
           </p>
@@ -154,7 +154,8 @@ function Latest({ latest }: { latest: ShotterTab['shotter']['latest'] }) {
         )}
         <p className="explain">
           One long page in pieces, each as tall as a screen. Everything of a run, also what the page
-          asked for, is shown by <span className={MONO}>shot show {latest.id}</span> on the server.
+          asked for, is shown by <span className={MONO}>shot show {latest.id}</span> on the home
+          computer.
         </p>
       </div>
     </Section>

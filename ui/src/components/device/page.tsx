@@ -105,7 +105,7 @@ export function Frame({
 const TITLE: Record<DeviceTab, (os: string) => string> = {
   overview: () => '',
   work: () => 'Work',
-  machine: () => 'Machine',
+  machine: () => 'Details',
   software: (os) => (os === 'ipados' ? 'iPadOS' : 'iOS'),
   log: () => 'Log',
   settings: () => 'Settings',
@@ -216,10 +216,10 @@ function Computers({ here, name, os, server, claude, ...shown }: OwnProps & { he
   const link = linkWords(c)
   const letIn = c.device === null && !c.controller && tab === 'overview' && (
     <section className="mb-10 max-w-[34rem] rounded-2xl bg-raised p-5" data-place="device/let in">
-      <h2 className="m-0 mb-1 text-detail">See your server here</h2>
+      <h2 className="m-0 mb-1 text-detail">See your home here</h2>
       <p className="m-0 mb-4 text-ui text-muted-foreground">
         Until you sign in, this app shows only this computer. Sign in once, in the browser, and
-        Home, Apps and your other devices open here too.
+        Home, Apps and your other phones and computers open here too.
       </p>
       <JoinForm here={here} />
     </section>
@@ -246,8 +246,7 @@ function Computers({ here, name, os, server, claude, ...shown }: OwnProps & { he
           </div>
         ) : (
           <Nothing>
-            This page waits for Daedalus’s service on this computer. The log and the settings still
-            work.
+            This page waits for Daedalus on this computer. The log and the settings still work.
           </Nothing>
         )}
       </Frame>

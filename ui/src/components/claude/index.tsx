@@ -117,7 +117,7 @@ function ClaudeHead({ data, verdict }: { data: ClaudeData; verdict: Verdict }) {
       verdict={{ label: verdict.label, tone: verdict.tone }}
       compare={[
         {
-          k: 'Server reports',
+          k: 'Remote Control reports',
           v: facts.remote.version,
           note: 'printed at start by the running process, not the pin',
         },
@@ -137,8 +137,8 @@ function ClaudeHead({ data, verdict }: { data: ClaudeData; verdict: Verdict }) {
       ]}
       lede={
         <>
-          Always on, so a session on this server can be started from claude.ai/code or a phone at
-          any time.
+          Always on, so a session on the home computer can be started from claude.ai/code or a phone
+          at any time.
         </>
       }
       state={
@@ -182,7 +182,7 @@ function ClaudeStats({ data, live }: { data: ClaudeData; live: number }) {
   return (
     <StatStrip>
       <Stat
-        label="Server"
+        label="Remote Control"
         value={up ? 'Running' : text(facts.server.state)}
         tone={up ? undefined : data.reporting ? 'bad' : 'muted'}
         sub={
@@ -190,7 +190,7 @@ function ClaudeStats({ data, live }: { data: ClaudeData; live: number }) {
             ? undefined
             : `For ${duration((now - facts.server.startedAt) / 1000)}`
         }
-        title="The controller's report on its daedalus-claude-rc unit."
+        title="Daedalus's report on its daedalus-claude-rc unit."
       />
       <Stat
         label="Sessions"
@@ -200,7 +200,7 @@ function ClaudeStats({ data, live }: { data: ClaudeData; live: number }) {
             ? 'Connected now'
             : `Of ${num(facts.remote.max_sessions)}`
         }
-        title="Session processes alive right now, not sessions this server has ever served."
+        title="Session processes alive right now, not sessions ever served."
       />
       <Stat
         label="Lost the line"
@@ -246,9 +246,9 @@ function ClaudeReleases({ gap, note }: { gap: VersionGap; note: string }) {
             native install nothing reverts. <b>Update Claude Code</b> above is the supported move:
             it pins the release manifest in the engine, signature-checked, and rebuilds onto it. The
             weekly <span className={MONO}>flake-autoupgrade.timer</span> gets there on its own
-            whenever nixpkgs does. A rebuild restarts the controller, not the server: the server is
-            a user unit of its own, so a switch never ends a session — and so it keeps running the
-            old binary until a reboot or the restart above.
+            whenever nixpkgs does. A rebuild restarts Daedalus, not Remote Control, which is a user
+            unit of its own, so a switch never ends a session — and so it keeps running the old
+            binary until a reboot or the restart above.
           </p>
           {note !== '' && <p className={CAPTION}>{note}</p>}
         </>
@@ -267,17 +267,17 @@ function RemoteControlLogs() {
           source: { unit: 'claude-mcp-json.service' },
           label: 'MCP config',
           role: 'what writes the sessions’ .mcp.json',
-          note: 'Renders the MCP servers every session on the server starts with: your encrypted file, plus the gateway servers modules declare, each with a key made here. A server missing from a new session is usually this unit having failed, which leaves the previous file in place.',
+          note: 'Renders the MCP servers every session on the home computer starts with: your encrypted file, plus the gateway tools apps declare, each with a key made here. One missing from a new session is usually this unit having failed, which leaves the previous file in place.',
         },
       ]}
       foot={
         <p className={FOOT}>
-          The server's log file, which is mostly not events: every remote session writes its
+          Remote Control's log file, which is mostly not events: every remote session writes its
           stream-json transcript to the same output, so a search here is searching transcripts as
-          well as the server's own lines. The shipper drops what tools returned and the status box's
-          repaint; the file on the box keeps everything. The Connection board above is the filtered
-          view: the server's lines are the ones prefixed <span className={MONO}>[HH:MM:SS]</span>,
-          which a transcript line cannot be.
+          well as its own lines. The shipper drops what tools returned and the status box's repaint;
+          the file itself keeps everything. The Connection board above is the filtered view: its own
+          lines are the ones prefixed <span className={MONO}>[HH:MM:SS]</span>, which a transcript
+          line cannot be.
         </p>
       }
     />

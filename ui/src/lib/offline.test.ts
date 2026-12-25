@@ -92,7 +92,7 @@ describe('an app without its server', () => {
   it('a read that is not kept says why', async () => {
     await bootstrap()
     gone('offline')
-    await expect(list()).rejects.toMatchObject({ code: 'away', message: 'This device is offline.' })
+    await expect(list()).rejects.toMatchObject({ code: 'away', message: 'You are offline.' })
   })
 
   it('refuses a change without sending it, and sends none later', async () => {

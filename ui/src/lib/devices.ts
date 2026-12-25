@@ -22,7 +22,7 @@ const COMPUTER: Item[] = [
   { id: 'work', label: 'Work', words: 'claude sessions runners builds games models lemonade' },
   {
     id: 'machine',
-    label: 'Machine',
+    label: 'Details',
     words: 'processor memory storage disks hardware graphics software updates browsers temperature',
   },
 ]

@@ -96,8 +96,8 @@ export default function RecordView({ data: d }: { data: Record_ }) {
             {
               source: { container: 'getbased-relay' },
               label: 'Sync relay',
-              role: 'what keeps the devices in step',
-              note: 'One line per device connecting and leaving, and a warning when a write is refused for going over a storage quota. A device that will not sync shows here as a connection that closes at once, or as no connection at all.',
+              role: 'what keeps the phones and computers in step',
+              note: 'One line per phone or computer connecting and leaving, and a warning when a write is refused for going over a storage quota. A phone or computer that will not sync shows here as a connection that closes at once, or as no connection at all.',
             },
             {
               source: { container: 'getbased-context' },

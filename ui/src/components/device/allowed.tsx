@@ -8,7 +8,7 @@ import type { View } from './view'
 // What a computer lets the server have of it. Joining gives nothing: its owner switches each thing on,
 // at the computer, and the computer itself refuses the rest. The words are its own agent's.
 
-const TITLE = 'What the server may use here'
+const TITLE = 'What your home may use here'
 const WHERE =
   'Only its owner can switch these, on the computer itself: in its Daedalus app, under Settings.'
 
@@ -34,7 +34,7 @@ export function Allowed({ v: { d, here } }: { v: View }) {
   const wrong = apps?.problem ?? (waits.length === 0 ? null : waits.join(' '))
   return (
     <Group
-      title={here === null ? 'What the server may use there' : TITLE}
+      title={here === null ? 'What your home may use there' : TITLE}
       place={PLACE(TITLE)}
       note={here === null ? WHERE : 'This computer refuses what is off, whoever asks.'}
     >
@@ -76,10 +76,10 @@ export function NothingYet({ v: { d, here } }: { v: View }) {
   return (
     <p className="m-0 max-w-[56ch] text-body text-muted-foreground">
       {here === null ? (
-        `The server may not use it for anything yet. ${WHERE}`
+        `Your home may not use it for anything yet. ${WHERE}`
       ) : (
         <>
-          The server may not use this computer for anything yet. Switch on what it may in{' '}
+          Your home may not use this computer for anything yet. Switch on what it may in{' '}
           <Link {...deviceTo(null, 'settings')} className="font-medium">
             Settings
           </Link>

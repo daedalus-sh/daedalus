@@ -56,8 +56,8 @@ export function SantreeGrant({
         ]}
       />
       <p className={NOTE_SHOWN}>
-        Santree there can then open terminals and run commands on the server, as its operator, who
-        has root. Confirm only if you just asked for this from that computer.
+        Santree there can then open terminals and run commands on the home computer, as its
+        operator, who has root. Confirm only if you just asked for this from that computer.
       </p>
       <div className="flex flex-col gap-2">
         {error !== null && <p className={ERROR_NOTE}>{error}</p>}

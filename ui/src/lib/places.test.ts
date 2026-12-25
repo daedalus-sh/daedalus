@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { MODULES } from './modules/registry'
-import { allPages, itemsOf, PLACES, pagesOf, placeOf, SETTINGS } from './places'
+import { allPages, HERE, itemsOf, PLACES, pagesOf, placeOf, SETTINGS } from './places'
 
-const EVERY = [...PLACES, SETTINGS]
+const EVERY = [...PLACES, HERE, SETTINGS]
 
 describe('the map of the interface', () => {
   it('reaches every page from exactly one item', () => {
@@ -23,9 +23,9 @@ describe('the map of the interface', () => {
 
   it('gives a page no one planned for its category’s item, and an unknown category a home', () => {
     expect(placeOf('media/new').map((x) => x.id)).toEqual(['apps', 'media'])
-    expect(placeOf('system/new').map((x) => x.id)).toEqual(['server', 'system'])
+    expect(placeOf('system/new').map((x) => x.id)).toEqual(['here', 'system'])
     expect(placeOf('garden/roses').map((x) => x.id)).toEqual(['apps', 'household'])
-    expect(placeOf('/server/typed-by-hand').map((x) => x.id)).toEqual(['server', 'overview'])
+    expect(placeOf('/computers/home/typed-by-hand').map((x) => x.id)).toEqual(['here', 'overview'])
     for (const m of MODULES) expect(placeOf(`${m.id}/new`)[1].label).not.toBe('')
   })
 

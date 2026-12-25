@@ -34,7 +34,7 @@ export function InterceptView({ data: d }: { data: Intercept }) {
               ? `It does not answer: ${names.join(' and ')} ${names.length === 1 ? 'has' : 'have'} no internet`
               : 'It does not answer'
             : names.length === 0
-              ? 'No service is being read'
+              ? 'No app is being read'
               : `What ${names.join(' and ')} ${names.length === 1 ? 'says' : 'say'} to the internet can be read`}
         </span>
       </PageState>
@@ -45,7 +45,7 @@ export function InterceptView({ data: d }: { data: Intercept }) {
         versionNote="from its image"
         verdict={d.reachable ? verdictOf(d.gap) : { label: 'Does not answer', tone: 'bad' }}
         compare={compareOf(d.gap, 'its image')}
-        lede="Reads what a service says to the internet"
+        lede="Reads what an app says to the internet"
         actions={<Open name="mitmweb" host="mitm" />}
       />
       <div className="flex flex-col gap-11">
@@ -76,8 +76,8 @@ export function InterceptView({ data: d }: { data: Intercept }) {
         gap={d.gap}
         foot={
           <p className="explain">
-            To update it takes a few seconds in which these services have no internet, and the
-            requests kept here are gone.
+            To update it takes a few seconds in which these apps have no internet, and the requests
+            kept here are gone.
           </p>
         }
       />
@@ -88,8 +88,8 @@ export function InterceptView({ data: d }: { data: Intercept }) {
           {
             source: { unit: 'intercept-ca.service' },
             label: 'Certificate',
-            role: 'Makes the certificate the services trust',
-            note: 'Runs at every start of the server, before anything is read. A service that trusts nothing any more after a new certificate has to be started again.',
+            role: 'Makes the certificate the apps trust',
+            note: 'Runs at every start of your home, before anything is read. An app that trusts nothing any more after a new certificate has to be started again.',
           },
         ]}
       />
@@ -135,7 +135,7 @@ function Who({ d }: D) {
     <Section title="Being read">
       {d.tenants.length === 0 ? (
         <p className="m-0 text-muted-foreground text-ui">
-          None. A service is added in the site files.
+          None. An app is added in the site files.
         </p>
       ) : (
         <Rows label="Being read">
@@ -179,8 +179,8 @@ function Who({ d }: D) {
             (<Ago at={d.startedAt * 1000} />)
           </>
         )}
-        . One line in a service's own settings adds it here, and without that line it goes out
-        directly again.
+        . One line in an app's own settings adds it here, and without that line it goes out directly
+        again.
       </p>
     </Section>
   )
@@ -203,7 +203,7 @@ function Rules({ d }: D) {
         />
       )}
       <p className="explain">
-        A rule gives its own answer in place of the internet's, to try what a service does with it.
+        A rule gives its own answer in place of the internet's, to try what an app does with it.
         Each is one file: {d.rules.map((r) => r.match).join(', ') || 'rules/<name>.py'}.
       </p>
     </Section>
@@ -230,8 +230,8 @@ function Certificate({ d }: D) {
         ]}
       />
       <p className="explain">
-        Only the services above trust it; the server and your devices do not. Who has its key could
-        read what those services say, so it never leaves the server.
+        Only the apps above trust it; your home and your phones and computers do not. Who has its
+        key could read what those apps say, so it never leaves your home.
       </p>
     </Section>
   )

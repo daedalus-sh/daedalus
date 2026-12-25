@@ -46,8 +46,8 @@ export function General({
         <h2 className="m-0 mb-1 hidden text-section max-rail:block">General</h2>
         <div>
           <SettingRow
-            name="Name of the server"
-            note="What your devices call it. Set when it was installed."
+            name="Name of your home"
+            note="What your phones and computers call it. Set when it was installed."
           >
             <span className="text-body">{g.hostname}</span>
           </SettingRow>

@@ -42,7 +42,7 @@ export function versionVerdict(data: ClaudeData): Verdict {
     return {
       label: 'restart pending',
       tone: 'warn',
-      note: `The flake holds ${cli.version} and the running server is ${remote.version}, so this unit has not been restarted onto what the last rebuild built.`,
+      note: `The flake holds ${cli.version} and the running one is ${remote.version}, so this unit has not been restarted onto what the last rebuild built.`,
     }
   }
   if (data.gap.installed === null) return { label: 'unknown', tone: 'muted', note: '' }

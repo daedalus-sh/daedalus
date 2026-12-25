@@ -10,7 +10,7 @@ import { plain } from '../../lib/updates'
 import { fetchActivity } from '../../server/runs'
 import { Find } from '../cut'
 import { Face, NoRows } from '../home/rows'
-import { ServerPage, SidePanel } from '../parts'
+import { PlacePage, SidePanel } from '../parts'
 import { useNow } from '../poll'
 import { useModules } from '../tab-status'
 import {
@@ -108,7 +108,7 @@ export function Updated() {
   const at = list[i]
   const when = (s: number) => `${dayOf(s, now)}, ${timeOf(s)}`
   return (
-    <ServerPage page="/server/updated" state={<UpdatesLine d={d} />}>
+    <PlacePage page="/computers/home/updated" state={<UpdatesLine d={d} />}>
       <MadeOf of="updates" />
       <div className="mb-4 flex justify-end">
         <Find value={q} onChange={setQ} />
@@ -211,7 +211,7 @@ export function Updated() {
           }}
         />
       )}
-    </ServerPage>
+    </PlacePage>
   )
 }
 

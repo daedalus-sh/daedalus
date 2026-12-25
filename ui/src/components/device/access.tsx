@@ -40,7 +40,7 @@ export function usePaired(): Paired {
     () =>
       phones()
         .then((v) => setList('ok' in v ? v.reason : v))
-        .catch(() => setList('The server did not answer.')),
+        .catch(() => setList('Your home did not answer.')),
     [],
   )
   // The door answers an owner alone, so ask who is here first.
@@ -92,7 +92,7 @@ export function Access({ node, name }: { node: string; name: string }) {
   const p = paired.list?.phones.find((x) => x.node === node) ?? null
   return (
     <Group title="Access" place="device/settings#Access">
-      <NoList why={paired.why} path={`/devices/${node}?tab=settings`} />
+      <NoList why={paired.why} path={`/computers/${node}?tab=settings`} />
       {p !== null && (
         <>
           <Setting name="Whose it is" wide>
@@ -154,7 +154,7 @@ export function AccessRows({
         },
       },
     )
-  if (p.leaving) return <Nothing>Its access has ended. Its tunnel is still being removed.</Nothing>
+  if (p.leaving) return <Nothing>Its access has ended. Its link is still being removed.</Nothing>
   return (
     <>
       <Setting
@@ -219,7 +219,7 @@ export function AccessRows({
         wrong={what === 'end' ? error : null}
         label="End access"
         doing="Ending it"
-        cost={`${name} stops working at once, and any tunnel of its own is removed. To use it again, add it with a new code.`}
+        cost={`${name} stops working at once, and any link of its own is removed. To use it again, add it with a new code.`}
         busy={busy}
         danger
         onConfirm={() =>
@@ -228,9 +228,9 @@ export function AccessRows({
             notice: (v) =>
               isRecord(v) && v.tunnelRemoved === true
                 ? 'Its access has ended.'
-                : 'Its access has ended. Its tunnel is still being removed.',
+                : 'Its access has ended. Its link is still being removed.',
             onDone: onChanged,
-            ...(own && client.phone === null ? { leaveTo: { to: '/devices' } } : {}),
+            ...(own && client.phone === null ? { leaveTo: { to: '/computers' } } : {}),
           })
         }
       />

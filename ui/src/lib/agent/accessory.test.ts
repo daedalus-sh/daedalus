@@ -162,13 +162,13 @@ describe('who can come by a watch', () => {
 
   it('is the pages that draw one', () => {
     expect(importers).toEqual([
-      // The devices, the bar and Search.
+      // The computers, the bar and Search.
       'components/device/all.tsx',
       'components/device/light.tsx',
       'components/device/manage/index.tsx',
       'components/shell/open.ts',
       'components/shell/search-items.ts',
-      'routes/devices.$id.tsx',
+      'routes/computers.$id.tsx',
     ])
   })
 })

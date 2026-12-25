@@ -13,6 +13,7 @@ import {
   Signpost,
   Waypoints,
 } from 'lucide-react'
+import { homeComputer } from '../../../../lib/home-computer'
 import type { Source } from '../../../../lib/providers/sources'
 import type { GatewayData } from '../../data/gateway'
 import type { ProviderMachine } from '../../data/providers'
@@ -136,7 +137,7 @@ export function answerers(
         })
       return {
         key: m.id,
-        name: m.machine === 'box' ? 'Server' : m.name,
+        name: m.machine === 'box' ? homeComputer() : m.name,
         machine: m,
         source: null,
         awake: m.reachable,

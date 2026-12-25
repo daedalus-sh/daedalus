@@ -38,7 +38,7 @@ const standing = (d: MachinesData) =>
     ]),
   )
 
-const PATH = '/devices/manage'
+const PATH = '/computers/manage'
 
 export function Manage({ d, app = null }: { d: MachinesData; app?: string | null }) {
   const router = useRouter()
@@ -76,11 +76,11 @@ export function Manage({ d, app = null }: { d: MachinesData; app?: string | null
       ))}
       {!asking && (
         <div className="mb-11 grid gap-x-14 gap-y-11 @min-[56rem]/page:grid-cols-2">
-          <section data-place="devices/manage#A computer" className="min-w-0">
+          <section data-place="computers/manage#A computer" className="min-w-0">
             <h2 className="m-0 mb-1 text-section">A computer</h2>
             <Install controller={d.controller} />
           </section>
-          <section data-place="devices/manage#A phone or tablet" className="min-w-0">
+          <section data-place="computers/manage#A phone or tablet" className="min-w-0">
             <h2 className="m-0 mb-1 text-section">A phone, or the app</h2>
             <p className="m-0 mb-4 text-body text-muted-foreground">
               Its key is made on it and never leaves it.
@@ -113,7 +113,7 @@ function Waiting({ m, d }: { m: Machine; d: MachinesData }) {
   return (
     <section
       className="mb-11 flex flex-wrap items-start gap-6 rounded-2xl bg-raised p-6 max-rail:p-5"
-      data-place="devices/manage#Wants to join"
+      data-place="computers/manage#Wants to join"
     >
       <DevicePhoto os={p.os ?? ''} className="size-24 max-rail:size-16" />
       <div className="flex min-w-56 flex-1 flex-col gap-4">
@@ -138,7 +138,7 @@ function Waiting({ m, d }: { m: Machine; d: MachinesData }) {
           <Lines
             rows={[
               { k: 'Its key', code: p.fingerprint },
-              { k: 'The server’s key', code: key },
+              { k: 'Your home’s key', code: key },
             ]}
           />
         ) : null}
@@ -166,7 +166,7 @@ function Joined({ d, phones }: { d: MachinesData; phones: Phone[] | null }) {
   return (
     <Details
       title="Joined"
-      place="devices/manage#Joined"
+      place="computers/manage#Joined"
       note={`${num(here.length)}, each with a key of its own`}
     >
       <ul className="m-0 list-none p-0">
@@ -210,8 +210,8 @@ function Rest({ d, paired }: { d: MachinesData; paired: ReturnType<typeof usePai
       {apps.length > 0 && (
         <Details
           title="Signed in"
-          place="devices/manage#Signed in"
-          note="The app on a computer, with your whole server in it"
+          place="computers/manage#Signed in"
+          note="The app on a computer, with your whole home in it"
         >
           <Paired phones={apps} paired={paired} />
         </Details>
@@ -219,7 +219,7 @@ function Rest({ d, paired }: { d: MachinesData; paired: ReturnType<typeof usePai
       {silent.length > 0 && (
         <Details
           title="Not used yet"
-          place="devices/manage#Not used yet"
+          place="computers/manage#Not used yet"
           note="Or on their way out"
         >
           <Paired phones={silent} paired={paired} />
@@ -228,8 +228,8 @@ function Rest({ d, paired }: { d: MachinesData; paired: ReturnType<typeof usePai
       {ended.length > 0 && (
         <Details
           title="Access ended"
-          place="devices/manage#Access ended"
-          note="The server turns them away"
+          place="computers/manage#Access ended"
+          note="Your home turns them away"
         >
           <div>
             {ended.map((n) => (
@@ -275,7 +275,7 @@ function Ended({ n }: { n: NodeRow }) {
 
 /** A run's target by its name. */
 function nameOf(d: MachinesData, target: string): string {
-  if (target === 'box') return 'the server'
+  if (target === 'box') return 'your home'
   const m = d.machines.find((x) => (x.node?.id ?? x.pending?.id) === target)
   return m?.node?.name ?? m?.pending?.hostname ?? target
 }
@@ -285,7 +285,7 @@ function Unanswered({ d }: { d: MachinesData }) {
   return (
     <Details
       title="No answer came"
-      place="devices/manage#No answer came"
+      place="computers/manage#No answer came"
       note="Look there, and ask again if it is needed"
     >
       <Lines
@@ -315,14 +315,14 @@ function Door({ d }: { d: MachinesData }) {
   const { controller: c, sync, sessionHost } = d
   if (!c.reachable)
     return (
-      <Details title="The server’s side" place="devices/manage#The server’s side">
-        <Wrong>It does not answer devices now: {c.error}</Wrong>
+      <Details title="Your home’s side" place="computers/manage#Your home’s side">
+        <Wrong>It does not answer phones and computers now: {c.error}</Wrong>
         <Nothing>What is changed here reaches them when it does.</Nothing>
       </Details>
     )
   const rows: LineRow[] = [
     {
-      k: 'Devices connect to',
+      k: 'Computers connect to',
       ...(c.address === null ? { v: 'Nothing listens' } : { code: c.address }),
     },
     { k: 'Its key', code: c.fingerprint },
@@ -332,7 +332,7 @@ function Door({ d }: { d: MachinesData }) {
     { k: 'Daedalus', v: called(c.version) },
     ...(sessionHost === null ? [] : [sessionHostRow(sessionHost)]),
     {
-      k: 'Devices it lets in',
+      k: 'Computers it lets in',
       v:
         sync === null ? (
           'Not told since it started'
@@ -351,7 +351,7 @@ function Door({ d }: { d: MachinesData }) {
     },
   ]
   return (
-    <Details title="The server’s side" place="devices/manage#The server’s side">
+    <Details title="Your home’s side" place="computers/manage#Your home’s side">
       <Lines rows={rows} />
       <div className="flex flex-wrap items-start gap-2">
         <RotateKey rotating={c.rotation !== null} />

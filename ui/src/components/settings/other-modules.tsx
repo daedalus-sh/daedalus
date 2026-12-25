@@ -128,7 +128,7 @@ export function CannotStop({ rows }: { rows: ModuleSwitch[] }) {
         </Rows>
         {more}
         <p className="explain">
-          Daedalus needs these to work at all, or this server's own files say they stay.
+          Daedalus needs these to work at all, or this home’s own files say they stay.
         </p>
       </div>
     </Section>

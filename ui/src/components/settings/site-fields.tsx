@@ -338,7 +338,7 @@ export function SiteUnwritten({ edit }: { edit: SiteEdit }) {
     <Alert variant="warning">
       <AlertDescription>
         <p className="m-0">
-          What this server is has not been written down yet, so these cannot be changed. The first
+          What this home is has not been written down yet, so these cannot be changed. The first
           Apply writes it.
         </p>
       </AlertDescription>

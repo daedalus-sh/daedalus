@@ -76,7 +76,7 @@ export function ErrorPanel({ error, reset }: ErrorComponentProps) {
   useReturn(error, retry)
   if (isAway(error))
     return (
-      <PageHead sub title="Not kept on this device">
+      <PageHead sub title="Not kept on this phone or computer">
         This page opens by itself when the connection is back.
       </PageHead>
     )
@@ -131,7 +131,7 @@ export function NotFoundPanel() {
   if (newer && (client.computer !== null || client.phone !== null))
     return (
       <PageHead sub title="Update the app">
-        The server has this page, and this app is too old to show it.
+        Your home has this page, and this app is too old to show it.
       </PageHead>
     )
   return (
@@ -163,7 +163,7 @@ function Failure({ error, reset }: ErrorComponentProps) {
   if (isAway(error))
     return (
       <p className="m-0 rounded-2xl bg-raised px-4.5 py-3.5 text-muted-foreground text-ui">
-        This part is not kept on this device. It shows when the connection is back.
+        This part is not kept on this phone or computer. It shows when the connection is back.
       </p>
     )
   return (

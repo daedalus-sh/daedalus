@@ -43,7 +43,7 @@ const CC_IDLE: ClaudeCodeUpdateStatus = {
  * status is one file with one run in it, so a second poller here would
  * either report somebody else's history — the stale-status bug
  * `usePolledStatus`'s claim mechanism exists to prevent — or need its own
- * copy of that mechanism plus the nine-phase tracker Server › Updates
+ * copy of that mechanism plus the nine-phase tracker Computers › Updates
  * already draws. Naming where the rest of the move is being narrated costs a
  * sentence and cannot be wrong.
  *
@@ -94,7 +94,7 @@ export function UpdateClaudeCodeControl({
           {status.commit === null || status.commit === '' ? '' : ` (${status.commit})`}. It is being
           installed now:{' '}
           <Link to="/c/$category" params={{ category: 'system' }} search={{ tab: 'updates' }}>
-            Server › Updates
+            Computers › Updates
           </Link>{' '}
           shows how far it is. A session that is open keeps its version until Claude restarts.
         </p>

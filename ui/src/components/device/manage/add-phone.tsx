@@ -57,8 +57,8 @@ export function AddPhone({
         <Band>
           <p className={NOTE_SHOWN}>
             {joining.state === 'joined'
-              ? `${joining.phone?.name ?? 'The device'} has joined.`
-              : 'Declined. That device did not join.'}
+              ? `${joining.phone?.name ?? 'It'} has joined.`
+              : 'Declined. It did not join.'}
           </p>
           <div>
             <Button size="sm" variant="outline" onClick={() => setSeen(joining.id)}>
@@ -120,7 +120,7 @@ function Ask({
         {people.length > 1 && (
           <div className={FIELD}>
             <label className={FIELD_LABEL} htmlFor={ids.who}>
-              Whose device
+              Whose it is
             </label>
             <Picker
               id={ids.who}
@@ -146,12 +146,12 @@ function Ask({
           />
         </div>
         <Button size="sm" disabled={busy || username === ''} onClick={add}>
-          {busy ? 'Making a code' : 'Add a device'}
+          {busy ? 'Making a code' : 'Add a phone or computer'}
         </Button>
       </div>
       {!tunnels && (
         <p className={NOTE_SHOWN}>
-          The server has no VPN, so a phone cannot join. The app on a computer can, at home only.
+          Your home has no VPN, so a phone cannot join. The app on a computer can, at home only.
         </p>
       )}
       {role !== undefined && role !== 'owner' && (
@@ -208,7 +208,7 @@ function Code({
               onClick={() =>
                 run(() => copyText(link), {
                   invalidate: false,
-                  notice: 'Copied. Send it only to the device it is for.',
+                  notice: 'Copied. Send it only to the phone or computer it is for.',
                 })
               }
             >
@@ -244,7 +244,7 @@ function Approved({ joining, onChanged }: { joining: Joining; onChanged: () => P
     <Band>
       <div className={BODY}>
         <p className={NOTE_SHOWN}>
-          Approved. {joining.phone?.name ?? 'The device'} is finishing by itself: keep its app open.
+          Approved. {joining.phone?.name ?? 'It'} is finishing by itself: keep its app open.
         </p>
         <div>
           <Button
@@ -294,15 +294,15 @@ function Approve({
       >
         <p className={NOTE_SHOWN}>
           <strong className="text-foreground">{phone.name}</strong> wants to join
-          {joining.username !== null && ` as ${joining.username}’s device`}. It will be able to{' '}
+          {joining.username !== null && ` as ${joining.username}’s`}. It will be able to{' '}
           {act ? 'look and act' : 'look'}.
         </p>
         <p className="m-0 font-mono text-[1.75rem] text-foreground tabular-nums leading-tight tracking-[0.12em]">
           {phone.digits}
         </p>
         <p className={NOTE_SHOWN}>
-          Approve only if the device in front of you shows these digits. If it shows others, or an
-          error, someone else used the code: decline.
+          Approve only if the phone or computer in front of you shows these digits. If it shows
+          others, or an error, someone else used the code: decline.
         </p>
         <div className={FIELD}>
           <label className={FIELD_LABEL} htmlFor={id}>

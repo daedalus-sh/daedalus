@@ -31,7 +31,7 @@ import { fetchAccessorySystemFn, fetchMachineNodesFn, fetchNodeSystemFn } from '
 
 const LIVE_MS = 10_000
 
-export const Route = createFileRoute('/devices/$id')({
+export const Route = createFileRoute('/computers/$id')({
   validateSearch: deviceSearch,
   loaderDeps: ({ search }) => search,
   loader: async ({ params: { id }, deps }) => {
@@ -62,7 +62,7 @@ export const Route = createFileRoute('/devices/$id')({
   },
   component: DevicePage,
   notFoundComponent: () => (
-    <PlaceHead page="/devices" sub="Not here any more">
+    <PlaceHead page="/computers" sub="Not here any more">
       It was removed, or its address has a mistake in it.
     </PlaceHead>
   ),
@@ -121,7 +121,9 @@ function DevicePage() {
 
 const agoOf = (d: AccessorySystemData) => (Date.now() - Date.parse(d.accessory.at)) / 1000
 
-const Gone = () => <Nothing>This device is not here any more. It may have been forgotten.</Nothing>
+const Gone = () => (
+  <Nothing>This phone or computer is not here any more. It may have been forgotten.</Nothing>
+)
 
 function Live({
   d,

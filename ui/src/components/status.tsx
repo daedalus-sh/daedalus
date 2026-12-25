@@ -107,7 +107,7 @@ export function usePolledStatus<S extends HostStatus>(opts: {
               id: claim.id,
               state: 'failed',
               error:
-                'It was started, and nothing was heard of it since. The logs of the server say why.',
+                'It was started, and nothing was heard of it since. The logs of your home say why.',
             } as S
             setClaim(null)
             setSubmitting(false)

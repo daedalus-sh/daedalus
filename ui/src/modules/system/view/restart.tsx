@@ -73,16 +73,16 @@ export function RestartControl({
         className="flex flex-col items-start gap-3"
         cost={
           <>
-            Everything on the server stops for a couple of minutes.{' '}
+            Everything on the home computer stops for a couple of minutes.{' '}
             <strong className="font-medium text-warning-ink">
               Names stop working in the whole house
             </strong>
-            : Pi-hole runs here, so no device finds an address until it is back.{' '}
+            : Pi-hole runs here, so no phone or computer finds an address until it is back.{' '}
             {containers === null ? 'Every container' : `All ${num(containers)} containers`} stop and
             start again, and {duration(uptimeSeconds)} of uptime goes back to zero.
           </>
         }
-        confirm="Restart the server"
+        confirm="Restart your home"
         onConfirm={() => {
           disarm()
           setRefusal('')
@@ -119,11 +119,11 @@ export function RestartControl({
       <div className={PLAIN}>
         <p className={RESTART_STATE}>
           {phase === 'dispatching'
-            ? 'Asking the server to restart'
+            ? 'Asking your home to restart'
             : sawDown
-              ? 'Connection lost. Waiting for the server to answer again…'
+              ? 'Connection lost. Waiting for your home to answer again…'
               : phase === 'unconfirmed'
-                ? 'The answer was lost on the way. Do not press it again. Waiting for the server to answer…'
+                ? 'The answer was lost on the way. Do not press it again. Waiting for your home to answer…'
                 : 'Restarting. This page will stop responding shortly.'}
         </p>
         <p className={RESTART_NOTE}>
@@ -138,7 +138,7 @@ export function RestartControl({
     <div className={PLAIN}>
       {phase === 'back' && (
         <p className={cn(RESTART_STATE, 'text-foreground')}>
-          The server answers again. Reload the page to see how long it is on.
+          Your home answers again. Reload the page to see how long it is on.
         </p>
       )}
       {phase === 'refused' && (
@@ -156,7 +156,7 @@ export function RestartControl({
           arm()
         }}
       >
-        Restart the server
+        Restart your home
       </Button>
     </div>
   )

@@ -29,9 +29,9 @@ function JoinPage({ computer }: { computer: Computer }) {
         <div className="grid w-full max-w-[30rem] gap-6">
           <img src="/icon.svg" alt="" className="size-14" />
           <div>
-            <h1 className="m-0 text-sub">Join your server</h1>
+            <h1 className="m-0 text-sub">Join your home</h1>
             <p className="m-0 mt-2 text-body text-muted-foreground">
-              On another device, open Daedalus, then Devices › Add and manage. Add{' '}
+              On another computer, open Daedalus, then Computers › Add and manage. Add{' '}
               {here.c.dashboard?.status.hostname ?? 'this computer'}, and paste here what it gives
               you.
             </p>
@@ -64,12 +64,12 @@ export function JoinForm({ here }: { here: Here }) {
           <>
             <p className="m-0 text-title tabular-nums">{c.joining.digits}</p>
             <p className="m-0 text-body text-muted-foreground">
-              Daedalus shows the same six digits in Devices › Add and manage. If they match, approve
-              it there, and choose whether this app can look, or look and act.
+              Daedalus shows the same six digits in Computers › Add and manage. If they match,
+              approve it there, and choose whether this app can look, or look and act.
             </p>
           </>
         ) : (
-          <p className="m-0 text-body text-muted-foreground">Asking the server…</p>
+          <p className="m-0 text-body text-muted-foreground">Asking your home…</p>
         )}
         <div className="flex flex-wrap items-center gap-2">
           {c.joining.step === 'waiting' && <OpenManage here={here} />}
@@ -113,7 +113,7 @@ export function JoinForm({ here }: { here: Here }) {
         </p>
       )}
       <label htmlFor={field} className="flex flex-col gap-2 text-ui text-muted-foreground">
-        What the server gave you
+        What your home gave you
         <Input
           id={field}
           value={text}
@@ -127,7 +127,7 @@ export function JoinForm({ here }: { here: Here }) {
       {c.platform !== 'windows' && text.trim().startsWith('daedalus://') && (
         <label htmlFor={away} className="flex items-center gap-3 text-body">
           <Switch id={away} checked={tunnel} onCheckedChange={setTunnel} />
-          Reach the server away from home too
+          Reach your home away from home too
         </label>
       )}
       <div className="flex flex-wrap items-center gap-2">
@@ -148,7 +148,7 @@ function OpenManage({ here }: { here: Here }) {
     <Button
       type="button"
       variant="outline"
-      onClick={() => here.ask({ do: 'open_box', path: '/devices/manage' })}
+      onClick={() => here.ask({ do: 'open_box', path: '/computers/manage' })}
     >
       Open Add and manage <ArrowUpRightIcon />
     </Button>

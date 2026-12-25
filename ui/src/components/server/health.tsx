@@ -6,7 +6,7 @@ import { dayOf, ownerTo, timeOf } from '../../lib/home'
 import { ProblemBox } from '../home/problems'
 import { useVerdict } from '../home/reads'
 import { AllLink, Face, NoRows, Row, Rows } from '../home/rows'
-import { ServerPage } from '../parts'
+import { PlacePage } from '../parts'
 import { useNow } from '../poll'
 import { useModules } from '../tab-status'
 import { AXIS, EMPTY } from '../tokens'
@@ -23,16 +23,16 @@ import { VerdictLine } from './verdict-line'
 export function HealthNow() {
   const verdict = useVerdict().value
   return (
-    <ServerPage page="/server/health" state={<VerdictLine />}>
+    <PlacePage page="/computers/home/health" state={<VerdictLine />}>
       <MadeOf of="health" />
       <div className="flex flex-col gap-11">
         {verdict !== null && verdict.home.concerns.length > 0 && <ProblemBox verdict={verdict} />}
         <Vitals />
         <Section
           title="Last 30 days"
-          place="server/health#Last 30 days"
+          place="computers/home/health#Last 30 days"
           aside={
-            <AllLink to={{ to: '/server/$page', params: { page: 'history' } }}>
+            <AllLink to={{ to: '/computers/home/$page', params: { page: 'history' } }}>
               What went wrong
             </AllLink>
           }
@@ -40,7 +40,7 @@ export function HealthNow() {
           <Month />
         </Section>
       </div>
-    </ServerPage>
+    </PlacePage>
   )
 }
 
@@ -58,8 +58,8 @@ function Vitals() {
   const common = { from: '24 hours ago', span: DAY }
   return (
     <Section
-      title="The server"
-      place="server/health#The server"
+      title="Your home"
+      place="computers/home/health#Your home"
       aside={<AllLink to={page('system', 'host')}>All figures</AllLink>}
     >
       <div className="grid grid-cols-4 gap-x-8 gap-y-7 @max-[56rem]/page:grid-cols-2 max-rail:gap-x-4!">
@@ -132,13 +132,13 @@ export function HealthHistory() {
   const now = useNow(true) ?? Date.now()
   const times = value?.times ?? null
   return (
-    <ServerPage page="/server/history" state={<VerdictLine />}>
+    <PlacePage page="/computers/home/history" state={<VerdictLine />}>
       <MadeOf of="health" />
       <div className="flex flex-col gap-11">
-        <Section title="Last 30 days" place="server/health/history#Last 30 days">
+        <Section title="Last 30 days" place="computers/home/health/history#Last 30 days">
           <Month />
         </Section>
-        <Section title="What went wrong" place="server/health/history#What went wrong">
+        <Section title="What went wrong" place="computers/home/health/history#What went wrong">
           {times === null ? (
             <NoRows failed={failed || value !== null} n={4} />
           ) : times.length === 0 ? (
@@ -164,6 +164,6 @@ export function HealthHistory() {
           )}
         </Section>
       </div>
-    </ServerPage>
+    </PlacePage>
   )
 }

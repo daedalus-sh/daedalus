@@ -93,7 +93,7 @@ export function GenericModulePage({ page }: { page: GenericPage }) {
         {...(gap === null
           ? {}
           : { verdict: verdictOf(gap), compare: compareOf(gap, `the image of ${s.runs[0]}`) })}
-        lede={s.runs.length > 1 ? `Runs ${s.runs.join(', ')}` : 'The service itself'}
+        lede={s.runs.length > 1 ? `Runs ${s.runs.join(', ')}` : 'The app itself'}
         actions={
           <>
             {s.services[0] !== undefined && <Open name={s.name} host={s.services[0].host} />}

@@ -27,7 +27,7 @@ export const SYSTEM_SNAPSHOT: LogNeighbour = {
 export const HOST_READERS: readonly LogNeighbour[] = [
   {
     source: { container: 'node-exporter' },
-    label: 'The server’s figures',
+    label: 'Your home’s figures',
     role: 'node-exporter: processor, memory, disks, heat',
     note: 'CPU, load, memory, pressure stall, filesystems, hwmon temperatures and the NIC counters. It runs on --network=host because it reads the real /proc, /sys and interfaces; a bridge namespace would show it the container’s. That is why this is one of the few containers here with a published port rather than a traefik-net address.',
   },
@@ -44,7 +44,7 @@ export const CONTROLLER: LogNeighbour = {
   source: { unit: 'daedalus-controller.service' },
   label: 'Daedalus',
   role: 'Daedalus’s own log',
-  note: 'Check here when a page fails to load, a machine does not connect or a job does not start.',
+  note: 'Check here when a page fails to load, a computer does not connect or a job does not start.',
 }
 
 /** Hours → a duration phrase (`36 h`, `12 days`, `2.3 years`). */

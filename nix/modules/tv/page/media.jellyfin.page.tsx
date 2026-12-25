@@ -41,7 +41,7 @@ export function JellyfinView({ d }: { d: Data }) {
         logo="/icon-jellyfin.svg"
         name="Jellyfin"
         version={d.version}
-        versionNote="reported by the server"
+        versionNote="reported by your home"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'from /System/Info')}
         lede={
@@ -125,7 +125,7 @@ function PlayingNow({ f }: { f: JellyfinFacts }) {
           <li aria-hidden="true" className={cn(PLAY_GRID, TABLE_HEAD)}>
             <span>Title</span>
             <span className={MID}>Who</span>
-            <span className={WIDE}>Device</span>
+            <span className={WIDE}>On</span>
             <span>How</span>
             <span className={WIDE}>Progress</span>
           </li>
@@ -234,7 +234,7 @@ function JellyfinLogsBoard() {
           source: { container: 'intel-gpu-exporter' },
           label: 'intel-gpu-exporter',
           role: 'what the iGPU is actually doing',
-          note: 'The only reader of the render node Jellyfin transcodes on, and the only container on this box with no page of its own. Its metrics (gpumon_engine_usage, gpumon_power) are scraped and nothing here draws them yet. When a transcode is slow and Jellyfin’s own log says only that ffmpeg took a while, this is where "was the GPU busy or was it not being used at all" is answered. i915 is force-probed via a kernel param; a driver that failed to bind shows up here first.',
+          note: 'The only reader of the graphics card Jellyfin transcodes on, and the only container on the home computer with no page of its own. Its metrics (gpumon_engine_usage, gpumon_power) are scraped and nothing here draws them yet. When a transcode is slow and Jellyfin’s own log says only that ffmpeg took a while, this is where "was the GPU busy or was it not being used at all" is answered. i915 is force-probed via a kernel param; a driver that failed to bind shows up here first.',
         },
       ]}
     />

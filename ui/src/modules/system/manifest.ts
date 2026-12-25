@@ -5,7 +5,7 @@ export const manifest = {
   label: 'System',
   // One lede for every machine on the picker, so the head and the tabs
   // below it never move when the machine changes.
-  lede: 'This box, or another machine on the network: what it runs on, what it stores, how it is doing.',
+  lede: 'Each computer: what it runs on, what it stores, how it is doing.',
   order: 60,
   // Shaped to Host, the tab that opens by default.
   boardSpans: [8, 4, 4, 4, 4, 8, 4],

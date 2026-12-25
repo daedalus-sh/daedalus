@@ -90,7 +90,7 @@ export function LetAppIn({
       },
     )
   }
-  const leave = () => void navigate({ to: '/devices/manage', search: {}, replace: true })
+  const leave = () => void navigate({ to: '/computers/manage', search: {}, replace: true })
 
   if (step === 'in')
     return (
@@ -109,7 +109,7 @@ export function LetAppIn({
       <p className="m-0 max-w-[34rem] text-pretty text-body text-muted-foreground">
         {waiting
           ? 'If the browser asks, let it open Daedalus.'
-          : 'Your whole server opens in that app, and it stays signed in.'}
+          : 'Your whole home opens in that app, and it stays signed in.'}
       </p>
       {waiting ? (
         <>
@@ -128,7 +128,7 @@ export function LetAppIn({
       ) : other ? (
         <>
           <p className={ERROR_NOTE}>
-            Another device answered, called {mine?.phone?.name ?? 'something else'}. It was not
+            Another computer answered, called {mine?.phone?.name ?? 'something else'}. It was not
             signed in.
           </p>
           {error !== null && <p className={ERROR_NOTE}>{error}</p>}
@@ -203,7 +203,7 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section
       className="mb-11 flex flex-col items-start gap-4 rounded-2xl bg-raised p-6 max-rail:p-5"
-      data-place="devices/manage#Let this app in"
+      data-place="computers/manage#Let this app in"
     >
       <h2 className="m-0 text-section">{title}</h2>
       {children}

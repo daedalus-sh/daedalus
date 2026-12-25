@@ -1,8 +1,8 @@
-import { Monitor, Server } from 'lucide-react'
+import { Monitor } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import type { ComputerVerdict, Status } from '../../host/controller/generated'
 import { known } from '../../lib/known'
-import { PLACES } from '../../lib/places'
+import { HERE } from '../../lib/places'
 import { fetchMachineNodesFn } from '../../server/machines'
 import { DEVICE_ICON, rootOf } from '../shell/open'
 import { useModules } from '../tab-status'
@@ -29,30 +29,27 @@ function useSystems(): ReadonlyMap<string, string> {
   return os
 }
 
-/** The server and the computers. One that sleeps is fine, and says so. */
+/** The computers, the one that keeps the home first. One that sleeps is fine, and says so. */
 export function Computers({ computers }: { computers: readonly ComputerVerdict[] }) {
   const modules = useModules()
   const os = useSystems()
-  const server = PLACES.find((p) => p.id === 'server')
   return (
     <Section
       title="Computers"
       place="home#Computers"
-      aside={<AllLink to={{ to: '/devices' }}>All devices</AllLink>}
+      aside={<AllLink to={{ to: '/computers' }}>All computers</AllLink>}
     >
       <Rows label="Computers">
-        {server !== undefined && (
-          <Row
-            to={rootOf(server, modules).to}
-            face={<Face icon={Server} />}
-            name="Server"
-            what="Load, storage, network and logs"
-          />
-        )}
+        <Row
+          to={rootOf(HERE, modules).to}
+          face={<Face icon={HERE.icon} />}
+          name={HERE.label}
+          what="Load, storage, network and logs"
+        />
         {computers.map((c) => (
           <Row
             key={c.id}
-            to={{ to: '/devices/$id', params: { id: c.id } }}
+            to={{ to: '/computers/$id', params: { id: c.id } }}
             face={<Face icon={DEVICE_ICON[os.get(c.id) ?? ''] ?? Monitor} />}
             name={c.name}
             what={c.says.replace(/\.$/, '')}

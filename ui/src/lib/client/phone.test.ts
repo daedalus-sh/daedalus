@@ -32,7 +32,7 @@ describe('the iPhone app as a client', () => {
     expect(client.host()).toBe('box.example')
   })
   it('a box that does not answer is out of reach', async () => {
-    const client = app(() => Promise.reject(new Error('This device is offline.')))
+    const client = app(() => Promise.reject(new Error('You are offline.')))
     expect(await client.reachable()).toBe(false)
   })
   it('says nothing of the box while the app is out of sight', async () => {

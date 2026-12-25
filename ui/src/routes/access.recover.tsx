@@ -47,7 +47,7 @@ function RecoverPage() {
       lede={
         by === 'key'
           ? 'With the recovery key you stored.'
-          : 'With a code from the server itself. It works once, for ten minutes.'
+          : 'With a code from the home computer itself. It works once, for ten minutes.'
       }
       place="frame/sign-in/recover#Recover"
     >
@@ -140,11 +140,11 @@ function CodeForm({ onDone }: { onDone: Done }) {
             onClick={() =>
               ask.run(() => post('recover/console-print'), {
                 invalidate: false,
-                notice: 'The code is on the screen of the server.',
+                notice: 'The code is on the screen of your home.',
               })
             }
           >
-            {ask.busy ? 'Asking the server' : 'Show a code on the server’s screen'}
+            {ask.busy ? 'Asking your home' : 'Show a code on your home’s screen'}
           </Button>
           <GateError>{ask.error}</GateError>
           {ask.notice !== null && (
@@ -155,7 +155,7 @@ function CodeForm({ onDone }: { onDone: Done }) {
         </>
       )}
       <div className="flex flex-col gap-1.5 text-left text-ui text-muted-foreground">
-        {prints ? 'Or run this on it, over SSH' : 'Run this on the server'}
+        {prints ? 'Or run this on it, over SSH' : 'Run this on the home computer'}
         <Shell>sudo daedalus-access-console</Shell>
       </div>
       <TextField

@@ -4,7 +4,7 @@ import { fetchImagesTab, fetchPackagesTab } from '../../server/registry'
 import { BuilderView } from '../apps/builder'
 import { NoRows } from '../home/rows'
 import { type Live, live } from '../live'
-import { PageStateSoon, ServerPage } from '../parts'
+import { PageStateSoon, PlacePage } from '../parts'
 import { ImagesView, PackagesView } from '../registries'
 import { MadeOf } from './made-of'
 
@@ -26,23 +26,23 @@ function Read<T>({ of, children }: { of: Live<T>; children: (d: T) => ReactNode 
 
 export function Builds() {
   return (
-    <ServerPage page="/server/builds">
+    <PlacePage page="/computers/home/builds">
       <MadeOf of="builds" />
       <Read of={useBuilderTab()}>{(d) => <BuilderView d={d} />}</Read>
-    </ServerPage>
+    </PlacePage>
   )
 }
 export function Images() {
   return (
-    <ServerPage page="/server/images">
+    <PlacePage page="/computers/home/images">
       <Read of={useImages()}>{(d) => <ImagesView d={d} />}</Read>
-    </ServerPage>
+    </PlacePage>
   )
 }
 export function Packages() {
   return (
-    <ServerPage page="/server/packages">
+    <PlacePage page="/computers/home/packages">
       <Read of={usePackages()}>{(d) => <PackagesView d={d} />}</Read>
-    </ServerPage>
+    </PlacePage>
   )
 }

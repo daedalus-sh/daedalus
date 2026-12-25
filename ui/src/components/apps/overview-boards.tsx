@@ -103,7 +103,7 @@ export function WorkspaceBoard({
 }) {
   return (
     <Board
-      title="The copy on this server"
+      title="The copy on the home computer"
       span={6}
       aside={<CloneButton repo={repo} cloned={workspace !== null} />}
     >

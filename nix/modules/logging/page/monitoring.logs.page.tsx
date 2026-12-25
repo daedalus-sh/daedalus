@@ -79,10 +79,10 @@ export default function LogsView({ data: d }: { data: Logs }) {
                   empty="Nothing was written"
                 />
                 <p className="explain">
-                  Each line belongs to the service that wrote it. What was started by hand is one
+                  Each line belongs to the app that wrote it. What was started by hand is one
                   line for all.
                   {(d.unregistered ?? 0) > 0 &&
-                    ` ${num(d.unregistered)} lines came from something with no service.`}
+                    ` ${num(d.unregistered)} lines came from something with no app.`}
                 </p>
               </Section>
               <Section title="Most errors, 24 hours">
@@ -141,7 +141,7 @@ export default function LogsView({ data: d }: { data: Logs }) {
             source: { container: 'alloy' },
             label: 'Alloy',
             role: 'collects the lines and sends them here',
-            note: 'It reads the journal of the server. If lines stopped arriving, look here first.',
+            note: 'It reads the journal of your home. If lines stopped arriving, look here first.',
           },
         ]}
       />

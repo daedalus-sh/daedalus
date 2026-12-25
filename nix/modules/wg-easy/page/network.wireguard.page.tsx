@@ -23,7 +23,7 @@ export default function InboundView({ data }: { data: Inbound }) {
     ddns.resolved === null || ddns.actual === null ? null : ddns.resolved === ddns.actual
   const says =
     web === false
-      ? 'Cloudflare does not reach the server: public addresses do not open'
+      ? 'Cloudflare does not reach your home: public addresses do not open'
       : address === false
         ? `${ddns.host} leads to an old address`
         : web === null || address === null || vpn === null

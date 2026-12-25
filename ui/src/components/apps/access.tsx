@@ -58,8 +58,9 @@ export function Access({
             visitors to show.
           </p>
           <p className={FOOT}>
-            Only visits from the internet can be told apart: at home, every device reaches the
-            server the same way. To count visitors, open {name} to the internet in its settings.
+            Only visits from the internet can be told apart: at home, every phone and computer
+            reaches your home the same way. To count visitors, open {name} to the internet in its
+            settings.
           </p>
         </Board>
       </BoardGrid>

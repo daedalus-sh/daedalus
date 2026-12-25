@@ -35,13 +35,13 @@ export function Developer({
       <Section title="Try your own copy" place="settings/developer#Test engine">
         <div>
           <SettingRow
-            name="Build from the copy on the server"
+            name="Build from the copy on the home computer"
             note="Every Apply uses the code of Daedalus as it lies there, saved or not."
           >
             <SiteSwitch
               edit={edit}
               field="developer.engineOverride"
-              label="Build from the copy on the server"
+              label="Build from the copy on the home computer"
             />
           </SettingRow>
           <More title="What this changes">
@@ -51,8 +51,8 @@ export function Developer({
             </p>
             <p className={NOTE_SHOWN}>
               What is built this way is only tried (<Mono>nixos-rebuild test</Mono>): after a
-              restart the server is back on the last real version, and the pinned version stays as
-              it is.
+              restart your home is back on the last real version, and the pinned version stays as it
+              is.
             </p>
             <p className={NOTE_SHOWN}>
               Updates of images and of Daedalus wait while it is on. Turn it off and Apply to go
@@ -65,11 +65,11 @@ export function Developer({
       <McpTokens tokens={tokens} />
 
       <div data-place="settings/developer#Paths">
-        <More title="Where things are on the server">
+        <More title="Where things are on the home computer">
           <Facts
             list
             rows={[
-              { k: 'What the server tells Daedalus', v: path(d.exportDir) },
+              { k: 'What your home tells Daedalus', v: path(d.exportDir) },
               { k: 'How its work went', v: path(d.verbsDir) },
               { k: 'What the apps keep', v: path(d.stateRoot) },
             ]}

@@ -36,7 +36,7 @@ export type BuildSettingsPatch = {
  */
 export function boxBuildRefusal(app: string): string | null {
   return app.includes('-')
-    ? `${app} cannot build on this box: the builder names each app's caches <app>-…, so an app name containing '-' could share another app's. Rename the app to build it here.`
+    ? `${app} cannot build on the home computer: the builder names each app's caches <app>-…, so an app name containing '-' could share another app's. Rename the app to build it here.`
     : null
 }
 

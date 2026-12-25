@@ -16,7 +16,7 @@ const PAGES: Record<string, (props: object) => ReactNode> = {
   packages: later(() => import('../components/server/builds'), 'Packages'),
 }
 
-export const Route = createFileRoute('/server/$page')({
+export const Route = createFileRoute('/computers/home/$page')({
   beforeLoad: ({ params }) => {
     if (PAGES[params.page] === undefined) throw notFound()
   },

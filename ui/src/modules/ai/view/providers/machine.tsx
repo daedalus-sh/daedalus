@@ -5,6 +5,7 @@ import { BOX_MARK } from '../../../../components/machine-picker'
 import { OutIcon } from '../../../../components/out-icon'
 import { MONO } from '../../../../components/tokens'
 import { Button } from '../../../../components/ui/button'
+import { homeComputer } from '../../../../lib/home-computer'
 import type { ProviderMachine } from '../../data/providers'
 import { LifecycleBoard } from './lifecycle'
 import { ModelsBoard } from './models'
@@ -116,7 +117,7 @@ function MachineHead({ m }: { m: ProviderMachine }) {
   const presence =
     m.presence === null
       ? m.machine === 'box'
-        ? 'Runs on the server itself'
+        ? 'Runs on the home computer itself'
         : m.reported
           ? 'Nothing found on it'
           : 'Not heard from yet. Its models keep their names'
@@ -126,7 +127,7 @@ function MachineHead({ m }: { m: ProviderMachine }) {
   return (
     <HeadStrip
       mark={m.machine === 'box' ? BOX_MARK : OS_MARK[m.os]}
-      name={m.machine === 'box' ? 'Server' : m.name}
+      name={m.machine === 'box' ? homeComputer() : m.name}
       chip={chip}
       aside={`${m.kindName}${board || m.version === null ? '' : ` ${m.version}`}`}
       line={
@@ -134,7 +135,7 @@ function MachineHead({ m }: { m: ProviderMachine }) {
           {presence}, {m.offered ? 'shared with LiteLLM' : 'not shared with LiteLLM'}
           {m.error !== null && !absent && m.reported && `. It said: ${m.error}`}
           {absent &&
-            `. Install ${m.kindName}${m.os === 'macos' ? ' for macOS (Metal)' : ''} on it and share it in Devices, Add and manage`}
+            `. Install ${m.kindName}${m.os === 'macos' ? ' for macOS (Metal)' : ''} on it and share it in Computers, Add and manage`}
           {m.base !== null && m.base !== '' && (
             <>
               {', at '}

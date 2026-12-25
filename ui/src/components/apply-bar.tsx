@@ -204,7 +204,7 @@ export function ApplyBar({
               )}
               {rebootPending && (
                 <>
-                  <strong>The last Apply takes effect at the next restart of the server.</strong>
+                  <strong>The last Apply takes effect at the next restart of your home.</strong>
                   <div className="mt-1.5">
                     <RebootRequired note={status.error} />
                   </div>

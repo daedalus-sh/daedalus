@@ -168,7 +168,7 @@ export function ProviderModels({
       <span className={ASIDE}>
         It did not answer
         {catalog.error !== null
-          ? ` (${catalog.error.replace('this machine', 'this computer')})`
+          ? ` (${catalog.error.replace('this computer', 'this computer')})`
           : ''}
         : the apps keep what they had.
       </span>
@@ -228,7 +228,7 @@ export function GatewaySync() {
         last === undefined ? (
           'Reading'
         ) : last === null ? (
-          'Not done since the server started.'
+          'Not done since your home started.'
         ) : (
           <>
             Done <Ago at={last.at} />
@@ -296,7 +296,7 @@ export function BoxProvider() {
   return (
     <Setting
       name="Speech to text"
-      what="The one that makes the subtitles, on the server itself. On, the apps can use it too, by this name."
+      what="The one that makes the subtitles, on the home computer itself. On, the apps can use it too, by this name."
       wrong={error ?? undefined}
       wide
     >

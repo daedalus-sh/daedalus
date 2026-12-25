@@ -3,7 +3,7 @@ import type { ModuleManifest } from '../../lib/modules/manifest'
 export const manifest = {
   id: 'actions',
   label: 'Actions',
-  lede: 'Every workflow run across the repositories this box knows, and the runners it could lend them.',
+  lede: 'Every workflow run across the repositories this home knows, and the runners it could lend them.',
   // After Database, before Monitoring: it is about GitHub's machines and this
   // network's, not about a service the box runs. Why it is not part of Apps:
   // view/index.tsx.

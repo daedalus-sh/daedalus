@@ -155,7 +155,7 @@ function Connection({ t }: { t: Tunnel }) {
         </p>
       )}
       <p className="explain">
-        The server opens the lines, so the router lets nobody in. They end in different rooms: when
+        Your home opens the lines, so the router lets nobody in. They end in different rooms: when
         one of them fails, the others carry on.
       </p>
     </Section>

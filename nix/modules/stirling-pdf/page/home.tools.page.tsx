@@ -27,7 +27,7 @@ export default function ToolsView({ data: d }: { data: Tools }) {
         compare={compareOf(d.gap, 'from /api/v1/info/status')}
         lede={
           <>
-            Split, merge, rotate, OCR, sign. A toolbox rather than a service: nothing is stored, so
+            Split, merge, rotate, OCR, sign. A toolbox rather than an app that keeps things: nothing is stored, so
             there is nothing here to back up.
           </>
         }

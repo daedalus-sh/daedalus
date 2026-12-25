@@ -40,7 +40,7 @@ describe('where a thing is looked at', () => {
     expect(ownerTo(own('demo'), MODULES)).toMatchObject({ to: '/apps/$name' })
     expect(pageOfModule('immich', MODULES)?.key).toBe('service:immich')
     expect(ownerTo({ kind: 'os', id: 'os', name: 'NixOS' }, MODULES)).toMatchObject({
-      to: '/server',
+      to: '/computers/home',
     })
     expect(ownerTo(mod('nobody'), MODULES)).toBeNull()
   })
@@ -52,7 +52,7 @@ describe('where a thing is looked at', () => {
     expect(to({ kind: 'job' }).to).toMatchObject({ search: { tab: 'jobs' } })
     expect(to({ kind: 'computer', name: 'desk' })).toMatchObject({
       to: { params: { id: '7' } },
-      place: 'devices',
+      place: 'computers',
     })
     expect(to({ kind: 'unit', name: 'a.service' }).to).toMatchObject({
       to: '/logs',
@@ -70,7 +70,7 @@ describe('the bar’s dots', () => {
     ])
     expect(placeDots(v, MODULES)).toEqual({
       home: { tone: 'bad', label: 'job: It is slow.' },
-      server: { tone: 'bad', label: 'job: It is slow.' },
+      computers: { tone: 'bad', label: 'job: It is slow.' },
       apps: { tone: 'warn', label: 'demo: It is slow.' },
     })
   })

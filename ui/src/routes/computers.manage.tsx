@@ -7,7 +7,7 @@ import { fetchMachinesFn } from '../server/nodes'
 
 // Who may come in, and how a new device does.
 
-export const Route = createFileRoute('/devices/manage')({
+export const Route = createFileRoute('/computers/manage')({
   // The app of a computer that asks to be let in, by that computer's name.
   validateSearch: (s: Record<string, unknown>): { app?: string } =>
     typeof s.app === 'string' && s.app !== '' ? { app: s.app.slice(0, 64) } : {},
@@ -16,9 +16,9 @@ export const Route = createFileRoute('/devices/manage')({
     const { app } = Route.useSearch()
     return (
       <>
-        <PlaceHead page="/devices/manage" />
+        <PlaceHead page="/computers/manage" />
         <GuardedAwait
-          resetKey="/devices/manage"
+          resetKey="/computers/manage"
           promise={Route.useLoaderData().machines}
           fallback={<ManageWaiting />}
         >

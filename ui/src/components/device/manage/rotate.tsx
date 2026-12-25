@@ -87,7 +87,7 @@ export function RotateKey({ rotating }: { rotating: boolean }) {
       className={cn(INSET, 'basis-full')}
       costClassName={NOTE_SHOWN}
       noteClassName={ASIDE}
-      cost="The server makes a new key and answers to both for a while. A computer that connects in that time takes the new one by itself. One that stays away the whole time has to join again."
+      cost="Your home makes a new key and answers to both for a while. A computer that connects in that time takes the new one by itself. One that stays away the whole time has to join again."
       confirm="Change it now"
       disabled={busy}
       onConfirm={() => {

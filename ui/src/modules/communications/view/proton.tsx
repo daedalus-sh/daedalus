@@ -47,7 +47,7 @@ export function ProtonView({ data: d }: { data: Proton }) {
         name="Proton Mail Bridge"
         version={d.gap.installed}
         versionNote={
-          d.versionFrom === 'bridge' ? 'as Bridge reports it' : 'the build this server is set to'
+          d.versionFrom === 'bridge' ? 'as Bridge reports it' : 'the build this home is set to'
         }
         verdict={verdictOf(d.gap)}
         compare={compareOf(

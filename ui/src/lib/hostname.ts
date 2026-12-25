@@ -121,7 +121,7 @@ export function hostnameError(
   }
 
   if (!h.endsWith(`.${domain}`)) {
-    return `It must end in .${domain}, the only domain this server answers at.`
+    return `It must end in .${domain}, the only domain this home answers at.`
   }
 
   const label = h.slice(0, -(domain.length + 1))

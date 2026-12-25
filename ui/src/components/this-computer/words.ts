@@ -21,28 +21,28 @@ export function linkWords(c: ThisComputer): Said {
   if (c.switchedOff)
     return {
       tone: 'bad',
-      title: 'Daedalus’s service is switched off',
+      title: 'Daedalus is switched off',
       sub: 'Turn it on in Login Items, and this page fills in.',
     }
   if (c.dashboard === null)
     return {
       tone: 'bad',
-      title: 'Daedalus’s service does not answer',
+      title: 'Daedalus does not answer',
       sub: c.error ?? 'It may be starting, updating or stopped.',
     }
-  if (c.controller) return { tone: 'ok', title: 'This computer is the server', sub: '' }
+  if (c.controller) return { tone: 'ok', title: 'This computer is your home', sub: '' }
   const l = c.dashboard.status.controller
   if (l === null || l.state === 'unpaired')
-    return { tone: 'muted', title: 'Not joined', sub: 'This computer belongs to no server yet.' }
+    return { tone: 'muted', title: 'Not joined', sub: 'This computer belongs to no home yet.' }
   return joined(l)
 }
 
 function joined(l: LinkStatus): Said {
-  const at = l.address === null ? '' : `Server at ${l.address}`
+  const at = l.address === null ? '' : `Home at ${l.address}`
   const sub = l.error === null ? at : l.error.charAt(0).toUpperCase() + l.error.slice(1)
   switch (l.state) {
     case 'connecting':
-      return { tone: 'warn', title: 'Connecting to the server', sub }
+      return { tone: 'warn', title: 'Connecting to your home', sub }
     case 'pending':
       return {
         tone: 'warn',
@@ -50,22 +50,22 @@ function joined(l: LinkStatus): Said {
           l.pairing_code === null
             ? 'Waiting for approval'
             : `Waiting for approval: ${l.pairing_code}`,
-        sub: 'In Daedalus, Devices › Add and manage, check that the digits are the same and approve.',
+        sub: 'In Daedalus, Computers › Add and manage, check that the digits are the same and approve.',
       }
     case 'revoked':
       return {
         tone: 'bad',
-        title: 'Removed from the server',
+        title: 'Removed from your home',
         sub: 'It no longer accepts this computer.',
       }
     case 'key-changed':
       return {
         tone: 'bad',
-        title: "The server's key changed",
+        title: 'Your home’s key changed',
         sub: 'This computer will not talk to it until it joins again.',
       }
     case 'refused':
-      return { tone: 'bad', title: 'Refused by the server', sub }
+      return { tone: 'bad', title: 'Refused by your home', sub }
     default:
       return l.connected
         ? { tone: 'ok', title: 'Connected', sub: at }
@@ -146,13 +146,13 @@ export const plain = (s: string): string => {
 /** The one sentence about this phone and the server. */
 export function phoneWords(p: ThisPhone, { at, trouble }: Link): Said {
   if (at === 'here' || at === 'updated')
-    return { tone: 'ok', title: 'Connected', sub: `Server at ${p.box}` }
-  if (at !== 'away') return { tone: 'warn', title: 'Connecting', sub: `Server at ${p.box}` }
+    return { tone: 'ok', title: 'Connected', sub: `Home at ${p.box}` }
+  if (at !== 'away') return { tone: 'warn', title: 'Connecting', sub: `Home at ${p.box}` }
   if (trouble === 'removed')
     return {
       tone: 'bad',
       title: 'Removed',
-      sub: 'The server no longer accepts this device. Pair it again with a new code.',
+      sub: 'Your home no longer accepts this phone or computer. Pair it again with a new code.',
     }
   return { tone: 'warn', title: 'Not connected', sub: TROUBLE[trouble ?? 'server'] }
 }
@@ -163,7 +163,7 @@ const NODE_LINK: Record<string, string> = {
   pending: 'Waiting for approval',
   revoked: 'Removed',
   refused: 'Refused',
-  'key-changed': "The server's key changed",
+  'key-changed': 'Your home’s key changed',
 }
 
 /** How the phone's own VPN and connection stand, a row each. */
@@ -177,8 +177,8 @@ export function wayHome(p: ThisPhone, { trouble }: Link): { k: string; v: string
         trouble === 'offline' ? 'No network' : up ? 'Up' : heard === null ? 'Not up yet' : 'Silent',
     },
     { k: 'Last heard from home', v: heard === null ? DASH : `${duration(heard)} ago` },
-    { k: 'Reports to the server', v: p.link === null ? DASH : (NODE_LINK[p.link] ?? p.link) },
-    { k: 'Server', v: p.box },
+    { k: 'Reports to your home', v: p.link === null ? DASH : (NODE_LINK[p.link] ?? p.link) },
+    { k: 'Home', v: p.box },
     { k: 'Goes to', v: p.endpoint ?? DASH },
     { k: 'Its address there', v: p.address ?? DASH },
     ...(p.error === null ? [] : [{ k: 'Last error', v: p.error }]),

@@ -140,7 +140,7 @@ function UsageBoard({ data }: { data: HermesAgentData }) {
       }
     >
       {!g.configured ? (
-        <p className={EMPTY}>No gateway is bound to this server, so there is no ledger to read.</p>
+        <p className={EMPTY}>No gateway is bound to this home, so there is no ledger to read.</p>
       ) : c === null ? (
         <p className={EMPTY}>
           No request carried the <span className={MONO}>hermes-agent</span> key in the window.
@@ -179,8 +179,8 @@ function UsageBoard({ data }: { data: HermesAgentData }) {
       <p className={FOOT}>
         Read from the gateway's daily ledger by the key's alias, the same figures the Gateway tab's
         callers list ranks. The cost is what LiteLLM prices the calls at, which for a locally served
-        model is zero. Tool calls are counted per server on the Gateway tab, not per caller, so they
-        are not split out here.
+        model is zero. Tool calls are counted per tool server on the Gateway tab, not per caller, so
+        they are not split out here.
       </p>
     </Board>
   )
@@ -199,7 +199,7 @@ function KeyBoard({ data }: { data: HermesAgentData }) {
         <p className={EMPTY}>
           {data.gateway.configured
             ? 'The gateway holds no key with this alias, or did not answer.'
-            : 'No gateway is bound to this server.'}
+            : 'No gateway is bound to this home.'}
         </p>
       ) : (
         <Facts
@@ -301,7 +301,7 @@ function WiringBoard({ data }: { data: HermesAgentData }) {
                 DASH
               ) : pin.updatable ? (
                 <Link to="/c/$category" params={{ category: 'system' }} search={{ tab: 'updates' }}>
-                  Server › Updates <OutIcon />
+                  Computers › Updates <OutIcon />
                 </Link>
               ) : (
                 'moved by hand'

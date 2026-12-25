@@ -30,7 +30,7 @@ type Line = {
 }
 
 const WORD: Record<For, string> = {
-  here: 'This server',
+  here: 'This home',
   mail: 'Mail',
   elsewhere: 'Elsewhere',
   left: 'Left over',

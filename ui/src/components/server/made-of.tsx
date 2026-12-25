@@ -16,7 +16,7 @@ const DAEDALUS: Part = {
   id: 'daedalus',
   name: 'Daedalus',
   what: 'This interface and what runs behind it',
-  page: '/server/versions',
+  page: '/computers/home/versions',
 }
 const PARTS: Record<string, { log?: LogSource; what: string; parts: Part[] }> = {
   server: { log: { home: true }, what: 'What everything wrote', parts: [DAEDALUS] },
@@ -55,7 +55,7 @@ const PARTS: Record<string, { log?: LogSource; what: string; parts: Part[] }> = 
     what: 'What the updater wrote',
     parts: [
       DAEDALUS,
-      { id: 'registry', name: 'Zot', what: 'Keeps the images', page: '/server/images' },
+      { id: 'registry', name: 'Zot', what: 'Keeps the images', page: '/computers/home/images' },
     ],
   },
   system: { log: { home: true }, what: 'What everything wrote', parts: [DAEDALUS] },
@@ -101,12 +101,12 @@ const PARTS: Record<string, { log?: LogSource; what: string; parts: Part[] }> = 
     log: { unit: 'buildkitd.service' },
     what: 'What the builder wrote',
     parts: [
-      { id: 'registry', name: 'Zot', what: 'Keeps the images', page: '/server/images' },
+      { id: 'registry', name: 'Zot', what: 'Keeps the images', page: '/computers/home/images' },
       {
         id: 'verdaccio',
         name: 'Verdaccio',
         what: 'A copy of npm at home',
-        page: '/server/packages',
+        page: '/computers/home/packages',
       },
     ],
   },

@@ -28,7 +28,7 @@ export function Approve({ p }: { p: NodeSummary }) {
 
   if (!HAS_SESSION)
     return (
-      <InBrowser path="/devices/manage">
+      <InBrowser path="/computers/manage">
         Approving a computer takes your password, in a browser.
       </InBrowser>
     )

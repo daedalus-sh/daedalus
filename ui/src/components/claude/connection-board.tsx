@@ -30,7 +30,7 @@ export function ConnectionBoard({ events }: { events: RcEvent[] }) {
     <TableSection title="Connection" aside="Last 14 days">
       {events.length === 0 ? (
         <p className={EMPTY}>
-          Nothing in the window. Either the server has been up and connected throughout, or its
+          Nothing in the window. Either Remote Control has been up and connected throughout, or its
           journal has been rotated past. These lines are read back out of Loki.
         </p>
       ) : (
@@ -41,10 +41,10 @@ export function ConnectionBoard({ events }: { events: RcEvent[] }) {
         </ul>
       )}
       <p className={FOOT}>
-        A <b>drop</b> is the server losing its link to Anthropic and backing off; it retries and the
-        sessions survive, so a burst followed by a reconnect is the system working. Bursts landing
-        at <span className={MONO}>:00</span> come from this server, not from the network: the hourly
-        speed test fills the line for a minute or two.
+        A <b>drop</b> is Remote Control losing its link to Anthropic and backing off; it retries and
+        the sessions survive, so a burst followed by a reconnect is the system working. Bursts
+        landing at <span className={MONO}>:00</span> come from this home, not from the network: the
+        hourly speed test fills the line for a minute or two.
       </p>
     </TableSection>
   )

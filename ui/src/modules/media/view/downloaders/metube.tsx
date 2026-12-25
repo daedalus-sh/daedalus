@@ -54,7 +54,7 @@ export function MetubePage({ d }: { d: Downloaders['metube'] }) {
           foot={
             <p className={FOOT}>
               The most recent finished items. MeTube keeps its history in the browser session as
-              well as on the server, so this list and the one in its own UI can differ.
+              well as on the home computer, so this list and the one in its own UI can differ.
             </p>
           }
         >

@@ -44,9 +44,9 @@ function useBanner(): ReactNode {
     <Alert variant="warning" className={cn('mb-8', UNDER_TOP)}>
       <AlertDescription className="[&_strong]:text-foreground [&_strong]:font-semibold">
         <p className="m-0">
-          <strong>The server does not answer</strong>
-          {now !== null && `, ${since((now - at) / 1000)}`}: {link.error}. What your devices do is
-          not known until it is back.
+          <strong>Your home does not answer</strong>
+          {now !== null && `, ${since((now - at) / 1000)}`}: {link.error}. What your phones and
+          computers do is not known until it is back.
         </p>
       </AlertDescription>
     </Alert>

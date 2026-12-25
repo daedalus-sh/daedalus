@@ -33,7 +33,7 @@ export function runFor(r: Run): string {
     return r.says.replace(/^Claude Code session .*/, 'A session of Claude Code')
   if (r.owner === null) return 'Nothing claims it'
   if (r.owner.kind === 'app') return 'An app of yours'
-  return r.owner.name === runName(r) ? 'A service' : `Part of ${r.owner.name}`
+  return r.owner.name === runName(r) ? 'An app' : `Part of ${r.owner.name}`
 }
 
 export const isRun = (r: Run, f: RunFilter): boolean =>

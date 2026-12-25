@@ -88,7 +88,7 @@ function Models({ data }: { data: GatewayData }) {
   const parts = [
     { n: rows.length - out - set, says: 'at home' },
     { n: out, says: 'from outside the house' },
-    { n: set, says: "from the server's configuration" },
+    { n: set, says: 'from your home’s configuration' },
   ].filter((p) => p.n > 0)
   return (
     <Section
@@ -140,8 +140,8 @@ function Models({ data }: { data: GatewayData }) {
       {more}
       <p className="explain">
         A model of a computer at home comes and goes with that computer's own list, and one from
-        outside with what its source is set to have. The others are in the configuration of the
-        server.
+        outside with what its source is set to have. The others are in the configuration of your
+        home.
       </p>
     </Section>
   )

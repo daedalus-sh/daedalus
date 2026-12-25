@@ -58,10 +58,10 @@ export function OnlyHere({ here: { c, ask, busy } }: { here: Here }) {
       {c.device !== null && (
         <Costly
           name="Signed in to"
-          what={c.device.host ?? 'Your server'}
+          what={c.device.host ?? 'Your home'}
           label="Forget"
           doing="Forgetting it"
-          cost="The server’s pages leave this app until you sign in again. The computer stays joined."
+          cost="Your home’s pages leave this app until you sign in again. The computer stays joined."
           busy={busy}
           onConfirm={() => ask({ do: 'forget_device' })}
         />
@@ -118,11 +118,11 @@ export function Link({ v: { d, here } }: { v: View }) {
     ...(l === null
       ? []
       : [
-          { k: 'Server', code: l.address },
+          { k: 'Home', code: l.address },
           ...(l.found_via === null ? [] : [{ k: 'Found by', v: FOUND[l.found_via] }]),
           ...(l.since === null || !now ? [] : [{ k: 'Connected', v: <Ago at={l.since} /> }]),
           ...(l.error === null ? [] : [{ k: 'Last error', v: l.error }]),
-          ...(l.rotated === null ? [] : [{ k: 'The server’s key changed', v: l.rotated }]),
+          ...(l.rotated === null ? [] : [{ k: 'Your home’s key changed', v: l.rotated }]),
         ]),
     ...(n.approvedAt === null
       ? []
@@ -144,7 +144,7 @@ export function Link({ v: { d, here } }: { v: View }) {
     },
     ...(l?.controller_fingerprint == null
       ? []
-      : [{ k: 'The server’s key', code: l.controller_fingerprint }]),
+      : [{ k: 'Your home’s key', code: l.controller_fingerprint }]),
     ...(t === null
       ? []
       : [
@@ -161,7 +161,7 @@ export function Link({ v: { d, here } }: { v: View }) {
                 {t.error ?? tunnelWords(t)[1]}
               </State>
             ),
-            sub: 'A private tunnel to your home, over any network.',
+            sub: 'A private link to your home, over any network.',
           },
           { k: 'It goes to', code: t.endpoint },
           ...(t.resolved === null || t.resolved === t.endpoint
@@ -198,7 +198,7 @@ export function Link({ v: { d, here } }: { v: View }) {
           {
             k: 'It refuses',
             v: refused.map(plain).join(', '),
-            sub: 'Its own settings file does not allow these to the server.',
+            sub: 'Its own settings file does not allow these to your home.',
           },
         ]),
   ]
@@ -206,10 +206,7 @@ export function Link({ v: { d, here } }: { v: View }) {
     <Group title="Connection to home" place={PLACE('Connection to home')}>
       <Lines rows={rows} />
       {here !== null && t === null && l?.connected === true && here.c.platform !== 'windows' && (
-        <Setting
-          name="Reach home from away"
-          what="Sets up a private tunnel, on this computer only."
-        >
+        <Setting name="Reach home from away" what="Sets up a private link, on this computer only.">
           <Button
             size="sm"
             variant="outline"
@@ -237,7 +234,7 @@ function Messages({ here }: { here: Here }) {
           {
             k: 'Daedalus uses',
             v: `${pct(here.cpu, 1)} of a core, ${bytes(memory)}`,
-            sub: `The service and this window. It has run for ${duration(d.status.uptime_secs)}.`,
+            sub: `Daedalus and this window. It has run for ${duration(d.status.uptime_secs)}.`,
           },
           ...(d.traffic?.kinds ?? []).map((k) => ({
             id: k.kind + k.dir,
@@ -262,7 +259,7 @@ export function WhenWrong({ here }: { here: Here }) {
           Open
         </Button>
       </Setting>
-      <Setting name="State" what="All its service says of itself, as text.">
+      <Setting name="State" what="All it says of itself, as text.">
         <Button size="sm" variant="outline" onClick={() => here.ask({ do: 'show_status' })}>
           Show
         </Button>
@@ -279,17 +276,17 @@ export function Leave({ here: { c, ask, busy } }: { here: Here }) {
         what="This window closes. Claude and the rest keep running."
         label="Quit"
         doing="Quitting"
-        cost="The service and Claude keep running. Open the app again to bring this window back."
+        cost="Daedalus and Claude keep running. Open the app again to bring this window back."
         busy={busy}
         onConfirm={() => ask({ do: 'quit' })}
       />
       {isJoined(c) && !c.controller && c.platform !== 'windows' && (
         <Costly
           name="Log out"
-          what="This computer leaves your server."
+          what="This computer leaves your home."
           label="Log out"
           doing="Logging out"
-          cost="It stops reporting and leaves the list of devices. To come back it joins and is approved again."
+          cost="It stops reporting and leaves the list of phones and computers. To come back it joins and is approved again."
           busy={busy}
           onConfirm={() => ask({ do: 'log_out' })}
         />
@@ -300,7 +297,7 @@ export function Leave({ here: { c, ask, busy } }: { here: Here }) {
           what="Daedalus and its settings leave this Mac."
           label="Uninstall"
           doing="Uninstalling"
-          cost="The app, its service and its settings go, and Claude stops here. This cannot be undone."
+          cost="The app and its settings go, and Claude stops here. This cannot be undone."
           busy={busy}
           danger
           onConfirm={() => ask({ do: 'uninstall' })}
@@ -323,7 +320,7 @@ export function EndAccess({ n }: { n: NodeRow }) {
     <Group title="Leave" place={PLACE('Leave')}>
       <Costly
         name="End its access"
-        what="The server stops listening to it."
+        what="Your home stops listening to it."
         wrong={error}
         label="End access"
         doing="Ending it"
@@ -343,7 +340,7 @@ export function Forget({ n }: { n: NodeRow }) {
     <Group title="Access" place={PLACE('Leave')}>
       <Setting
         name="Its access has ended"
-        what="The server turns it away. Forget it, and it can ask to join again."
+        what="Your home turns it away. Forget it, and it can ask to join again."
         wrong={error ?? undefined}
       >
         <Button
@@ -351,7 +348,7 @@ export function Forget({ n }: { n: NodeRow }) {
           variant="outline"
           disabled={busy}
           onClick={() =>
-            run(() => forgetNodeFn({ data: { id: n.id } }), { leaveTo: { to: '/devices' } })
+            run(() => forgetNodeFn({ data: { id: n.id } }), { leaveTo: { to: '/computers' } })
           }
         >
           {busy ? 'Forgetting it' : 'Forget'}

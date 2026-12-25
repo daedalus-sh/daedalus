@@ -318,7 +318,7 @@ function Settings({ s, sw }: { s: Service; sw: ModuleSwitch | null }) {
   if (sw === null)
     return (
       <p className="m-0 text-muted-foreground">
-        It comes with the server itself, so there is nothing to set here.
+        It comes with the home computer itself, so there is nothing to set here.
       </p>
     )
   return (

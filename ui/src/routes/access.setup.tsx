@@ -98,10 +98,10 @@ function SetupForm({ onDone }: { onDone: (key: string, to: string) => void }) {
         onValue={setPassword}
       />
       <TextField
-        label="The code from the server"
+        label="The code from your home"
         autoComplete="off"
         className="font-mono"
-        hint="It works once, for ten minutes. On the server, run"
+        hint="It works once, for ten minutes. On the home computer, run"
         value={code}
         onValue={setCode}
       />

@@ -105,7 +105,7 @@ async function json(res: Response): Promise<unknown> {
 const SILENT: Refused = {
   ok: false,
   error: 'silent',
-  reason: 'The server did not answer. Try again.',
+  reason: 'Your home did not answer. Try again.',
 }
 
 const refusal = (status: number, v: unknown): Refused =>
@@ -119,7 +119,7 @@ const refusal = (status: number, v: unknown): Refused =>
             error: 'off',
             reason: 'Signing in with a password is not switched on.',
           }
-        : { ok: false, error: 'unknown', reason: 'The server refused this.' }
+        : { ok: false, error: 'unknown', reason: 'Your home refused this.' }
 
 /** Who this browser is to the controller. */
 export async function session(): Promise<Session> {

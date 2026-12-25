@@ -188,7 +188,7 @@ function Field({
             setAt(0)
           }}
           onKeyDown={onKeyDown}
-          placeholder="Search apps, devices, logs, actions"
+          placeholder="Search apps, computers, logs, actions"
           className="h-full min-w-0 flex-1 border-0 bg-transparent text-detail font-normal text-foreground outline-none placeholder:text-muted-foreground"
           aria-label="Search"
           autoComplete="off"

@@ -58,7 +58,7 @@ export function Installations({
             <Out href={`${settingsUrl}/permissions`}>permissions of the App</Out>
           )}
           , set it to Read-only under Repository permissions and save. Then accept it on each
-          account. The server sees it within half an hour.
+          account. Your home sees it within half an hour.
         </p>
       )}
     </>

@@ -291,8 +291,8 @@ function Traffic({ v }: { v: View }) {
   const both = past.map((b) => (b.sent + b.received) / per)
   return (
     <Section
-      title="To and from the server"
-      place="device/overview#To and from the server"
+      title="To and from your home"
+      place="device/overview#To and from your home"
       aside={now === undefined ? undefined : rate((now.sent + now.received) / per)}
     >
       <OverTime

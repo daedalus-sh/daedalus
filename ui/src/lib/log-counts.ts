@@ -53,7 +53,7 @@ export const canReadLogs = (): boolean =>
 export const whyNoLogs = (): string =>
   document.documentElement.dataset.logViewer === '0'
     ? 'This key cannot read logs. Sign in to read them.'
-    : 'This server does not have a log to read.'
+    : 'This home does not have a log to read.'
 
 /** Null where the log is not read: outside the browser, or a server without the reader. */
 export async function countLines(ask: LogAsk, signal?: AbortSignal): Promise<Counts | null> {

@@ -39,7 +39,7 @@ export function People({
     const not = (why: string) => setList((was) => (Array.isArray(was) ? was : why))
     return people()
       .then((v) => (Array.isArray(v) ? setList(v) : not(v.reason)))
-      .catch(() => not('The server did not answer.'))
+      .catch(() => not('Your home did not answer.'))
   }, [])
   useEffect(() => void load(), [load])
 

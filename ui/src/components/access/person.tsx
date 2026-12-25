@@ -19,7 +19,7 @@ export const ROLES: { value: Role; label: string; may: string }[] = [
   {
     value: 'member',
     label: 'Member',
-    may: 'Their own name, mail and password; nothing of the server',
+    may: 'Their own name, mail and password; nothing of your home',
   },
   { value: 'guest', label: 'Guest', may: 'Sign in, and nothing more yet' },
 ]

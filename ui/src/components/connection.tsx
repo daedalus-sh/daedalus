@@ -33,11 +33,11 @@ function troubleWords(trouble: Trouble | null): Words {
     case 'removed':
       return {
         title: `${thisDevice()} was removed`,
-        doing: 'The server no longer lets it in, and what it kept here is gone.',
+        doing: 'Your home no longer lets it in, and what it kept here is gone.',
       }
     default:
       return {
-        title: 'The server does not answer',
+        title: 'Your home does not answer',
         doing: 'It may be off or restarting. Daedalus keeps trying.',
       }
   }
@@ -46,7 +46,7 @@ function troubleWords(trouble: Trouble | null): Words {
 const UPDATED: Words =
   client.computer === null && client.phone === null
     ? { title: 'Daedalus was updated', doing: 'Reload to go on with the new version.' }
-    : { title: 'Update the app', doing: 'The server is newer than this app.' }
+    : { title: 'Update the app', doing: 'Your home is newer than this app.' }
 
 /** "11:20", with the day once it is not today's. */
 export function asOfText(at: number, now = new Date()): string {
@@ -134,7 +134,7 @@ export function NothingYet({ failure }: { failure: string | null }) {
         ? UPDATED
         : link.at === 'away'
           ? troubleWords(link.trouble)
-          : { title: 'Connecting', doing: 'Looking for your server.' }
+          : { title: 'Connecting', doing: 'Looking for your home.' }
   const waiting = failure === null && link.at === 'opening'
   return (
     <main
@@ -157,8 +157,8 @@ export function NothingYet({ failure }: { failure: string | null }) {
           <p className="m-0 mt-1.5 text-balance text-state text-muted-foreground">{words.doing}</p>
           {link.at === 'away' && !removed && failure === null && client.kept !== null && (
             <p className="m-0 mt-3 text-balance text-ui text-muted-foreground">
-              Nothing is kept on this device yet. Once it has connected, it also opens without the
-              server.
+              Nothing is kept on this phone or computer yet. Once it has connected, it also opens
+              without your home.
             </p>
           )}
         </div>

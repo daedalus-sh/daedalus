@@ -6,7 +6,7 @@ import { accessoryOf, watchSays } from '../../lib/agent/accessory'
 import { called, newer, updateAllOf, waitsForPress } from '../../lib/agent/updates'
 import type { Machine, MachinesData } from '../../lib/dashboard/machines'
 import { num } from '../../lib/format'
-import { PLACES } from '../../lib/places'
+import { HERE } from '../../lib/places'
 import { errorText } from '../../lib/redact'
 import type { NodeRow } from '../../lib/repo/nodes'
 import { saveNodePolicyFn } from '../../server/nodes'
@@ -48,16 +48,16 @@ export function Devices({
   const own = useOwn()
   const modules = useModules()
   const mine = nodes.filter((n) => n.state === 'approved')
-  const server = rootOf(PLACES.find((p) => p.id === 'server') ?? (PLACES[0] as never), modules)
+  const home = rootOf(HERE, modules)
   // As many as there are pictures: a watch stands with its phone.
   const count = 1 + mine.length
   const quiet = mine.filter((n) => n.lastSeenAgo > LONG_SECS && n.connected === false)
   const tiles = (all: readonly Machine[] | null) => (
     <ul
       className="m-0 grid list-none grid-cols-2 gap-3 p-0 @min-[40rem]/page:grid-cols-3 @min-[60rem]/page:grid-cols-4"
-      aria-label="Devices"
+      aria-label="Computers and phones"
     >
-      <Tile to={server.to} name="Server" dot="ok" words="On">
+      <Tile to={home.to} name={HERE.label} dot="ok" words="On">
         <ServerPhoto className="h-full w-full" />
       </Tile>
       {mine.map((n) => {
@@ -115,10 +115,10 @@ export function Devices({
   return (
     <>
       <PlaceHead
-        page="/devices"
+        page="/computers"
         aside={
           <Button asChild variant="outline">
-            <Link to="/devices/manage">
+            <Link to="/computers/manage">
               <Plus />
               Add
             </Link>
@@ -126,7 +126,7 @@ export function Devices({
         }
       />
       <GuardedAwait
-        resetKey="/devices"
+        resetKey="/computers"
         promise={machines.catch(() => null)}
         fallback={
           <>
@@ -146,12 +146,12 @@ export function Devices({
               <Versions nodes={mine} machines={d?.machines ?? []} own={own?.id ?? null} />
               <Details
                 title="What each does"
-                place="devices#What each does"
+                place="computers#What each does"
                 note="And who answers for the models"
               >
                 <ul className="m-0 list-none p-0">
                   <OpenRow
-                    to={{ to: '/devices/roles' }}
+                    to={{ to: '/computers/roles' }}
                     name="Claude, jobs, games and models"
                     sub="On or off, computer by computer"
                   />
@@ -160,7 +160,7 @@ export function Devices({
               {quiet.length > 0 && (
                 <Details
                   title="Not heard for long"
-                  place="devices#Not heard for long"
+                  place="computers#Not heard for long"
                   note="A week or more"
                 >
                   <ul className="m-0 list-none p-0">
@@ -211,7 +211,7 @@ function Tile({
   return (
     <li
       className="relative flex min-w-0 flex-col rounded-xl bg-raised p-4 hover:bg-lifted max-rail:p-3"
-      data-place={`devices#${name}`}
+      data-place={`computers#${name}`}
     >
       <span className="mb-4 flex h-32 items-center justify-center gap-2.5 max-rail:mb-3 max-rail:h-24">
         {children}
@@ -239,7 +239,7 @@ function Wants({ m }: { m: Machine }) {
   return (
     <section
       className="mb-11 flex flex-wrap items-center gap-5 rounded-2xl bg-raised p-5"
-      data-place="devices#Wants to join"
+      data-place="computers#Wants to join"
     >
       <DevicePhoto os={p.os ?? ''} className="size-16" />
       <div className="min-w-48 flex-1">
@@ -256,7 +256,7 @@ function Wants({ m }: { m: Machine }) {
         </p>
       </div>
       <Button asChild>
-        <Link to="/devices/manage">Look and approve</Link>
+        <Link to="/computers/manage">Look and approve</Link>
       </Button>
     </section>
   )
@@ -301,7 +301,7 @@ function Versions({
   return (
     <Details
       title="Daedalus on them"
-      place="devices#Daedalus on them"
+      place="computers#Daedalus on them"
       note="Each updates by itself"
     >
       <ul className="m-0 list-none p-0">

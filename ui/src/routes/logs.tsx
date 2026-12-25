@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { LiveToggle, LogMenu, searchOf } from '../components/log/menu'
 import { LogView, type Look } from '../components/log/view'
 import { useWho } from '../components/log/who'
-import { ServerPage } from '../components/parts'
+import { PlacePage } from '../components/parts'
 import { MadeOf } from '../components/server/made-of'
 import { useRuns } from '../components/server/reads'
 import { Picker, type PickerGroup } from '../components/ui/picker'
@@ -47,7 +47,7 @@ function Logs() {
   const go = (s: LogSource, more: Partial<Look>, replace: boolean) =>
     void navigate({ search: searchOf(s, { ...look, ...more }), replace, resetScroll: false })
   return (
-    <ServerPage
+    <PlacePage
       page="/logs"
       {...(one === HOME ? {} : { sub: who(source).name })}
       state={said}
@@ -79,15 +79,15 @@ function Logs() {
           />
         }
       />
-    </ServerPage>
+    </PlacePage>
   )
 }
 
 const KIND: [string, string][] = [
-  ['container', 'Services'],
+  ['container', 'Apps'],
   ['stack', 'Several together'],
-  ['unit', 'The server’s own work'],
-  ['units', 'The server’s own work'],
+  ['unit', 'Your home’s own work'],
+  ['units', 'Your home’s own work'],
   ['job', 'Files'],
 ]
 

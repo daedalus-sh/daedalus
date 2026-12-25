@@ -20,7 +20,7 @@ import {
 import { Segmented } from '../controls'
 import { Find, useCut } from '../cut'
 import { Face, NoRows } from '../home/rows'
-import { ServerPage, SidePanel } from '../parts'
+import { PlacePage, SidePanel } from '../parts'
 import { useNow } from '../poll'
 import { Soon } from '../skeleton'
 import { useModules } from '../tab-status'
@@ -73,7 +73,7 @@ export function Running() {
   const at = list.findIndex((r) => key(r) === open)
   const run = list[at]
   return (
-    <ServerPage page="/server/running" state={<RunsLine />}>
+    <PlacePage page="/computers/home/running" state={<RunsLine />}>
       <MadeOf of="system" />
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <Segmented
@@ -150,7 +150,7 @@ export function Running() {
           }}
         />
       )}
-    </ServerPage>
+    </PlacePage>
   )
 }
 const key = (r: Run) => `${r.server} ${r.scope} ${r.id}`
@@ -171,9 +171,9 @@ function Now({ r }: { r: Run }) {
 const KIND: Record<Run['kind'], string> = {
   always: 'All the time',
   scheduled: 'By the clock',
-  start: 'When the server starts',
+  start: 'When your home starts',
   deploy: 'After a new version of an app',
-  helper: 'Beside a service',
+  helper: 'Beside an app',
 }
 
 function RunPanel({

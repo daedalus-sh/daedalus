@@ -25,7 +25,7 @@ import {
 import { type DevicePart, type DeviceTab, deviceItems, deviceTab } from '../../lib/devices'
 import { markOf } from '../../lib/marks'
 import type { ModuleManifest } from '../../lib/modules/manifest'
-import { itemsOf, type Page, PLACES, type Place, placeOf, servicesOf } from '../../lib/places'
+import { HERE, itemsOf, type Page, PLACES, type Place, placeOf, servicesOf } from '../../lib/places'
 import type { NodeRow } from '../../lib/repo/nodes'
 import { SERVICES } from '../../lib/services'
 import { isAlone, ownNow, useOwn } from '../this-computer/own'
@@ -113,7 +113,7 @@ export function deviceTo(id: string | null, tab?: DeviceTab, part?: DevicePart):
   }
   return id === null || id === ownNow()?.id
     ? { to: '/this-computer', search }
-    : { to: '/devices/$id', params: { id }, search }
+    : { to: '/computers/$id', params: { id }, search }
 }
 export const appTo = (name: string, tab: AppTab = 'overview'): NavigateOptions => ({
   to: '/apps/$name',
@@ -141,8 +141,11 @@ const placed = (id: string) => PLACES.find((p) => p.id === id) as Place
 /** `alone`: only the device's own page can be opened, so nothing is above it. */
 export function openOf(at: At, modules: readonly ModuleManifest[], alone = false): Open {
   if (at.kind === 'page') {
-    const [place, item] = placeOf(at.key)
-    const rows = itemsOf(place, modules).map(
+    const [held, item] = placeOf(at.key)
+    // The computer that keeps the home is a thing in Computers.
+    const inside = held === HERE
+    const place = inside ? placed('computers') : held
+    const rows = itemsOf(held, modules).map(
       ({ item: it, pages }): Row => ({
         id: it.id,
         label: it.label,
@@ -152,24 +155,31 @@ export function openOf(at: At, modules: readonly ModuleManifest[], alone = false
         pages,
       }),
     )
-    const root = rootOf(place, modules)
+    const root = rootOf(held, modules)
     const here = rows.find((r) => r.on)
     // The groups of the Apps page are one page: its chips pick one.
     const group = place.id === 'apps' && at.sub === undefined && at.key.startsWith('apps:')
     const first = group || here?.id === rows[0]?.id
-    const up: Up[] = first ? [] : [{ label: place.label, to: root.to }]
+    const up: Up[] = inside ? [{ label: place.label, to: rootOf(place, modules).to }] : []
+    if (!first) up.push({ label: held.label, to: root.to })
     if (at.sub !== undefined && here !== undefined)
-      up.push({ label: first ? place.label : here.label, to: here.to })
+      up.push({ label: first ? held.label : here.label, to: here.to })
     return {
       place,
       thing:
         // Home's other pages are reached from its parts, the groups of Apps from its chips.
-        rows.length < 2 || place.id === 'home' || place.id === 'apps'
+        rows.length < 2 || held.id === 'home' || held.id === 'apps'
           ? null
-          : { name: place.label, face: { icon: place.icon }, to: root.to, place: true, rows },
+          : {
+              name: held.label,
+              face: { icon: held.icon },
+              to: root.to,
+              place: !inside,
+              rows,
+            },
       up,
       ...(at.lost === true ? { lost: true } : {}),
-      title: at.sub ?? (first ? place.label : item.label),
+      title: at.sub ?? (first ? held.label : item.label),
       root: (group || at.key === root.key) && at.sub === undefined,
       own: false,
     }
@@ -220,7 +230,7 @@ export function openOf(at: At, modules: readonly ModuleManifest[], alone = false
     }
   }
   const app = at.kind === 'app'
-  const place = placed(app ? 'apps' : 'devices')
+  const place = placed(app ? 'apps' : 'computers')
   const items = app ? appItems(at) : deviceRows(at.os, at.id === null)
   const to = app ? appTo(at.name) : deviceTo(at.id)
   const all = items.map(
@@ -282,18 +292,18 @@ export function atOf(matches: readonly Match[]): At {
     case '/problems':
     case '/waiting':
     case '/lately':
-    case '/devices/roles':
-    case '/devices/manage':
+    case '/computers/roles':
+    case '/computers/manage':
     case '/catalog':
     case '/profile':
     case '/logs':
       return { kind: 'page', key: m.routeId }
-    case '/devices/':
-      return { kind: 'page', key: '/devices' }
-    case '/devices/$id':
+    case '/computers/':
+      return { kind: 'page', key: '/computers' }
+    case '/computers/$id':
     case '/this-computer': {
       // Removed while its page was open: nothing of it is left to list.
-      if (m.status === 'notFound') return { kind: 'page', key: '/devices' }
+      if (m.status === 'notFound') return { kind: 'page', key: '/computers' }
       const d = m.loaderData as { name: string; os: string } | undefined
       const own = m.routeId === '/this-computer'
       return {
@@ -304,10 +314,10 @@ export function atOf(matches: readonly Match[]): At {
         tab: deviceTab(d?.os ?? '', own, search.tab),
       }
     }
-    case '/server/':
-      return { kind: 'page', key: '/server' }
-    case '/server/$page':
-      return { kind: 'page', key: `/server/${params.page ?? ''}` }
+    case '/computers/home/':
+      return { kind: 'page', key: '/computers/home' }
+    case '/computers/home/$page':
+      return { kind: 'page', key: `/computers/home/${params.page ?? ''}` }
     case '/apps/':
       return { kind: 'page', key: `apps:${search.tab ?? 'apps'}` }
     case '/services/$id':

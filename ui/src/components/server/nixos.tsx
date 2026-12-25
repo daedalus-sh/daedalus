@@ -7,7 +7,7 @@ import type { UpdatesData } from '../../modules/system/data/updates'
 import { RestartControl } from '../../modules/system/view/restart'
 import { useCut } from '../cut'
 import { NoRows } from '../home/rows'
-import { ServerPage } from '../parts'
+import { PlacePage } from '../parts'
 import { useNow } from '../poll'
 import { useModules } from '../tab-status'
 import { CELL_NAME, CELL_QUIET, TABLE, TABLE_HEAD, TABLE_ROW } from '../table'
@@ -28,11 +28,11 @@ export function Nixos() {
   const restart = useRuns().value?.runs.find((r) => /reboot/.test(r.id) && r.nextAt !== null)
   const nixos: UpdatesData['nixos'] | undefined = useUpdates().value?.nixos
   return (
-    <ServerPage page="/server/nixos" state={<RunsLine />}>
+    <PlacePage page="/computers/home/nixos" state={<RunsLine />}>
       <MadeOf of="system" />
       <div className="flex flex-col gap-11">
         <div className="grid grid-cols-2 gap-x-12 gap-y-11 @max-[52rem]/page:grid-cols-1">
-          <Section title="Now" place="server/system/nixos#Now">
+          <Section title="Now" place="computers/home/system/nixos#Now">
             <Facts
               list
               rows={[
@@ -58,7 +58,7 @@ export function Nixos() {
           <Section
             title="Restart"
             note="Everything stops for a couple of minutes, and names stop working in the whole house."
-            place="server/system/nixos#Restart"
+            place="computers/home/system/nixos#Restart"
           >
             <RestartControl
               containers={host?.containers.total ?? null}
@@ -68,8 +68,8 @@ export function Nixos() {
         </div>
         <Section
           title="Go back to"
-          note="Restart the server and choose one in its start menu, which shows the newest 10."
-          place="server/system/nixos#Go back to"
+          note="Restart your home and choose one in its start menu, which shows the newest 10."
+          place="computers/home/system/nixos#Go back to"
         >
           {host === null ? (
             <NoRows failed={failed} n={6} />
@@ -78,7 +78,7 @@ export function Nixos() {
           )}
         </Section>
       </div>
-    </ServerPage>
+    </PlacePage>
   )
 }
 

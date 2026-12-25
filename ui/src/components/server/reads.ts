@@ -9,11 +9,12 @@ import type { PoolsData } from '../../modules/system/data/pools'
 import type { UpdatesData } from '../../modules/system/data/updates'
 import { fetchBuilderNow } from '../../server/builds'
 import { fetchModuleBoards } from '../../server/modules'
+import { fetchMachinesFn } from '../../server/nodes'
 import { fetchActivity, fetchBroke, fetchRuns } from '../../server/runs'
 import { fetchSources } from '../../server/sources'
 import { live } from '../live'
 
-// What the pages of Server read together: each once for all the parts that show it.
+// What the pages of the home computer read together: each once for all the parts that show it.
 
 /** One page of a module, as its own view reads it. */
 const tab = <T>(module: string, name: string, ms = 60_000) =>
@@ -48,5 +49,7 @@ export const useSources = live(fetchSources, 60_000)
 /** The month behind: what did not answer, each address's days, the machine's last day. */
 export const useBroke = live(fetchBroke, 300_000)
 export const useUpdates = tab<UpdatesData>('system', 'updates', 60_000)
+/** This computer as it stands in the list of all: the jobs it does for the others. */
+export const useHere = live(async () => (await fetchMachinesFn()).here, 300_000)
 /** As much of what happened as one answer holds. */
 export const useManyEvents = live(() => fetchActivity({ data: { limit: 200 } }), 300_000)

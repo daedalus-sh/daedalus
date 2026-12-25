@@ -14,7 +14,7 @@ const LEVELS = [
 ] as const
 const FROM = [
   ['Both', null],
-  ['Service', 'service'],
+  ['Daedalus', 'service'],
   ['App', 'app'],
 ] as const
 

@@ -57,7 +57,7 @@ function Unread({ v: { d, here } }: { v: View }) {
       {here !== null
         ? LEVEL[here.c.dashboard?.telemetry_level ?? 'full']
         : d.status === null
-          ? 'It is asleep, off, or cannot reach the server. What is in it shows when it is back.'
+          ? 'It is asleep, off, or cannot reach your home. What is in it shows when it is back.'
           : 'It is connected. Its first reading comes in a few seconds.'}
     </Nothing>
   )
@@ -125,7 +125,7 @@ function Health({ v: { d } }: { v: View }) {
     <div className="[&>section:first-child]:border-t-0 [&>section:first-child]:pt-0">
       {down.length > 0 && (
         <Details
-          title={mac ? 'Jobs that fail' : 'Services that stopped'}
+          title={mac ? 'Jobs that fail' : 'Programs that stopped'}
           place="device/machine#Services"
           note={
             t.service_count === null ? undefined : `${num(down.length)} of ${num(t.service_count)}`
@@ -278,7 +278,7 @@ function Health({ v: { d } }: { v: View }) {
               ? []
               : [
                   {
-                    k: mac ? 'Jobs that fail' : 'Services that stopped',
+                    k: mac ? 'Jobs that fail' : 'Programs that stopped',
                     v: t.service_count === null ? 'None' : `None of ${num(t.service_count)}`,
                   },
                 ]),

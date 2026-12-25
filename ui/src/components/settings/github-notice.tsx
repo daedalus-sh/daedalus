@@ -23,7 +23,7 @@ const SENTENCES: Record<GithubCallbackCode, string> = {
     'The Apply was refused. Its keys are kept here, sealed, until it goes through. Try again below.',
   'already-created':
     'This home already has a GitHub App, and this one was not meant to replace it.',
-  unknown: 'Something went wrong on the server while finishing the App.',
+  unknown: 'Something went wrong on the home computer while finishing the App.',
 }
 
 const sentence = (code: string | null): string =>
@@ -43,7 +43,7 @@ const viewOf = (notice: GithubCallbackNotice) => {
       return {
         variant: 'success' as const,
         title: 'Installed on GitHub',
-        body: 'The server is asking for access. This can take a minute.',
+        body: 'Your home is asking for access. This can take a minute.',
       }
     case 'pending':
       return {
@@ -76,7 +76,7 @@ export function CallbackNotice({
       <AlertDescription>
         <p className="m-0">{view.body}</p>
         {/* GitHub makes the App before it sends you back, so a failure can leave one that holds the
-            name. The link comes from the server, never from the address. */}
+            name. The link comes from your home, never from the address. */}
         {notice.github === 'failed' && (
           <p className="m-0">
             If GitHub made it anyway, delete it before you start again, or its name stays taken:{' '}

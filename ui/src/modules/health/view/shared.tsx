@@ -27,8 +27,8 @@ export function LogFoot({ container, children }: { container: string; children: 
         Rendered by Grafana from <code>{container}</code>, newest first.
       </p>
       <p className={FOOT}>
-        The default is seven days because most services here are quiet between restarts, and a short
-        window shows nothing for a service that is perfectly healthy.
+        The default is seven days because most apps here are quiet between restarts, and a short
+        window shows nothing for an app that is perfectly healthy.
       </p>
       <p className={FOOT}>{children}</p>
     </>

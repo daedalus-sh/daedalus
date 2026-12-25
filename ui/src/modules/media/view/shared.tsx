@@ -62,7 +62,7 @@ export function HealthChecks({
 }) {
   if (!reachable) return <p className={EMPTY}>It did not answer.</p>
   if (checks.length === 0)
-    return <p className={EMPTY}>No warnings. Every check this service runs is passing.</p>
+    return <p className={EMPTY}>No warnings. Every check this app runs is passing.</p>
 
   return (
     <ul className={LIST}>

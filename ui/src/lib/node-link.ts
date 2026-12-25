@@ -4,4 +4,4 @@
 // "not connected".
 
 /** The words for a link nobody can currently vouch for. */
-export const LINK_UNKNOWN = 'unknown while the server does not answer'
+export const LINK_UNKNOWN = 'unknown while your home does not answer'

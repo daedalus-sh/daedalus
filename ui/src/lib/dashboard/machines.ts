@@ -1,4 +1,5 @@
 import type {
+  Job,
   MachineUnknownRun,
   NodeSummary,
   RotationInfo,
@@ -61,6 +62,16 @@ export type MachinesData = {
   sync: DesiredSync | null
   /** The session host's line; null on a box without one. */
   sessionHost: SessionHostLine | null
+  /** The computer that answers this, which never joined; null when it could not be read. */
+  here: {
+    name: string
+    os: string
+    system: string
+    version: string
+    /** The jobs it does for every other. */
+    holds: Job[]
+    fingerprint: string
+  } | null
   machines: Machine[]
   /** Why the controller's list of machines could not be read, when it could not. */
   listError: string | null

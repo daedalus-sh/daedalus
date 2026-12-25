@@ -2,10 +2,10 @@ import type { Trouble } from './types.ts'
 
 /** What stands between this device and the server, each its own sentence. */
 export const TROUBLE: Record<Trouble, string> = {
-  offline: 'This device is offline.',
+  offline: 'You are offline.',
   tunnel: 'Your home cannot be reached from here.',
-  server: 'The server does not answer.',
-  removed: 'This device was removed from the server.',
+  server: 'Your home does not answer.',
+  removed: 'This phone or computer was removed from your home.',
 }
 
 export class ControllerError extends Error {
@@ -26,13 +26,13 @@ export class ControllerError extends Error {
         {
           'sign-in': 'Sign in to continue.',
           denied: 'This account cannot perform that action.',
-          stale: 'The server has changed. Reload before continuing.',
-          update: 'Update the server to use this: it is older than this app.',
+          stale: 'Your home has changed. Reload before continuing.',
+          update: 'Update your home to use this: it is older than this app.',
           away: TROUBLE[trouble ?? 'server'],
-          unavailable: 'The server did not answer this.',
+          unavailable: 'Your home did not answer this.',
           unknown: 'It is not known whether this was done. Check before trying again.',
-          invalid: 'The server returned an unexpected response.',
-          refused: 'The server refused this.',
+          invalid: 'Your home returned an unexpected response.',
+          refused: 'Your home refused this.',
         }[code],
     )
     this.code = code

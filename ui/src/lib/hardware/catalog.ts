@@ -193,7 +193,7 @@ export const CATALOG: readonly Part[] = [
     id: 'corsair-vengeance-lpx-64',
     kind: 'memory',
     name: 'Corsair Vengeance LPX',
-    detail: 'Low modules, which leave room for a large cooler.',
+    detail: 'Low sticks, which leave room for a large cooler.',
     specs: [
       { k: 'Kit', v: '2 × 32 GB DDR4' },
       { k: 'Speed', v: '3200 MT/s, CL16' },

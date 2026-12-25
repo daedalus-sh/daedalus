@@ -113,16 +113,23 @@ export const SERVICES: readonly Service[] = [
   }),
   s('nextcloud', 'Nextcloud', 'Files and documents', 'home/files', 'nextcloud', { words: 'sync' }),
   s('stirling-pdf', 'Stirling PDF', 'Works on PDF files', 'home/tools', 'stirling-pdf'),
-  s('home-assistant', 'Home Assistant', 'Lights and devices at home', 'home/house', undefined, {
-    words: 'smart automation',
-  }),
+  s(
+    'home-assistant',
+    'Home Assistant',
+    'Lights and phones and computers at home',
+    'home/house',
+    undefined,
+    {
+      words: 'smart automation',
+    },
+  ),
   s('open-webui', 'Open WebUI', 'Chat with any model', 'ai/consumers', 'open-webui', {
     option: 'open-webui',
     words: 'chat gpt',
   }),
   s('n8n', 'n8n', 'Automations', 'ai/consumers', 'n8n', { option: 'n8n', words: 'workflows' }),
   s('hermes-agent', 'Hermes Agent', 'An assistant you write to', 'ai/hermes-agent'),
-  s('claude', 'Claude', 'Claude Code on this server', 'system/claude', 'claude', {
+  s('claude', 'Claude', 'Claude Code on the home computer', 'system/claude', 'claude', {
     logs: { unit: 'daedalus-claude-rc.service' },
     words: 'code sessions remote control',
   }),

@@ -8,6 +8,7 @@ import type {
   WaitingKind,
 } from '../host/controller/generated'
 import { called } from './called'
+import { homeComputer } from './home-computer'
 import type { ModuleManifest } from './modules/manifest'
 import { allPages, type Page, type PlaceId, placeOf, servicesOf } from './places'
 
@@ -20,7 +21,7 @@ const app = (name: string, tab = 'overview'): NavigateOptions =>
   ({ to: '/apps/$name', params: { name }, search: { tab } }) as NavigateOptions
 const machine = (id: string): NavigateOptions =>
   ({
-    to: '/devices/$id',
+    to: '/computers/$id',
     params: { id },
   }) as NavigateOptions
 
@@ -34,7 +35,7 @@ export function pageOfModule(id: string, modules: readonly ModuleManifest[]): Pa
 const pageOf = (o: Owner | null, modules: readonly ModuleManifest[]): Page | undefined => {
   if (o === null) return undefined
   if (o.kind === 'daedalus') return page('system/updates', modules)
-  if (o.kind === 'os') return page('/server', modules)
+  if (o.kind === 'os') return page('/computers/home', modules)
   return o.kind === 'module'
     ? (pageOfModule(o.id, modules) ?? pageOfModule(o.id.replace(/-mcp$/, ''), modules))
     : undefined
@@ -56,7 +57,7 @@ const KEEPS: Record<Concern['kind'], string> = {
   disk: 'system/disks',
   backup: 'system/backups',
   job: 'monitoring/jobs',
-  computer: '/devices',
+  computer: '/computers',
 }
 
 type Seen = { to: NavigateOptions; place: PlaceId; label: string }
@@ -66,19 +67,21 @@ export function concernTo(c: Concern, v: Verdict, modules: readonly ModuleManife
   if (c.owner?.kind === 'app') return { to: app(c.owner.id), place: 'apps', label: 'See the app' }
   const computer = c.kind === 'computer' ? v.computers.find((x) => x.name === c.name) : undefined
   if (computer !== undefined)
-    return { to: machine(computer.id), place: 'devices', label: 'See the computer' }
+    return { to: machine(computer.id), place: 'computers', label: 'See the computer' }
   // A pool's own trouble is its space, a drive's its health.
   const drive = /^(\/dev\/)?(sd|nvme)/.test(c.name)
   const keeps = c.kind === 'disk' && !drive ? 'system/pools' : KEEPS[c.kind]
   const at = pageOf(c.owner, modules) ?? page(keeps, modules) ?? page('/logs', modules)
-  if (at === undefined) return { to: { to: '/logs' }, place: 'server', label: 'See its logs' }
+  if (at === undefined) return { to: { to: '/logs' }, place: 'computers', label: 'See its logs' }
   if (at.key === '/logs')
     return {
       to: { to: '/logs', search: { find: c.name } } as NavigateOptions,
-      place: 'server',
+      place: 'computers',
       label: 'See its logs',
     }
-  return { to: at.to, place: placeOf(at.key)[0].id, label: `See ${at.label}` }
+  const place = placeOf(at.key)[0].id
+  // What the home's own computer does is under Computers.
+  return { to: at.to, place: place === 'here' ? 'computers' : place, label: `See ${at.label}` }
 }
 
 export type PlaceDots = Partial<Record<PlaceId, { tone: 'warn' | 'bad'; label: string }>>
@@ -112,7 +115,7 @@ export function serviceNamed(
 
 const named = (e: Happened, modules: readonly ModuleManifest[]): string => {
   const [first, ...rest] = e.about
-  if (first === undefined) return e.kind === 'settings' ? 'Settings' : 'Server'
+  if (first === undefined) return e.kind === 'settings' ? 'Settings' : homeComputer()
   const name = e.kind === 'computer' ? first.name : serviceNamed(first, modules)
   return rest.length === 0 ? name : `${name} and ${String(rest.length)} more`
 }
@@ -194,13 +197,13 @@ export function happenedTo(
     case 'deploy':
       return name === undefined ? null : app(name, 'deployments')
     case 'computer':
-      return e.id === null ? { to: '/devices' } : machine(e.id)
+      return e.id === null ? { to: '/computers' } : machine(e.id)
     case 'settings':
       return page('settings:repository', modules)?.to ?? null
     default:
       return (
         ownerTo(first?.owner ?? null, modules) ??
-        page(e.kind === 'update' ? 'system/updates' : '/server', modules)?.to ??
+        page(e.kind === 'update' ? 'system/updates' : '/computers/home', modules)?.to ??
         null
       )
   }
@@ -225,15 +228,15 @@ export function waitingAbout(
   switch (w.kind) {
     case 'restart':
       return {
-        is: 'A new system is installed, and part of it only starts with the server. Everything runs as before until then.',
-        act: 'Open the server',
-        to: at('/server'),
+        is: 'A new system is installed, and part of it only starts when the computer restarts. Everything runs as before until then.',
+        act: `Open ${homeComputer()}`,
+        to: at('/computers/home'),
       }
     case 'computer':
       return {
         is: 'It runs Daedalus and wants to join. Let it in only if it is yours.',
         act: 'Look at it',
-        to: at('/devices/manage'),
+        to: at('/computers/manage'),
       }
     case 'updates':
       return {

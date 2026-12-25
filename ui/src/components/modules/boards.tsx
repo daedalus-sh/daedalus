@@ -78,7 +78,7 @@ function moduleView(kind: string, tab: string): LazyExoticComponent<ComponentTyp
   const made = LAZY.get(kind)
   if (made !== undefined) return made
   const load = LOADERS[`../../modules/${kind}/view/index.tsx`]
-  if (load === undefined) throw new Error(`module ${kind} has no views`)
+  if (load === undefined) throw new Error(`app ${kind} has no views`)
   const view = lazy(async () => {
     const views = await load()
     return {
@@ -87,7 +87,7 @@ function moduleView(kind: string, tab: string): LazyExoticComponent<ComponentTyp
         // A payload names a tab the loader resolved from this module's own
         // manifest, so a missing view is a module that shipped a loader without
         // its pair — a bug, and one the tab records should have refused to compile.
-        if (View === undefined) throw new Error(`module ${kind} has no view for tab ${tab}`)
+        if (View === undefined) throw new Error(`app ${kind} has no view for tab ${tab}`)
         // A view that offers options draws its own switch the way a paged tab does.
         const part = categoryPart(kind, View)
         if (part?.options !== undefined)

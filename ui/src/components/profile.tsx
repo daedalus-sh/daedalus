@@ -100,7 +100,7 @@ export function ProfilePage({
         </div>
       </Section>
 
-      <Section title="On the server" place="settings#On this box">
+      <Section title="On the home computer" place="settings#On the home computer">
         <div>
           <SettingRow
             name="You are"

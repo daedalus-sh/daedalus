@@ -39,7 +39,7 @@ export function tilesOf(
           const host = on.get(id)?.web[0]?.hostname
           if (host === undefined || seen.has(id) || id.endsWith('-mcp')) return []
           seen.add(id)
-          const s = said.get(`module ${id}`)
+          const s = said.get(`app ${id}`)
           return [
             {
               owner: { kind: 'module', id, name: p.label },

@@ -79,8 +79,8 @@ function CleanuparrPage({ d }: { d: Cleanup }) {
               above, so it folds with them. */}
           <p className={FOOT}>
             A download that stalls does not fail. It sits in the queue at 97% forever, and the *arr
-            goes on believing the episode is handled. Nothing else on this box notices. Cleanuparr
-            strikes it, removes it, blocks the release and asks for another one.
+            goes on believing the episode is handled. Nothing else on the home computer notices.
+            Cleanuparr strikes it, removes it, blocks the release and asks for another one.
           </p>
         </Board>
 
@@ -148,8 +148,8 @@ function JanitorrPage({ d }: { d: Cleanup }) {
             The schedules that announce themselves, every hour, whether or not they do anything. Off
             here is what a deliberately disarmed retention service looks like, and without this
             panel it is indistinguishable from a broken one. It is not a list of everything Janitorr
-            can do: its media-based cleanup says nothing either way on this box, which is why the
-            count beside this one is the backstop.
+            can do: its media-based cleanup says nothing either way on the home computer, which is
+            why the count beside this one is the backstop.
           </p>
         </Board>
 

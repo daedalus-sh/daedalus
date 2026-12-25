@@ -61,7 +61,7 @@ const cloneRows = (e: EngineFacts) => [
     ),
   },
   {
-    k: 'The copy on this server',
+    k: 'The copy on the home computer',
     v:
       e.clone === null ? (
         'There is none'
@@ -143,7 +143,7 @@ export function DaedalusUpdate({ e }: { e: EngineFacts }) {
       )}
       {ahead > 0 && (
         <p className="m-0 text-body text-muted-foreground">
-          {`${String(ahead)} ${ahead === 1 ? 'change is' : 'changes are'} on this server and not on GitHub. Send ${ahead === 1 ? 'it' : 'them'} first.`}
+          {`${String(ahead)} ${ahead === 1 ? 'change is' : 'changes are'} on the home computer and not on GitHub. Send ${ahead === 1 ? 'it' : 'them'} first.`}
         </p>
       )}
       {refusal !== null && (

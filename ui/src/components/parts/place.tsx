@@ -3,8 +3,8 @@ import { PlaceHead } from '../place-head'
 import { Together } from '../together'
 import { ActionSlot, PartsBlock, PartsPage, STATE, StateSlot } from './host'
 
-/** A page of the Server place: its head, what it shows, and last what it is made of. */
-export function ServerPage({
+/** A page that reads many parts: its head, what it shows, and last what it is made of. */
+export function PlacePage({
   page,
   sub,
   aside,

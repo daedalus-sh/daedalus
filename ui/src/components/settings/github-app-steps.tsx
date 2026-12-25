@@ -61,7 +61,7 @@ export function CreateApp({ app }: { app: GithubAppStatus }) {
     <div className="mb-6 flex flex-col gap-4">
       <p className="m-0 text-ui text-muted-foreground">
         This home makes an App of its own under {app.owner}. GitHub shows what it may do and sends
-        you back here. Its keys go from GitHub to the server and are sealed there; this page never
+        you back here. Its keys go from GitHub to your home and are sealed there; this page never
         has them.
       </p>
       <form
@@ -131,7 +131,7 @@ export function PendingApply({
         <AlertTitle>Thrown away: {discarded}</AlertTitle>
         <AlertDescription>
           <p className="m-0">
-            The server forgot its keys, so it cannot use this App any more. It may still be on
+            Your home forgot its keys, so it cannot use this App any more. It may still be on
             GitHub: delete it from{' '}
             <a
               href={appsUrl}

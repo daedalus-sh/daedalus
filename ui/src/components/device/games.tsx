@@ -49,7 +49,7 @@ export function Games({ v }: { v: View }) {
       </ul>
       {sent.some((x) => x > 0) && (
         <Level
-          title="Sent to the server"
+          title="Sent to your home"
           values={sent}
           hours={(sent.length * per) / 3600}
           show={rate}

@@ -9,7 +9,7 @@ import { fetchPlacement } from '../server/placement'
 
 // What each device does for the others.
 
-export const Route = createFileRoute('/devices/roles')({
+export const Route = createFileRoute('/computers/roles')({
   loader: () => ({
     roles: Promise.all([
       fetchPlacement(),
@@ -20,9 +20,9 @@ export const Route = createFileRoute('/devices/roles')({
   }),
   component: () => (
     <>
-      <PlaceHead page="/devices/roles" />
+      <PlaceHead page="/computers/roles" />
       <GuardedAwait
-        resetKey="/devices/roles"
+        resetKey="/computers/roles"
         promise={Route.useLoaderData().roles}
         fallback={<RolesWaiting />}
       >

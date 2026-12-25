@@ -20,7 +20,7 @@ export default function FilesView({ data: d }: { data: Files }) {
         logo="/icon-nextcloud.svg"
         name="Nextcloud"
         version={d.version}
-        versionNote="reported by the server"
+        versionNote="reported by your home"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'from the serverinfo app — four segments to GitHub’s three')}
         lede={
@@ -100,7 +100,7 @@ export default function FilesView({ data: d }: { data: Files }) {
           />
           <p className={FOOT}>
             The database is a tenant of the shared cluster, not a container of its own. It appears
-            on Server &rsaquo; Database with every other app&rsquo;s.
+            on Computers &rsaquo; Storage with every other app&rsquo;s.
           </p>
         </Board>
 

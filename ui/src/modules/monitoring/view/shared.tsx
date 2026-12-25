@@ -13,9 +13,9 @@ import type { LogNeighbour } from '../../../components/logs'
 export const SCRAPE_NEIGHBOURS: readonly LogNeighbour[] = [
   {
     source: { container: 'node-exporter' },
-    label: 'The server’s figures',
+    label: 'Your home’s figures',
     role: 'node-exporter: processor, memory, disks, network',
-    note: 'Everything the Server › Overview and System pages draw: CPU, memory, filesystems, the NIC counters and the pressure stall figures. It runs on --network=host because it reads the real /proc, /sys and interfaces, which is also why it is the one target here published on a port rather than dialled over a bridge.',
+    note: 'Everything the Computers › Overview and System pages draw: CPU, memory, filesystems, the NIC counters and the pressure stall figures. It runs on --network=host because it reads the real /proc, /sys and interfaces, which is also why it is the one target here published on a port rather than dialled over a bridge.',
   },
   {
     source: { unit: 'host-liveness-exporter.service' },

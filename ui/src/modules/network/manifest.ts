@@ -3,7 +3,7 @@ import type { ModuleManifest } from '../../lib/modules/manifest'
 export const manifest = {
   id: 'network',
   label: 'Network',
-  lede: 'Everything between a packet and this box: the link, the ways in, the proxy, the resolver.',
+  lede: 'Everything between a packet and this home: the link, the ways in, the proxy, the resolver.',
   order: 50,
   section: 'Infrastructure',
   boardSpans: [12, 12, 8, 4],

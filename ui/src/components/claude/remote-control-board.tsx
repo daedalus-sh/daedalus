@@ -38,7 +38,7 @@ export function RemoteControlBoard({
         <Facts
           list
           rows={[
-            { k: 'Server', v: <ServerState data={data} /> },
+            { k: 'State', v: <ServerState data={data} /> },
             {
               k: 'Environment',
               v:
@@ -65,10 +65,10 @@ export function RemoteControlBoard({
         />
       </div>
       <p className={FOOT}>
-        The environment id is what a phone connects to, and it is minted per server start — the link
-        in the header carries it, so a restart changes the link and the old one stops resolving.
-        Spawn mode <span className={MONO}>same-dir</span> means a session started from claude.ai
-        lands in the configuration checkout, with the permission matrix and{' '}
+        The environment id is what a phone connects to, and it is minted at each start — the link in
+        the header carries it, so a restart changes the link and the old one stops resolving. Spawn
+        mode <span className={MONO}>same-dir</span> means a session started from claude.ai lands in
+        the configuration checkout, with the permission matrix and{' '}
         <span className={MONO}>bash-guard.sh</span> in force exactly as they are on the console.
         Memory and CPU are the whole unit including every session under it, which is why they are
         large.

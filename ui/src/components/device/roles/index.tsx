@@ -6,8 +6,10 @@ import type { MachinesData } from '../../../lib/dashboard/machines'
 import type { ModuleSwitch } from '../../../lib/module-switch'
 import { featurePatch } from '../../../lib/modules/features'
 import type { FeatureDef, FeatureMachine, Placement } from '../../../lib/operation-types'
+import { HERE } from '../../../lib/places'
 import { useShown } from '../../../lib/shown'
 import { saveNodePolicyFn } from '../../../server/nodes'
+import { Jobs } from '../../server/jobs'
 import { deviceTo } from '../../shell/open'
 import { Button } from '../../ui/button'
 import { Switch } from '../../ui/switch'
@@ -28,7 +30,7 @@ const WHAT: Record<string, { name: string; what: string }> = {
   'model-hosting': { name: 'Models', what: 'Its models answer for the whole house' },
   'claude-code': { name: 'Claude', what: 'Start and open sessions there, from anywhere' },
   runners: { name: 'GitHub jobs', what: 'Builds of your repositories that need this computer' },
-  santree: { name: 'Santree', what: 'Its terminals, opened on the server' },
+  santree: { name: 'Santree', what: 'Its terminals, opened on the home computer' },
   'deploy-platform': { name: 'Your apps', what: 'Builds them and keeps them running' },
   workspaces: { name: 'Projects', what: 'A copy of every repository, kept current' },
 }
@@ -134,7 +136,7 @@ function Cell({
         // Its page asks once more: it is a shell on the server.
         <Button asChild size="sm" variant="outline">
           <Link
-            to="/devices/$id"
+            to="/computers/$id"
             params={{ id: machine.id }}
             search={{ tab: 'settings', santree: 'on' }}
             aria-label={`Turn on ${nameOf(feature)} on ${machine.name}`}
@@ -240,17 +242,17 @@ export function Roles({
   machines: MachinesData | null
 }) {
   if (placement === null)
-    return <Nothing>The server does not say yet what each device does. Update it first.</Nothing>
+    return <Nothing>Your home does not say yet what each computer does. Update it first.</Nothing>
   const names = new Map(placement.machines.map((m) => [m.id, m.name]))
   const sync = placement.gateway.lastSync
   return (
     <>
-      <Group title="Computers" place="devices/roles#Computers">
+      <Group title="Computers" place="computers/roles#Computers">
         <Computers placement={placement} machines={machines} />
       </Group>
       <Group
         title="Who answers for the models"
-        place="devices/roles#Models"
+        place="computers/roles#Models"
         note="A name stays where you put it. When that computer sleeps, the name waits for it."
       >
         {placement.gateway.error !== null && (
@@ -275,7 +277,8 @@ export function Roles({
           </ul>
         )}
       </Group>
-      <Group title="The server" place="devices/roles#The server">
+      <Group title={HERE.label} place="computers/roles#Home computer">
+        {machines?.here != null && <Jobs holds={machines.here.holds} />}
         {placement.features
           .filter((f) => f.scope === 'box')
           .map((f) => (

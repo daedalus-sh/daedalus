@@ -182,15 +182,15 @@ function AppNote({ app, identity }: { app: GithubAppStatus; identity: SiteGithub
     app.state === 'created'
       ? installNote(inst)
       : app.state === 'installed-elsewhere' && inst?.account != null
-        ? `It is installed on ${inst.account.login}, but the server builds the repositories of ${identity.owner}. Install it on ${identity.owner} too.`
+        ? `It is installed on ${inst.account.login}, but your home builds the repositories of ${identity.owner}. Install it on ${identity.owner} too.`
         : null
   return says === null ? null : <p className={`${NOTE_SHOWN} mt-4`}>{says}</p>
 }
 
 function installNote(inst: Installation | undefined): string {
   const pick = 'Install it and pick the repositories to build; more can be added later.'
-  if (inst === undefined) return `${pick} It shows here once the server has asked for its token.`
-  if (inst.state === 'error') return `${pick} The server says: ${inst.reason ?? 'error'}.`
+  if (inst === undefined) return `${pick} It shows here once your home has asked for its token.`
+  if (inst.state === 'error') return `${pick} Your home says: ${inst.reason ?? 'error'}.`
   return pick
 }
 

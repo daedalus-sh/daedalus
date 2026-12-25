@@ -83,7 +83,7 @@ function ModelKind({ group, m }: { group: Group; m: ProviderMachine }) {
       {resident === null ? (
         <li className={cn(MODEL_GRID, TABLE_ROW, 'min-h-11')}>
           {/* An empty slot is only worth calling out where a slot is a thing:
-              a provider the box cannot load into has no empty slot, just
+              a provider your home cannot load into has no empty slot, just
               nothing resident. */}
           <span
             className={cn(SLOT_EMPTY, m.manageable ? 'text-warning-ink' : 'text-muted-foreground')}
@@ -150,8 +150,8 @@ export function ModelsBoard({ m }: { m: ProviderMachine }) {
           {!m.offered && (
             <p className={CAPTION}>
               {m.machine === 'box'
-                ? 'It turns speech into text on the server itself. Share it in Devices, Add and manage, and every app can ask for it.'
-                : 'Share them in Devices, Add and manage, and every app can ask for them.'}
+                ? 'It turns speech into text on the home computer itself. Share it in Computers, Add and manage, and every app can ask for it.'
+                : 'Share them in Computers, Add and manage, and every app can ask for them.'}
             </p>
           )}
           {/* The build behind each runtime named on the models above — the
@@ -185,7 +185,7 @@ export function ModelsBoard({ m }: { m: ProviderMachine }) {
           {m.offered && (
             <p className={FOOT}>
               A shared model can be asked for by its name, and stops when the model goes. Which are
-              shared, and as what, is in Devices, Add and manage.
+              shared, and as what, is in Computers, Add and manage.
             </p>
           )}
           {/* Only where there is something for it to explain. */}

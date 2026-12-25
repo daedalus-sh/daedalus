@@ -100,7 +100,7 @@ function TheName({ d }: { d: Ddns }) {
         ]}
       />
       <p className="explain">
-        {`The name is asked of 1.1.1.1, because inside the house every address of ${site.baseDomain} leads to the server directly. When the address cannot be found, nothing is changed until the next look. `}
+        {`The name is asked of 1.1.1.1, because inside the house every address of ${site.baseDomain} leads to your home directly. When the address cannot be found, nothing is changed until the next look. `}
         {d.monitored ? 'If that goes on, a mail tells you.' : 'No alert tells you of it.'}
       </p>
     </Section>

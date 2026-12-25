@@ -41,7 +41,7 @@ export function BuildSettings({ app }: { app: AppRecord }) {
           disabled={saving || nameRefusal !== null}
           onChange={(v) => save({ buildOnBox: v })}
           label="Built here"
-          hint={nameRefusal ?? 'Every push to its main branch is built on this server'}
+          hint={nameRefusal ?? 'Every push to its main branch is built on the home computer'}
         />
         <SettingRow
           name="With"

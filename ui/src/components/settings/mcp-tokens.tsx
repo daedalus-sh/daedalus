@@ -73,7 +73,7 @@ export function McpTokens({ tokens }: { tokens: McpTokenRow[] }) {
       </ul>
       <p className={NOTE_SHOWN}>
         {live.length === 0
-          ? 'No assistant can use this server now.'
+          ? 'No assistant can use this home now.'
           : 'They work at home only: this door is not open to the outside.'}
       </p>
       {making && <NewToken onClose={() => setMaking(false)} />}

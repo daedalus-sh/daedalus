@@ -40,7 +40,7 @@ describe('Search', () => {
   it('puts the thing itself before what is inside it and its logs', () => {
     expect(names('demo').slice(0, 2)).toEqual(['demo', 'demo › What changed'])
     expect(names('demo').at(-1)).toBe('demo-worker')
-    expect(names('server')[0]).toBe('Server')
+    expect(names('server')[0]).toBe('Home computer')
     expect(names('demo logs')[0]).toBe('demo › Logs')
   })
 
@@ -53,6 +53,6 @@ describe('Search', () => {
   it('answers to everyday words', () => {
     expect(names('ads')).toContain('Network › Names')
     expect(names('dark')[0]).toBe('Use the dark theme')
-    expect(names('temperature')).toContain('Server')
+    expect(names('temperature')).toContain('Home computer')
   })
 })

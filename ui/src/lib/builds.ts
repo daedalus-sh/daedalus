@@ -121,7 +121,7 @@ export function buildEnvNameRefusal(name: string): string | null {
     return "a command, and start, build and install commands belong in the repo's railpack.json"
   }
   if (!RAILPACK_KNOBS.has(name)) {
-    return `not a Railpack switch this box passes on (${RAILPACK_KNOB_NAMES.join(', ')})`
+    return `not a Railpack switch this home passes on (${RAILPACK_KNOB_NAMES.join(', ')})`
   }
   return null
 }

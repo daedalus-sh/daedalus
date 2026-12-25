@@ -5,7 +5,7 @@ export const manifest = {
   label: 'Communications',
   // True on a box without a mailbox or a homeserver too: the relay is always
   // there, the rest only sometimes.
-  lede: 'Every way messages cross the box: the relay its alerts leave through, and the mailboxes and chats it bridges.',
+  lede: 'Every way messages cross your home: the relay its alerts leave through, and the mailboxes and chats it bridges.',
   // Right after Network: messages are the other thing that crosses the box's
   // edge, and the relay at the end of every alert path is a fact about the
   // box, not about the watchers on Monitoring.

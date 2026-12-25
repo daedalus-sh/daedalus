@@ -77,7 +77,7 @@ export function Infrastructure({
       </PageState>
       <div className="flex flex-col gap-11">
         <Section title="One job, one program">
-          <Rows label="Jobs of the server">
+          <Rows label="Jobs of your home">
             {jobs.map((j) => (
               <Job
                 key={j}

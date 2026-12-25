@@ -66,7 +66,7 @@ export function OwnPhone({
   const words = phoneWords(p, link)
   if (tab === 'software')
     return server === null ? (
-      <Nothing>What Apple has made since shows when the server answers.</Nothing>
+      <Nothing>What Apple has made since shows when your home answers.</Nothing>
     ) : (
       <NodeIosView d={server} />
     )
@@ -81,7 +81,7 @@ export function OwnPhone({
           </Setting>
         </Group>
         <Group title="Leave" place="device/settings#Leave">
-          <Setting name="Unpair" what="This app forgets your server. It asks you first.">
+          <Setting name="Unpair" what="This app forgets your home. It asks you first.">
             <Button
               size="sm"
               variant="outline"

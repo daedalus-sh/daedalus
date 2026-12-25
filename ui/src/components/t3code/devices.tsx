@@ -34,7 +34,7 @@ export function DevicesBoard({ f }: { f: T3Facts }) {
   const full = all.filter((d) => d.fullAccess).length
   return (
     <TableSection
-      title="Devices"
+      title="Browsers"
       aside={
         f.live === null
           ? undefined
@@ -45,7 +45,7 @@ export function DevicesBoard({ f }: { f: T3Facts }) {
     >
       <ul className={TABLE}>
         <li aria-hidden="true" className={cn(GRID, TABLE_HEAD)}>
-          <span>Device</span>
+          <span>Browser</span>
           <span>Access</span>
           <span className={PHONE_HIDE}>Seen</span>
           <span className={cn('text-right', PHONE_HIDE)}>Expires</span>
@@ -54,7 +54,7 @@ export function DevicesBoard({ f }: { f: T3Facts }) {
           <li className={TABLE_EMPTY}>
             {f.gap !== null
               ? `Nothing to show: ${GAP_SUB[f.gap]}.`
-              : 'Nothing is paired. A pairing link made on the server pairs the first browser.'}
+              : 'Nothing is paired. A pairing link made on the home computer pairs the first browser.'}
           </li>
         )}
         {devices.map((d, i) => (
@@ -62,10 +62,10 @@ export function DevicesBoard({ f }: { f: T3Facts }) {
         ))}
       </ul>
       <p className={FOOT}>
-        A paired device holds a session until it expires or is revoked in T3 Code. Full access means
-        the session may open a terminal, which is a shell on the server as the user the server runs
-        as: treat it like an SSH key. The server&rsquo;s own sessions are the ones its helpers use
-        to read this page&rsquo;s numbers and to add projects.
+        A paired browser holds a session until it expires or is revoked in T3 Code. Full access
+        means the session may open a terminal, which is a shell on the home computer as the user the
+        server runs as: treat it like an SSH key. The server&rsquo;s own sessions are the ones its
+        helpers use to read this page&rsquo;s numbers and to add projects.
       </p>
     </TableSection>
   )
@@ -82,12 +82,14 @@ function DeviceRow({ d }: { d: T3Device }) {
   return (
     <li className={cn(GRID, TABLE_ROW)}>
       <span className="flex min-w-0 flex-col">
-        <span className={CELL_NAME}>{d.label ?? (bot ? 'Unnamed session' : 'Unnamed device')}</span>
+        <span className={CELL_NAME}>
+          {d.label ?? (bot ? 'Unnamed session' : 'Unnamed browser')}
+        </span>
         <span className={CELL_SUB}>{what === '' ? 'It said nothing more' : what}</span>
       </span>
       <span className="flex">
         {d.fullAccess ? (
-          <Chip title="This session may open a terminal on the server.">Full access</Chip>
+          <Chip title="This session may open a terminal on the home computer.">Full access</Chip>
         ) : (
           <span className={CELL_QUIET}>No terminal</span>
         )}

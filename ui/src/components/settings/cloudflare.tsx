@@ -80,7 +80,7 @@ export function CloudflarePanel({
           shapeError={tokenShapeError}
           apply={(token) => replaceCloudflareTokenFn({ data: { token } })}
           said={(v) =>
-            `It works and sees ${v.zones.join(', ')}. The server is taking it in now, and what uses it starts again.`
+            `It works and sees ${v.zones.join(', ')}. Your home is taking it in now, and what uses it starts again.`
           }
         >
           It is tried at Cloudflare first: your address, a name written and taken away again, the

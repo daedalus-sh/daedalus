@@ -4,7 +4,7 @@ import { BoardsPlaceholder } from '../components/category-nav'
 import { GuardedAwait } from '../components/error'
 import { ModuleBoards, NO_OPTION } from '../components/modules/boards'
 import { GenericModulePage } from '../components/modules/generic'
-import { ServerPage } from '../components/parts'
+import { PlacePage } from '../components/parts'
 import { PlaceHead } from '../components/place-head'
 import { known } from '../lib/known'
 import { drawnBy } from '../lib/modules/drawn'
@@ -116,9 +116,9 @@ function CategoryPage() {
   )
 }
 
-/** The page and its head; in the Server place it ends in its Parts and logs. */
+/** The page and its head; outside Settings it ends in its Parts and logs. */
 function Framed({ page, children }: { page: string; children: ReactNode }) {
-  if (placeOf(page)[0].id === 'server') return <ServerPage page={page}>{children}</ServerPage>
+  if (placeOf(page)[0].id !== 'settings') return <PlacePage page={page}>{children}</PlacePage>
   return (
     <>
       <PlaceHead page={page} />

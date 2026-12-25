@@ -34,7 +34,7 @@ export function Histories({ kept }: { kept: Kept[] }) {
   return (
     <Group
       title="Kept from your games"
-      place="devices/roles#Kept from your games"
+      place="computers/roles#Kept from your games"
       note="Turning a game off keeps its history. While it is on, a computer sends its newest recordings again."
     >
       {kept.map((k) => (

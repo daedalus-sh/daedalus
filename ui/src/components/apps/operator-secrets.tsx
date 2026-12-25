@@ -62,7 +62,7 @@ export function OperatorSecrets({ app, keys }: { app: string; keys: AppSecretKey
   const opener = useOpener(form !== null, !busy)
   const now = answer === read ? null : answer
   const error =
-    now === null || now.outcome === 'done' ? null : now.detail || 'The server did not do it.'
+    now === null || now.outcome === 'done' ? null : now.detail || 'Your home did not do it.'
   const open = (row: string) => {
     setRead(answer)
     setAt(row)

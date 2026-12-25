@@ -186,9 +186,9 @@ function ServerRow() {
     <Link
       {...deviceTo(null)}
       activeProps={{}}
-      aria-label="Your server, sign in"
-      data-tip="Your server, sign in"
-      data-place="frame/bar#Your server"
+      aria-label="Your home, sign in"
+      data-tip="Your home, sign in"
+      data-place="frame/bar#Your home"
       className={cn(NAV, 'mt-2.5')}
       onClick={() => {
         // What goes wrong is said on the page this opens.
@@ -196,7 +196,7 @@ function ServerRow() {
       }}
     >
       <Server />
-      <span className={LABEL}>Your server</span>
+      <span className={LABEL}>Your home</span>
       <span className="text-note font-semibold text-foreground nav-collapsed:hidden">Sign in</span>
     </Link>
   )

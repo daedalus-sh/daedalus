@@ -157,7 +157,7 @@ function AppDetail() {
                   app={app.name}
                   {...(app.buildOnBox
                     ? {}
-                    : { disabled: true, reason: 'This server does not build it.' })}
+                    : { disabled: true, reason: 'This home does not build it.' })}
                 />
               ),
             }

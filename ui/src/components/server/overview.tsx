@@ -19,17 +19,19 @@ import { sum } from '../../lib/log-counts'
 import { FULL, poolName } from '../../lib/pools'
 import { useVerdict, useWaiting } from '../home/reads'
 import { Rows } from '../home/rows'
-import { ServerPage } from '../parts'
+import { PlacePage } from '../parts'
 import { useNow } from '../poll'
 import { useWait } from '../together'
 import { Dot, Progress, Section } from '../viz'
 import { Case } from './case'
+import { Jobs } from './jobs'
 import { MadeOf } from './made-of'
 import { Line, unread } from './overview-line'
 import {
   useBackups,
   useBuilder,
   useGateway,
+  useHere,
   useHost,
   useLastHour,
   useMemory,
@@ -39,18 +41,19 @@ import {
 } from './reads'
 import { VerdictLine } from './verdict-line'
 
-// The server: the machine itself with its four figures, then a line for each of its eight pages.
+// The computer that keeps the home: its four figures, a line for each of its pages, and its jobs.
 
 export function Overview() {
   return (
-    <ServerPage page="/server" state={<VerdictLine />}>
+    <PlacePage page="/computers/home" state={<VerdictLine />}>
       <Machine />
       <div className="mt-11 grid grid-cols-2 gap-x-12 gap-y-11 @max-[60rem]/page:gap-x-10 @max-[52rem]/page:grid-cols-1">
         <HowItIs />
         <WhatItDoes />
       </div>
+      <ForTheOthers />
       <MadeOf of="server" />
-    </ServerPage>
+    </PlacePage>
   )
 }
 
@@ -124,7 +127,7 @@ function Machine() {
       </Label>
       <Label
         at="top-[33px] right-0"
-        to={{ to: '/server/$page', params: { page: 'nixos' } }}
+        to={{ to: '/computers/home/$page', params: { page: 'nixos' } }}
         title={host?.uptimeSeconds == null ? 'Running' : `On for ${long(host.uptimeSeconds)}`}
       >
         {runs.value === null
@@ -219,6 +222,16 @@ function Disk({
   )
 }
 
+function ForTheOthers() {
+  const { value: here } = useHere()
+  if (here == null || here.holds.length === 0) return null
+  return (
+    <Section title="What it keeps for the others" place="computers/home#Jobs" className="mt-11">
+      <Jobs holds={here.holds} />
+    </Section>
+  )
+}
+
 /* ── its pages, a line each ───────────────────────────────────────────── */
 
 function HowItIs() {
@@ -232,17 +245,17 @@ function HowItIs() {
   const away = net?.hops.find((h) => h.up === false)
   const n = verdict?.home.concerns.length ?? 0
   return (
-    <Section title="How it is" place="server#In one line each">
+    <Section title="How it is" place="computers/home#In one line each">
       <Rows label="How it is">
         <Line
-          to={{ to: '/server/$page', params: { page: 'health' } }}
+          to={{ to: '/computers/home/$page', params: { page: 'health' } }}
           icon={Activity}
           name="Health"
           what={
             verdict === null
               ? unread(noVerdict)
               : n === 0
-                ? `${num(verdict.services.length)} services watched`
+                ? `${num(verdict.services.length)} apps watched`
                 : verdict.home.concerns.map((c) => c.name).join(', ')
           }
           value={
@@ -286,7 +299,7 @@ function HowItIs() {
           name="Logs"
           what={
             hour.value === null
-              ? 'Every service'
+              ? 'Every app'
               : loudest(hour.value.sources.filter((s) => s.errors > 0).length)
           }
           value={errors === null ? undefined : `${num(errors)} in the last hour`}
@@ -316,7 +329,7 @@ function HowItIs() {
   )
 }
 const loudest = (n: number): string =>
-  n === 0 ? 'No errors' : `Errors from ${num(n)} ${n === 1 ? 'service' : 'services'}`
+  n === 0 ? 'No errors' : `Errors from ${num(n)} ${n === 1 ? 'app' : 'apps'}`
 
 function WhatItDoes() {
   const { value: ai, failed: noAi } = useGateway()
@@ -329,7 +342,7 @@ function WhatItDoes() {
   const running = runs?.filter((r) => r.state === 'running' || r.state === 'working').length
   const failed = runs?.filter((r) => r.state === 'failed' || r.state === 'restarting') ?? []
   return (
-    <Section title="What it does" place="server#What runs">
+    <Section title="What it does" place="computers/home#What runs">
       <Rows label="What it does">
         <Line
           to={page('ai', 'providers')}
@@ -350,7 +363,7 @@ function WhatItDoes() {
           value={Number.isFinite(lag) && lag !== 0 ? since(now / 1000 + lag) : undefined}
         />
         <Line
-          to={{ to: '/server/$page', params: { page: 'builds' } }}
+          to={{ to: '/computers/home/$page', params: { page: 'builds' } }}
           icon={Hammer}
           name="Builds"
           what={
@@ -363,7 +376,7 @@ function WhatItDoes() {
           value={building !== null && building.length > 0 ? <Dot state="run" /> : undefined}
         />
         <Line
-          to={{ to: '/server/$page', params: { page: 'running' } }}
+          to={{ to: '/computers/home/$page', params: { page: 'running' } }}
           icon={Layers}
           name="System"
           what={running === undefined ? unread(every.failed) : `${num(running)} running`}

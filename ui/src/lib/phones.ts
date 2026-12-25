@@ -99,7 +99,7 @@ export async function phones(): Promise<Phones | Refused> {
       : {
           ok: false,
           error: 'unknown',
-          reason: 'The server gave an answer this page cannot read.',
+          reason: 'Your home gave an answer this page cannot read.',
         })
   )
 }

@@ -52,7 +52,7 @@ const SAID: Record<string, string> = {
   'nextcloud-app': 'Nextcloud',
   'nextcloud-ffmpeg': 'Nextcloud, video',
   'nix-daemon': 'Nix',
-  'node-exporter': 'Figures of the server',
+  'node-exporter': 'Figures of your home',
   nscd: 'Name cache',
   pg: 'PostgreSQL',
   'pihole-ftl': 'Pi-hole',

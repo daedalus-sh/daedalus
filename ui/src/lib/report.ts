@@ -56,7 +56,7 @@ export async function reportFiles(error: unknown, now: Date): Promise<TextFile[]
     `Daedalus ${AGENT_VERSION}, in ${where()}`,
     `Saved ${now.toISOString()}`,
     `Page ${window.location.pathname}${window.location.search}`,
-    `Server ${client.host() || 'none'}`,
+    `Home ${client.host() || 'none'}`,
     `Window ${window.innerWidth} by ${window.innerHeight}`,
     navigator.userAgent,
   ]

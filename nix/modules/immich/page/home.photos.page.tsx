@@ -35,7 +35,7 @@ export default function PhotosView({ data: d }: { data: Photos }) {
         logo="/icon-immich.svg"
         name="Immich"
         version={d.version}
-        versionNote="reported by the server"
+        versionNote="reported by your home"
         verdict={verdictOf(d.gap)}
         compare={compareOf(d.gap, 'from /api/server/version')}
         lede={
@@ -114,7 +114,7 @@ export default function PhotosView({ data: d }: { data: Photos }) {
           title="Immich logs"
           foot={
             <p className={FOOT}>
-              The whole stack rather than one container: the server, the machine-learning worker
+              The whole stack rather than one container: the app itself, the machine-learning worker
               that does face and object recognition, and its Redis. A backup that appears to hang is
               usually the ML worker, which logs there and nowhere else.
             </p>

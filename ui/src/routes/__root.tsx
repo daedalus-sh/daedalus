@@ -10,6 +10,7 @@ import { isAccessPage } from '../lib/browser-sign-in'
 import { client } from '../lib/client'
 import { hasOwnPage } from '../lib/client/device'
 import { insteadOf } from '../lib/gone'
+import { nameHomeComputer } from '../lib/home-computer'
 import { known } from '../lib/known'
 import { drawnBy } from '../lib/modules/drawn'
 import { composeModules } from '../lib/modules/faces'
@@ -84,6 +85,7 @@ export const Route = createRootRoute({
         ),
       )
     const [shell, tabs] = said
+    nameHomeComputer(shell.computer)
     const { modules, missing } = composeModules(
       tabs,
       MODULES,

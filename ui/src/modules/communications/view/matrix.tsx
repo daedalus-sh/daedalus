@@ -93,10 +93,10 @@ export function MatrixView({ data: d }: { data: Matrix }) {
             version={d.whatsapp.gap.installed}
             foot={
               <>
-                The bridge is a linked device of the phone&rsquo;s account, like WhatsApp Web. The
-                phone has to come online at least every two weeks or WhatsApp drops every linked
-                device; the bridge warns at twelve days. Removing it from the phone&rsquo;s{' '}
-                <b>Linked devices</b> cuts it off at once.
+                The bridge is linked to the phone&rsquo;s account, like WhatsApp Web. The phone has
+                to come online at least every two weeks or WhatsApp drops everything linked; the
+                bridge warns at twelve days. Removing it from the phone&rsquo;s{' '}
+                <b>Linked phones and computers</b> cuts it off at once.
               </>
             }
           />
@@ -136,7 +136,7 @@ export function MatrixView({ data: d }: { data: Matrix }) {
           span={12}
           foot={
             <p className={FOOT}>
-              The bridge releases monthly and supports only its latest release. The box builds it
+              The bridge releases monthly and supports only its latest release. Your home builds it
               from the tagged source through nixpkgs, so it moves when the nixpkgs pin does.
             </p>
           }
@@ -148,7 +148,7 @@ export function MatrixView({ data: d }: { data: Matrix }) {
             span={12}
             foot={
               <p className={FOOT}>
-                The box may build a reviewed commit past the release shown as running; the stack
+                Your home may build a reviewed commit past the release shown as running; the stack
                 names the commit. Move it after reading what landed since.
               </p>
             }
@@ -216,7 +216,7 @@ function Strip({ cells: from }: { cells: StripCell[] }) {
 function silent(report: MatrixReport): string {
   if (report.error !== null) return `The status file could not be read: ${report.error}`
   if (report.status === null)
-    return 'The stack’s helper has written no status since the server started.'
+    return 'The stack’s helper has written no status since your home started.'
   return 'The helper has been silent for over two minutes: the stack is down or restarting.'
 }
 
@@ -332,9 +332,9 @@ function LinkLinkedInBoard() {
         ]}
       />
       <p className={FOOT}>
-        From a terminal on the box; it asks for what LinkedIn needs and keeps none of it. With a
-        password, the bridge signs in itself and LinkedIn may send a code or ask for approval in its
-        app. With a session, paste one request copied from Chrome while signed in: DevTools,{' '}
+        From a terminal on the home computer; it asks for what LinkedIn needs and keeps none of it.
+        With a password, the bridge signs in itself and LinkedIn may send a code or ask for approval
+        in its app. With a session, paste one request copied from Chrome while signed in: DevTools,{' '}
         <b>Network</b>, any request to <span className={MONO}>www.linkedin.com/voyager/</span>,{' '}
         <b>Copy as cURL (bash)</b>.
       </p>
@@ -357,10 +357,11 @@ function LinkWhatsAppBoard() {
         ]}
       />
       <p className={FOOT}>
-        From a terminal on the box. On the phone, open WhatsApp&rsquo;s <b>Linked devices</b> and{' '}
-        <b>Link a device</b>, then scan the code (a new one every 20 seconds) or choose{' '}
-        <b>Link with phone number instead</b> and type the eight characters. An account with a
-        passkey may be asked for it after the scan, which only web.whatsapp.com can answer.
+        From a terminal on the home computer. On the phone, open WhatsApp&rsquo;s{' '}
+        <b>Linked phones and computers</b> and <b>Link a phone or computer</b>, then scan the code
+        (a new one every 20 seconds) or choose <b>Link with phone number instead</b> and type the
+        eight characters. An account with a passkey may be asked for it after the scan, which only
+        web.whatsapp.com can answer.
       </p>
     </Board>
   )

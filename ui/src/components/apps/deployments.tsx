@@ -29,7 +29,7 @@ export function Deployments({ frame, td }: { frame: NonNullable<LoaderData>; td:
       <div>
         {!app.buildOnBox && (
           <p className="mt-0 mb-4 text-muted-foreground">
-            This server does not build it.{' '}
+            This home does not build it.{' '}
             <Link to="/apps/$name" params={{ name: app.name }} search={{ tab: 'settings' }}>
               Change that in its settings
             </Link>
@@ -78,7 +78,7 @@ function Activity({ td }: { td: Data }) {
   return (
     <Section
       title="The last 6 hours"
-      note="What the server wrote while it looked for a new version. It looks every two minutes; the same line again is counted."
+      note="What your home wrote while it looked for a new version. It looks every two minutes; the same line again is counted."
     >
       {lines.length === 0 ? (
         <p className={EMPTY}>Nothing.</p>

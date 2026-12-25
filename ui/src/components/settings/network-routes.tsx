@@ -166,7 +166,7 @@ export function Inbound({ net, switches }: { net: NetworkEffective; switches: Mo
           />
           <ul className={TABLE}>
             <li aria-hidden="true" className={cn(GRID, TABLE_HEAD)}>
-              <span>Service</span>
+              <span>App</span>
               <span className={WIDE}>Who can reach it</span>
               <span className={WIDE}>Sign-in</span>
               <span />
@@ -179,8 +179,8 @@ export function Inbound({ net, switches }: { net: NetworkEffective; switches: Mo
           {more}
           <p className="explain">
             At home means inside the house and over the VPN. Anyone adds the way in from the
-            internet. A change waits for Apply and restarts nothing. Only a service that allows it
-            can be opened, and one with no sign-in of its own keeps the one of Pocket ID.
+            internet. A change waits for Apply and restarts nothing. Only an app that allows it can
+            be opened, and one with no sign-in of its own keeps the one of Pocket ID.
           </p>
         </div>
       </Section>

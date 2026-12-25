@@ -99,13 +99,13 @@ function Keys({ d }: { d: Vpn }) {
     <Section title="Every key">
       <ul className={TABLE} aria-label="Every key">
         <li className={cn(GRID, TABLE_HEAD)}>
-          <span>Device</span>
+          <span>Name</span>
           <span className={WIDE}>Address</span>
           <span className={cn(WIDE, 'text-right')}>Sent by it</span>
           <span className={cn(WIDE, 'text-right')}>Sent to it</span>
           <span className="text-right">Last here</span>
         </li>
-        {d.peers.length === 0 && <li className={TABLE_EMPTY}>No device has a key</li>}
+        {d.peers.length === 0 && <li className={TABLE_EMPTY}>Nothing has a key</li>}
         {shown.map((p) => (
           <li key={p.name} className={cn(GRID, TABLE_ROW)}>
             <span className="flex min-w-0 flex-col">

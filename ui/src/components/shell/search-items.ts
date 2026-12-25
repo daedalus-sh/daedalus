@@ -27,7 +27,7 @@ export type Verb = 'theme-light' | 'theme-dark' | 'theme-system' | 'fold'
 
 export type Found = {
   id: string
-  group: 'Pages' | 'Apps' | 'Devices' | 'Settings' | 'Logs' | 'Do'
+  group: 'Pages' | 'Apps' | 'Computers' | 'Settings' | 'Logs' | 'Do'
   label: string
   /** What of it: drawn after the label, `lintel › Logs`. */
   sub?: string
@@ -78,7 +78,7 @@ export function searchItems(
     deviceRows(os, id === null).map(
       (t, i): Found => ({
         id: `device:${id ?? 'own'}/${t.id}`,
-        group: 'Devices',
+        group: 'Computers',
         label: name,
         ...(i === 0 ? {} : { sub: t.label }),
         words: `${words} ${os} device computer ${t.words}`,

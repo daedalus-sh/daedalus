@@ -51,10 +51,11 @@ export function RestartServerControl({ live, reporting }: { live: number; report
             {live > 0 && (
               <>
                 claude.ai cannot open an ended session again. Its conversation is kept here:{' '}
-                <span className={MONO}>claude --resume</span> on the server goes on with it.{' '}
+                <span className={MONO}>claude --resume</span> on the home computer goes on with it.{' '}
               </>
             )}
-            The link at the top becomes a new one. Only Claude restarts, nothing else on the server.
+            The link at the top becomes a new one. Only Claude restarts, nothing else on the home
+            computer.
           </>
         }
         confirm="Restart now"

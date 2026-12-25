@@ -93,9 +93,9 @@ function T3Head({ f, verdict, restart }: { f: T3Facts; verdict: Verdict; restart
       ]}
       lede={
         <>
-          A server for coding agents: it runs agent threads in the projects on this server and shows
-          them in a browser. A device paired with it can start agents and, with full access, open a
-          terminal, so the Devices list below is the one to keep short.
+          A server for coding agents: it runs agent threads in the projects on the home computer and
+          shows them in a browser. A browser paired with it can start agents and, with full access,
+          open a terminal, so the Browsers list below is the one to keep short.
         </>
       }
       actions={
@@ -187,7 +187,7 @@ function T3Stats({ f }: { f: T3Facts }) {
         title="Threads whose agent asked for an approval or an answer and is stopped until it gets one."
       />
       <Stat
-        label="Paired devices"
+        label="Paired browsers"
         value={live === null ? DASH : people.length}
         sub={
           live === null
@@ -196,7 +196,7 @@ function T3Stats({ f }: { f: T3Facts }) {
               ? `${num(connected)} connected, ${num(full)} with full access`
               : `${num(connected)} connected`
         }
-        title="Sessions held by people’s devices. The box’s own helper sessions are listed below and not counted."
+        title="Sessions held by people’s browsers. Daedalus’s own helper sessions are listed below and not counted."
       />
       <Stat
         label="Pairing links"
@@ -204,7 +204,7 @@ function T3Stats({ f }: { f: T3Facts }) {
         // An unspent link is a way in for whoever holds it.
         tone={live !== null && live.pendingPairings > 0 ? 'warn' : undefined}
         sub={live === null ? why : 'Not used yet'}
-        title="One-time pairing links that were made and not used yet. Each pairs one more device."
+        title="One-time pairing links that were made and not used yet. Each pairs one more browser."
       />
     </StatStrip>
   )

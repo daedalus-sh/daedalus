@@ -109,8 +109,8 @@ export function standing({ d, here }: Pick<View, 'd' | 'here'>): Standing {
       dot: 'bad',
       words:
         t.services.length === 1
-          ? `${t.services[0]?.display ?? t.services[0]?.name ?? 'A service'} has stopped`
-          : `${String(t.services.length)} services have stopped`,
+          ? `${t.services[0]?.display ?? t.services[0]?.name ?? 'A program'} has stopped`
+          : `${String(t.services.length)} programs have stopped`,
     }
   if (full !== undefined)
     return { dot: 'warn', words: `${full.name ?? full.mount} has ${bytes(full.free_bytes)} left` }

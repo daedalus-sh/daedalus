@@ -72,13 +72,13 @@ export function DeclaredSection({ d }: { d: IdpData }) {
           <ul className={TABLE}>
             <Compared
               name="Agree"
-              note={`${num(declared)} set up on the server, ${num(d.clients.length)} known to Pocket ID`}
+              note={`${num(declared)} set up on the home computer, ${num(d.clients.length)} known to Pocket ID`}
             >
               <StateWord state="ok">{num(declared - unsynced.length)}</StateWord>
             </Compared>
             <Compared
               name="Left over"
-              note="Pocket ID lets people in to these, but the server does not set them up: an app that is gone, or one you added by hand. Only you can remove them, in Pocket ID"
+              note="Pocket ID lets people in to these, but your home does not set them up: an app that is gone, or one you added by hand. Only you can remove them, in Pocket ID"
               rows={orphans}
             >
               <Count n={orphans.length} />

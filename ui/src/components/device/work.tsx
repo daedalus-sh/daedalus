@@ -289,7 +289,7 @@ function Models({ v }: { v: View }) {
         <Nothing>
           No model server here. One is installed from{' '}
           <Link to="/c/$category" params={{ category: 'ai' }} search={{ tab: 'providers' }}>
-            Models on the server
+            Models on the home computer
           </Link>
           .
         </Nothing>

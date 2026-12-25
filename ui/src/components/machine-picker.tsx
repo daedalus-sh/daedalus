@@ -44,7 +44,7 @@ const DOT = 'inline-block size-1.5 flex-none rounded-full bg-(--tone)'
 
 export function MachineSwitcher({
   items,
-  label = 'Machine',
+  label = 'Computer',
   identity,
   className,
 }: {

@@ -97,7 +97,7 @@ export function NzbPage({ d }: { d: Data & Pick<Downloaders, 'vpn'> }) {
                 <li key={s.id} className={PROV}>
                   {/* Active is the norm and says so quietly; inactive is the
                       fault this panel exists for. */}
-                  <span>Server {s.id}</span>
+                  <span>News server {s.id}</span>
                   {s.active ? (
                     <span className="text-note text-muted-foreground">Answers</span>
                   ) : (

@@ -51,7 +51,7 @@ export function HomeNames({ lan }: { lan: Lan }) {
               key={n.fqdn}
               face={<Face owner={who(n.fqdn).owner} icon={Globe} />}
               name={n.short}
-              what={n.elsewhere ? `Another computer, ${n.ip}` : 'The server'}
+              what={n.elsewhere ? `Another computer, ${n.ip}` : 'Your home'}
               value={n.served === false ? 'No page' : n.public ? 'Public' : 'At home'}
             />
           ))}
@@ -59,7 +59,7 @@ export function HomeNames({ lan }: { lan: Lan }) {
       )}
       {more}
       <p className="explain">
-        Each one comes with the service that owns it and goes with it. A public one also opens away
+        Each one comes with the app that owns it and goes with it. A public one also opens away
         from home. One without a page is for something else than the web, such as the VPN and games,
         or was forgotten.
       </p>

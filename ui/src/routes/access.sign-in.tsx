@@ -40,7 +40,7 @@ function SignInPage() {
         <>
           <SignInForm />
           <GateLinks>
-            <a href="/access/recover">I lost my password or every device</a>
+            <a href="/access/recover">I lost my password or every phone and computer</a>
           </GateLinks>
         </>
       )}

@@ -13,7 +13,7 @@ export function useWaits(disabled: boolean | undefined) {
   if (disabled === undefined || !ready || (at !== 'away' && at !== 'opening')) return null
   return {
     disabled: true,
-    title: 'Changes wait until the server answers.',
+    title: 'Changes wait until your home answers.',
     'aria-describedby': WAITS_ID,
   }
 }

@@ -33,7 +33,7 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
       <SiteUnwritten edit={edit} />
 
       <Section
-        title="The server"
+        title="Your home"
         description="Where it is at home, and the one name that reaches it from anywhere."
         rows={[
           {
@@ -89,9 +89,9 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
         ]}
       >
         <p className={NOTE_SHOWN}>
-          A wrong address at home cuts the server off after Apply: names, this page and SSH all move
+          A wrong address at home cuts your home off after Apply: names, this page and SSH all move
           with it, and the way back in is SSH by the new address. Leave the network card or the
-          router empty and the server chooses.
+          router empty and your home chooses.
         </p>
         <p className={NOTE}>
           At home, Pi-hole answers the name from outside with the address at home; everywhere else
@@ -114,9 +114,9 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
       />
 
       <Section
-        title="Addresses for devices"
+        title="Addresses at home"
         icon="/icon-pihole.svg"
-        description="Pi-hole gives every device at home its address. The ones kept for a device are on Network › At home."
+        description="Pi-hole gives every phone and computer at home its address. The ones kept for a phone or computer are on Network › At home."
         rows={[
           {
             k: 'Gives addresses',
@@ -172,16 +172,16 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
         ]}
       >
         <p className={NOTE_SHOWN}>
-          Turned off, every device keeps its address until its time is over, and then has none
-          unless something else gives them. The time is a number and s, m, h, d or w, or the word{' '}
-          <code>infinite</code>.
+          Turned off, every phone and computer keeps its address until its time is over, and then
+          has none unless something else gives them. The time is a number and s, m, h, d or w, or
+          the word <code>infinite</code>.
         </p>
       </Section>
 
       <Section
         title="Names"
         icon="/icon-pihole.svg"
-        description="Every device at home asks Pi-hole for names. These are what Pi-hole asks."
+        description="Every computer and phone at home asks Pi-hole for names. These are what Pi-hole asks."
         rows={[
           {
             k: 'Nightly restart',
@@ -212,8 +212,8 @@ export function Network({ settings, edit }: { settings: BoxSettings; edit: SiteE
         ]}
       >
         <p className={NOTE_SHOWN}>
-          One on each line: an address, and <code>#port</code> if it needs one. The server's own
-          services ask Pi-hole too, so one that does not answer stops the whole house.
+          One on each line: an address, and <code>#port</code> if it needs one. Your home’s own apps
+          ask Pi-hole too, so one that does not answer stops the whole house.
         </p>
       </Section>
 

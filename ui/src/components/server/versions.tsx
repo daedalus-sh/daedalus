@@ -11,7 +11,7 @@ import { Find, useCut } from '../cut'
 import { Face, NoRows, Row, Rows } from '../home/rows'
 import { IconTile } from '../icon-tile'
 import { UpdateControl } from '../image-update'
-import { ServerPage, SidePanel } from '../parts'
+import { PlacePage, SidePanel } from '../parts'
 import { useNow } from '../poll'
 import {
   CELL_NAME,
@@ -41,10 +41,10 @@ const MANY = 24
 export function Versions() {
   const { value: d, failed } = useUpdates()
   return (
-    <ServerPage page="/server/versions" state={<UpdatesLine d={d} />}>
+    <PlacePage page="/computers/home/versions" state={<UpdatesLine d={d} />}>
       <MadeOf of="updates" />
       {d === null ? <NoRows failed={failed} n={10} /> : <All d={d} />}
-    </ServerPage>
+    </PlacePage>
   )
 }
 
@@ -90,7 +90,7 @@ function System({
   const toggle = (k: string) => () => setOpen(open === k ? null : k)
   return (
     <div className="grid grid-cols-2 gap-x-12 gap-y-11 @max-[52rem]/page:grid-cols-1">
-      <Section title="Daedalus" place="server/updates/all#Daedalus">
+      <Section title="Daedalus" place="computers/home/updates/all#Daedalus">
         <Rows label="Daedalus">
           <Row
             onClick={toggle('daedalus')}
@@ -116,7 +116,7 @@ function System({
           />
         </Rows>
       </Section>
-      <Section title="NixOS" place="server/updates/all#NixOS">
+      <Section title="NixOS" place="computers/home/updates/all#NixOS">
         <Rows label="NixOS">
           <Row
             tight
@@ -208,7 +208,10 @@ function Table({
   const i = list.findIndex((p) => p.key === open)
   const at = list[i]
   return (
-    <Section title="Everything with a version" place="server/updates/all#Everything with a version">
+    <Section
+      title="Everything with a version"
+      place="computers/home/updates/all#Everything with a version"
+    >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
         <p className="m-0 text-body text-muted-foreground">
           {`${newer === 0 ? 'None' : num(newer)} of ${num(pins.length)} ${newer < 2 ? 'has' : 'have'} a newer one`}
@@ -304,7 +307,7 @@ function Again({ p, status }: { p: Pin; status: ImageUpdateStatus }) {
   const r = p.row
   if (!r.updatable || r.tag === null) return null
   return (
-    <Section title="Another version" place="server/updates/all#Another version">
+    <Section title="Another version" place="computers/home/updates/all#Another version">
       <UpdateControl
         target={{
           container: r.container,

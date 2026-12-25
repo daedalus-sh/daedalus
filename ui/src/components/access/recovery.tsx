@@ -24,7 +24,7 @@ export function RecoveryRows() {
     () =>
       recovery()
         .then((v) => setState('ok' in v ? v.reason : v))
-        .catch(() => setState('The server did not answer.')),
+        .catch(() => setState('Your home did not answer.')),
     [],
   )
   useEffect(() => void load(), [load])
@@ -45,11 +45,11 @@ export function RecoveryRows() {
               'One moment'
             )
           ) : known.keyMadeAt === null ? (
-            'You have none. If you lose every device, only a code on the server itself lets you back in.'
+            'You have none. If you lose every phone and computer, only a code on the home computer itself lets you back in.'
           ) : (
             <>
               Made on <LocalTime at={known.keyMadeAt * 1000} opts={DAY} />. It lets you back in
-              once, after you lose every device.
+              once, after you lose every phone and computer.
             </>
           )
         }
@@ -68,7 +68,7 @@ export function RecoveryRows() {
           name="A code is out"
           note={
             <>
-              Somebody asked the server for a way back in. It works for{' '}
+              Somebody asked your home for a way back in. It works for{' '}
               <Until at={known.consoleUntil * 1000} />.
               {error !== null && <span className="block text-danger-ink">{error}</span>}
             </>
@@ -128,7 +128,7 @@ function KeyForm({
           ? has
             ? 'The one you have stops working.'
             : 'It is shown once, for your password manager.'
-          : 'If you lose every device, there is no way back in from outside until you make another.'
+          : 'If you lose every phone and computer, there is no way back in from outside until you make another.'
       }
       onClose={onClose}
     >

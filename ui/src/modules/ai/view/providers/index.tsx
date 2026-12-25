@@ -10,6 +10,7 @@ import { useGateway, useSources } from '../../../../components/server/reads'
 import { useWait } from '../../../../components/together'
 import { Dot, Section } from '../../../../components/viz'
 import { duration, num } from '../../../../lib/format'
+import { homeComputer } from '../../../../lib/home-computer'
 import { known } from '../../../../lib/known'
 import { fetchMachineNodesFn } from '../../../../server/machines'
 import type { ProviderMachine, ProvidersData } from '../../data/providers'
@@ -33,7 +34,7 @@ function MachinePills({ machines, active }: { machines: ProviderMachine[]; activ
     const ambiguous = machines.filter((o) => o.machine === m.machine).length > 1
     return {
       key: m.id,
-      label: m.machine === 'box' ? 'Server' : m.name,
+      label: m.machine === 'box' ? homeComputer() : m.name,
       os: m.machine === 'box' ? 'box' : m.os,
       selected: active === m.id,
       link: {
@@ -195,7 +196,7 @@ export function ProvidersView({ data }: { data: ProvidersData }) {
       )}
       {data.machines.length === 0 ? (
         <p className="m-0 text-muted-foreground text-ui">
-          No computer answers for AI yet. Turn on models for one in Devices, Add and manage.
+          No computer answers for AI yet. Turn on models for one in Computers, Add and manage.
         </p>
       ) : (
         <Section id="models" title="Computers" className="mt-11">

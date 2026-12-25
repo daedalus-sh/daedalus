@@ -84,7 +84,7 @@ export function GeneralView({ data }: { data: General }) {
         className="mt-11"
       >
         <p className="explain m-0 max-w-[72ch] text-pretty text-muted-foreground text-note">
-          Everything the server sends and receives. Most of it stays at home: a film to the TV fills
+          Everything your home sends and receives. Most of it stays at home: a film to the TV fills
           the cable and never leaves the house, so this can be more than the line carries.
         </p>
         <div className={TWO}>
@@ -141,7 +141,13 @@ function Places({ data }: { data: General }) {
       proxy === null ? null : num(proxy.routes.length),
       at('proxy'),
     ],
-    [MonitorSmartphone, 'Devices', 'Everything that has an address at home', null, at('dhcp')],
+    [
+      MonitorSmartphone,
+      'Phones and computers',
+      'Everything that has an address at home',
+      null,
+      at('dhcp'),
+    ],
     [
       AtSign,
       'Names',
@@ -220,7 +226,7 @@ function TheRouter({ data }: { data: General }) {
                   <span className={MONO}>{router.wan}</span>
                 ),
             },
-            { k: 'The server', v: <span className={MONO}>{router.lan}</span> },
+            { k: 'Your home', v: <span className={MONO}>{router.lan}</span> },
             { k: 'The router', v: <span className={MONO}>{router.gateway}</span> },
             ...hops.map((h) => ({
               k:
@@ -259,7 +265,7 @@ const READERS: readonly LogNeighbour[] = [
     source: { unit: 'host-liveness-exporter.service' },
     label: 'Connection check',
     role: 'asks the router and the internet every minute',
-    note: 'It also counts what every service sends and receives.',
+    note: 'It also counts what every app sends and receives.',
   },
   {
     source: { container: 'node-exporter' },

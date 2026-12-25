@@ -268,7 +268,7 @@
   {
     "id": "health",
     "label": "Health",
-    "lede": "One person’s record, and the services that feed what they eat and how they train.",
+    "lede": "One person’s record, and the apps that feed what they eat and how they train.",
     "order": 35,
     "section": "Services",
     "boardSpans": [
@@ -338,7 +338,7 @@
   {
     "id": "network",
     "label": "Network",
-    "lede": "Everything between a packet and this box: the link, the ways in, the proxy, the resolver.",
+    "lede": "Everything between a packet and this home: the link, the ways in, the proxy, the resolver.",
     "order": 50,
     "section": "Infrastructure",
     "boardSpans": [
@@ -435,7 +435,7 @@
   {
     "id": "communications",
     "label": "Communications",
-    "lede": "Every way messages cross the box: the relay its alerts leave through, and the mailboxes and chats it bridges.",
+    "lede": "Every way messages cross your home: the relay its alerts leave through, and the mailboxes and chats it bridges.",
     "order": 55,
     "section": "Infrastructure",
     "boardSpans": [
@@ -486,7 +486,7 @@
   {
     "id": "system",
     "label": "System",
-    "lede": "This box, or another machine on the network: what it runs on, what it stores, how it is doing.",
+    "lede": "Each computer: what it runs on, what it stores, how it is doing.",
     "order": 60,
     "boardSpans": [
       8,
@@ -629,7 +629,7 @@
   {
     "id": "database",
     "label": "Data",
-    "lede": "Where the apps on this box keep their state: one Postgres cluster and one object store, every app a tenant of each.",
+    "lede": "Where the apps on the home computer keep their state: one Postgres cluster and one object store, every app a tenant of each.",
     "order": 65,
     "section": "Infrastructure",
     "boardSpans": [
@@ -663,7 +663,7 @@
   {
     "id": "actions",
     "label": "Actions",
-    "lede": "Every workflow run across the repositories this box knows, and the runners it could lend them.",
+    "lede": "Every workflow run across the repositories this home knows, and the runners it could lend them.",
     "order": 68,
     "section": "Infrastructure",
     "boardSpans": [

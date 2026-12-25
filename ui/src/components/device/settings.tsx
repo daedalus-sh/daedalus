@@ -44,7 +44,7 @@ function All({ v, ed }: { v: View; ed: PolicyEditor | null }) {
     <div className="max-w-[46rem]">
       {ed === null && (
         <p className="m-0 mb-8 text-body text-muted-foreground">
-          Its name and what the server keeps of it show when the server answers.
+          Its name and what your home keeps of it show when your home answers.
         </p>
       )}
       {ed !== null && <Names ed={ed} n={n} />}
@@ -192,7 +192,7 @@ const CLAUDE = {
 }
 const SANTREE = {
   name: 'Santree',
-  what: 'Santree here opens terminals and runs commands on the server.',
+  what: 'Santree here opens terminals and runs commands on the home computer.',
 }
 
 /** Asked of the server, which tells the computer. */
@@ -263,7 +263,7 @@ function Local({ here }: { here: Here }) {
                 : waits === undefined
                   ? r.what
                   : waits.via === 'box'
-                    ? 'Waiting for the server to agree.'
+                    ? 'Waiting for your home to agree.'
                     : 'Being changed.'
             }
             {...(wrong === null ? {} : { wrong })}

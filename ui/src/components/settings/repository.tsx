@@ -72,7 +72,7 @@ export function Repository({
           >
             <LastApply status={r.applyStatus} />
           </SettingRow>
-          <SettingRow name="Where it is" note="The folder on the server, and its branch">
+          <SettingRow name="Where it is" note="The folder on the home computer, and its branch">
             <span className="text-right text-ui">
               <Mono className="text-note">{f.path}</Mono>
               {f.branch !== null && <span className="block text-muted-foreground">{f.branch}</span>}

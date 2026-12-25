@@ -43,7 +43,7 @@ const NAMES: Record<string, string> = {
   opensubtitlescom: 'OpenSubtitles',
   subf2m: 'Subf2m',
   subtitulamostv: 'SubtitulamosTV',
-  whisperai: 'Whisper, on this server',
+  whisperai: 'Whisper, on the home computer',
   yifysubtitles: 'YIFY Subtitles',
 }
 

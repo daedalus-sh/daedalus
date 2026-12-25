@@ -100,7 +100,7 @@ export function DevicesSection({ d }: { d: IdpData }) {
       ) : (
         <ul className={TABLE}>
           <li className={cn(DEVICE, TABLE_HEAD)}>
-            <span>Device</span>
+            <span>From</span>
             <span className="text-right">Times</span>
             <span className="text-right">Last</span>
           </li>
@@ -113,7 +113,7 @@ export function DevicesSection({ d }: { d: IdpData }) {
           ))}
         </ul>
       )}
-      <p className={NOTE}>A device you do not know is the thing to look for.</p>
+      <p className={NOTE}>A phone or computer you do not know is the thing to look for.</p>
     </Section>
   )
 }

@@ -167,18 +167,18 @@ export function PiecesBoard({ d }: { d: Record_ }) {
 
       {/* The page's one finding, stated where it cannot fold away. */}
       <p className={CAPTION}>
-        On the server: static files, and the relay&rsquo;s ciphertext. In each browser: the whole
+        On the home computer: static files, and the relay&rsquo;s ciphertext. In each browser: the whole
         record.
       </p>
       <p className={FOOT}>
         Every profile is kept in the browser&rsquo;s own storage, so nothing on this page can count,
-        size or back it up. A device joins by naming the relay above under Settings › Data ›
+        size or back it up. A phone or computer joins by naming the relay above under Settings › Data ›
         Cross-device sync and pairing with the profile&rsquo;s sync phrase; the relay stores only
-        what the devices encrypted, and without that phrase its copy cannot be read. Between syncs,
+        what the phones and computers encrypted, and without that phrase its copy cannot be read. Between syncs,
         a full backup exported from Settings is the only other copy.
       </p>
       <p className={FOOT}>
-        The relay is an Evolu CRDT relay: devices push encrypted changes, and it stores and forwards
+        The relay is an Evolu CRDT relay: phones and computers push encrypted changes, and it stores and forwards
         what it cannot read. Its owner-scoped storage is under /self on the same hostname, and the
         context gateway — the same release, a second container — under /api.
       </p>

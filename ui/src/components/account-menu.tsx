@@ -96,7 +96,7 @@ function Menu({
     show(scheme)
     run(() => saveTheme({ data: { presetId: theme.presetId, scheme } }))
   }
-  const label = account?.name ?? 'Account'
+  const label = account?.name ?? 'You'
 
   return (
     // Non-modal: a rail menu has no business locking the page's scroll,
@@ -104,12 +104,7 @@ function Menu({
     // screen reader while it is open. Outside clicks still close it.
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Account menu"
-          data-tip={label}
-          className={triggerClassName}
-        >
+        <button type="button" aria-label="Your menu" data-tip={label} className={triggerClassName}>
           {/* A skeleton while the account is on its way, never a stand-in
               name: the button still opens the menu. */}
           {loading ? (

@@ -66,7 +66,7 @@ export function PutLive({ app, deploys }: { app: AppRecord; deploys: readonly De
       note={
         held
           ? 'Held on one version: new builds do not go live.'
-          : 'Each time the server started this app from a version it did not run before.'
+          : 'Each time your home started this app from a version it did not run before.'
       }
       aside={
         held ? (

@@ -240,7 +240,7 @@ export function Outbound({ net, draft }: { net: NetworkEffective; draft: Network
           </Rows>
           <p className="explain">
             Each VPN is one key in the vault, named after the container that holds it. What may go
-            out through it is said by its module. Moving that container restarts everything in it. A
+            out through it is said by its app. Moving that container restarts everything in it. A
             VPN that something still uses cannot be removed.
           </p>
         </div>
@@ -302,14 +302,14 @@ export function Outbound({ net, draft }: { net: NetworkEffective; draft: Network
           </Rows>
           {runs.more}
           <p className="explain">
-            Always means its module allows this one VPN and no other, so it cannot be moved here.
+            Always means it allows this one VPN and no other, so it cannot be moved here.
           </p>
         </div>
       </Section>
 
       <Section title="Through a proxy">
         <div>
-          {proxies.length === 0 && <p className={EMPTY}>No service here may use one.</p>}
+          {proxies.length === 0 && <p className={EMPTY}>No app here may use one.</p>}
           <Rows label="Through a proxy">
             {proxies.map(([id, p]) => {
               const drafted = pick(desired.overrides, 'proxies', id)

@@ -39,8 +39,8 @@ export default function DhcpView({ data: d }: { data: Dhcp }) {
         <span className="inline-flex items-center gap-2">
           <Dot state={d.dhcp.active ? 'ok' : 'warn'} />
           {d.dhcp.active
-            ? `${num(on)} devices were here today, of ${num(d.devices.length)} known`
-            : 'The server gives no addresses now'}
+            ? `${num(on)} phones and computers were here today, of ${num(d.devices.length)} known`
+            : 'Your home gives no addresses now'}
         </span>
       </PageState>
       <ServiceHead
@@ -48,7 +48,7 @@ export default function DhcpView({ data: d }: { data: Dhcp }) {
         name="Pi-hole"
         version={d.version}
         versionNote="the package of the system"
-        lede="Gives every device its address"
+        lede="Gives every phone and computer its address"
       />
       <LinkRow
         links={[
@@ -70,8 +70,7 @@ export default function DhcpView({ data: d }: { data: Dhcp }) {
         title="What gives the addresses wrote"
         foot={
           <p className="explain">
-            Every address that was given or refused is here, with the hardware address of the
-            device. The same program answers the names.
+            Every address that was given or refused is here, with the hardware address of what asked. The same program answers the names.
           </p>
         }
       />
@@ -104,11 +103,11 @@ function Devices({ d }: { d: Dhcp }) {
     .sort((a, b) => (a.lastSeenAgo ?? 1e12) - (b.lastSeenAgo ?? 1e12))
   const { shown, more } = useCut(rows, 12, word !== '')
   return (
-    <Section title="Devices" aside={<Find value={q} onChange={setQ} label="Find a device" />}>
+    <Section title="Phones and computers" aside={<Find value={q} onChange={setQ} label="Find a phone or computer" />}>
       <Segmented
         value={show}
         onChange={setShow}
-        label="Which devices"
+        label="Which ones"
         className="mb-3.5 self-start"
         options={[
           { value: 'today', label: 'Today', count: by.today.length },
@@ -119,15 +118,15 @@ function Devices({ d }: { d: Dhcp }) {
             : []),
         ]}
       />
-      <ul className={TABLE} aria-label="Devices">
+      <ul className={TABLE} aria-label="Phones and computers">
         <li className={cn(GRID, TABLE_HEAD)}>
-          <span>Device</span>
+          <span>Name</span>
           <span className={WIDE}>Address</span>
           <span className={WIDE}>Hardware address</span>
           <span className={cn(WIDE, 'text-right')}>Names asked</span>
           <span className="text-right">Seen</span>
         </li>
-        {rows.length === 0 && <li className={TABLE_EMPTY}>No device like that</li>}
+        {rows.length === 0 && <li className={TABLE_EMPTY}>Nothing like that</li>}
         {shown.map((x) => (
           <li key={x.mac} className={cn(GRID, TABLE_ROW)}>
             <span className="flex min-w-0 flex-col">
@@ -168,8 +167,8 @@ function Devices({ d }: { d: Dhcp }) {
       </ul>
       {more}
       <p className="explain">
-        Everything at home asks this server for names, so everything that was ever switched on is
-        here. A phone that hides its hardware address counts as a new device each time.
+        Everything at home asks this home for names, so everything that was ever switched on is
+        here. A phone that hides its hardware address counts as a new phone or computer each time.
       </p>
     </Section>
   )
@@ -189,13 +188,13 @@ function Given({ d }: { d: Dhcp }) {
           {
             k: 'Always the same',
             v: dhcp.reservationsKnown
-              ? `${num(dhcp.reservations.length)} devices`
+              ? `${num(dhcp.reservations.length)} kept`
               : 'Could not be read now',
           },
         ]}
       />
       <p className="explain">
-        A device keeps the same address when something else has to find it. Those are in the site
+        A phone or computer keeps the same address when something else has to find it. Those are in the site
         files, not in Pi-hole.
       </p>
     </Section>
@@ -225,7 +224,7 @@ function Asked({ d }: { d: Dhcp }) {
         ]}
       />
       <p className="explain">
-        The last two are 0 when one server gives the addresses. More than that is most often a
+        The last two are 0 when one program gives the addresses. More than that is most often a
         second one, such as a router that gives them too.
       </p>
     </Section>

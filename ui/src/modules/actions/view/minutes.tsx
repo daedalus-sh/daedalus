@@ -45,7 +45,7 @@ export function MinutesView({ d }: { d: Minutes }) {
               parts={[{ label: 'Used', value: t.billedThisMonth, display: min(t.billedThisMonth) }]}
             />
             <p className="explain">
-              {`Counted here as GitHub does it: each job in whole minutes, then Windows times ${num(d.multipliers.windows)} and macOS times ${num(d.multipliers.macos)}. Public projects are free and still counted, so this is the most it can be. GitHub's own count needs a key that is not on this server.`}
+              {`Counted here as GitHub does it: each job in whole minutes, then Windows times ${num(d.multipliers.windows)} and macOS times ${num(d.multipliers.macos)}. Public projects are free and still counted, so this is the most it can be. GitHub's own count needs a key that is not on the home computer.`}
             </p>
           </div>
         </Section>

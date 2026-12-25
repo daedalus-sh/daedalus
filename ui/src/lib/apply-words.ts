@@ -11,7 +11,7 @@ export type ChangeLine = { of: string; field: string; from?: string; to?: string
 
 const OF: Record<string, string> = {
   site: 'Settings',
-  nodes: 'Devices',
+  nodes: 'Computers',
   network: 'Network',
   modules: 'Apps',
 }

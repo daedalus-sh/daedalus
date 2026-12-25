@@ -35,18 +35,19 @@ import {
   UserRound,
   Users,
 } from 'lucide-react'
+import { homeComputer } from './home-computer'
 import { type ModuleManifest, nixModulesOf } from './modules/manifest'
 import { MODULE_SERVICES, SERVICES, type Service, serviceKey } from './services'
 import type { SettingsTab } from './settings-tabs'
 
-// The one map of the interface: four places, the items inside each, and which pages an item holds.
+// The one map of the interface: three places, the items inside each, and which pages an item holds.
 // The bar, the tab row, a page's title, the phone and Search all read it.
 //
 // A page has a key: `<category>/<tab>` for one the modules bring, `settings:<tab>` and `apps:<tab>`
 // for the tabs of those two, a path for the rest. A page the map does not name goes to its category's
-// item (`REST`), so nothing the server runs is ever without a place.
+// item (`REST`), so nothing the home runs is ever without a place.
 
-export type PlaceId = 'home' | 'apps' | 'devices' | 'server' | 'settings'
+export type PlaceId = 'home' | 'apps' | 'computers' | 'here' | 'settings'
 
 export type Item = {
   id: string
@@ -153,79 +154,90 @@ export const PLACES: readonly Place[] = [
     ],
   },
   {
-    id: 'devices',
-    label: 'Devices',
+    id: 'computers',
+    label: 'Computers',
     icon: MonitorSmartphone,
     items: [
-      item('all', 'All devices', MonitorSmartphone, 'computers phones', ['/devices']),
-      item('roles', 'What each does', Route, 'models runners', ['/devices/roles']),
-      item('manage', 'Add and manage', Settings2, 'approve pair remove', ['/devices/manage']),
-    ],
-  },
-  {
-    id: 'server',
-    label: 'Server',
-    icon: Server,
-    items: [
-      item('overview', 'Overview', PanelTop, 'host uptime load', ['/server']),
-      item('health', 'Health', Activity, 'monitoring checks', [
-        '/server/health',
-        '/server/history',
-        'monitoring/probes',
-        'monitoring/alerts',
-        'communications/relay',
-        'monitoring/metrics',
+      item('all', 'All computers', MonitorSmartphone, 'devices phones machines', ['/computers']),
+      item('roles', 'What each does', Route, 'models runners', ['/computers/roles']),
+      item('models', 'Models', Sparkles, 'ai lemonade', [
+        'ai/providers',
+        'ai/gateway',
+        'ai/consumers',
       ]),
-      item('updates', 'Updates', ArrowDownToLine, 'versions upgrade', [
-        'system/updates',
-        '/server/versions',
-        '/server/updated',
-      ]),
-      item('logs', 'Logs', ScrollText, 'lines errors loki', ['/logs', 'monitoring/logs']),
-      item('network', 'Network', Network, 'internet connection', [
-        'network/general',
-        'network/wireguard',
-        'network/outbound',
-        'network/proxy',
-        'network/dns',
-        'network/dhcp',
-        'settings:network',
-        'network/intercept',
-        'network/speed',
-      ]),
-      item('ai', 'AI', Sparkles, 'models', ['ai/providers', 'ai/gateway', 'ai/consumers']),
-      item('storage', 'Storage', HardDrive, 'space data', [
-        'system/pools',
-        'system/disks',
-        'system/backups',
-        'database/postgres',
-        'database/garage',
-      ]),
-      item('builds', 'Builds', Hammer, 'deploy ci', [
-        '/server/builds',
-        'actions/runs',
-        'actions/workflows',
-        'actions/minutes',
-        'actions/runners',
-        '/server/images',
-        '/server/packages',
-        'system/shotter',
-      ]),
-      item('system', 'System', Layers, 'machine', [
-        '/server/running',
-        'monitoring/jobs',
-        'system/host',
-        'system/memory',
-        'system/build',
-        'system/board',
-        '/server/nixos',
-        'settings:infrastructure',
-      ]),
+      item('manage', 'Add and manage', Settings2, 'approve pair remove', ['/computers/manage']),
     ],
   },
 ]
 
-/** Reached from the person at the foot of the bar, not one of the four. */
+/**
+ * The computer that keeps the home: a thing in Computers, called by its own name, with what it does
+ * for every other as its pages.
+ */
+export const HERE: Place = {
+  id: 'here',
+  get label() {
+    return homeComputer()
+  },
+  icon: Server,
+  items: [
+    item('overview', 'Overview', PanelTop, 'server host uptime load', ['/computers/home']),
+    item('health', 'Health', Activity, 'monitoring checks', [
+      '/computers/home/health',
+      '/computers/home/history',
+      'monitoring/probes',
+      'monitoring/alerts',
+      'communications/relay',
+      'monitoring/metrics',
+    ]),
+    item('updates', 'Updates', ArrowDownToLine, 'versions upgrade', [
+      'system/updates',
+      '/computers/home/versions',
+      '/computers/home/updated',
+    ]),
+    item('logs', 'Logs', ScrollText, 'lines errors loki', ['/logs', 'monitoring/logs']),
+    item('network', 'Network', Network, 'internet connection', [
+      'network/general',
+      'network/wireguard',
+      'network/outbound',
+      'network/proxy',
+      'network/dns',
+      'network/dhcp',
+      'settings:network',
+      'network/intercept',
+      'network/speed',
+    ]),
+    item('storage', 'Storage', HardDrive, 'space data', [
+      'system/pools',
+      'system/disks',
+      'system/backups',
+      'database/postgres',
+      'database/garage',
+    ]),
+    item('builds', 'Builds', Hammer, 'deploy ci', [
+      '/computers/home/builds',
+      'actions/runs',
+      'actions/workflows',
+      'actions/minutes',
+      'actions/runners',
+      '/computers/home/images',
+      '/computers/home/packages',
+      'system/shotter',
+    ]),
+    item('system', 'System', Layers, 'machine', [
+      '/computers/home/running',
+      'monitoring/jobs',
+      'system/host',
+      'system/memory',
+      'system/build',
+      'system/board',
+      '/computers/home/nixos',
+      'settings:infrastructure',
+    ]),
+  ],
+}
+
+/** Reached from the person at the foot of the bar, not one of the three. */
 export const SETTINGS: Place = {
   id: 'settings',
   label: 'Settings',
@@ -241,7 +253,7 @@ export const SETTINGS: Place = {
   ],
 }
 
-const ALL: readonly Place[] = [...PLACES, SETTINGS]
+const ALL: readonly Place[] = [...PLACES, HERE, SETTINGS]
 
 /** Where a page the map does not name goes: its category's item. */
 const REST: Record<string, readonly [PlaceId, string]> = {
@@ -253,12 +265,12 @@ const REST: Record<string, readonly [PlaceId, string]> = {
   health: ['apps', 'health'],
   gaming: ['apps', 'games'],
   communications: ['apps', 'messages'],
-  server: ['server', 'overview'],
-  network: ['server', 'network'],
-  database: ['server', 'storage'],
-  actions: ['server', 'builds'],
-  monitoring: ['server', 'health'],
-  system: ['server', 'system'],
+  computers: ['here', 'overview'],
+  network: ['here', 'network'],
+  database: ['here', 'storage'],
+  actions: ['here', 'builds'],
+  monitoring: ['here', 'health'],
+  system: ['here', 'system'],
 }
 
 /** Pages with an address of their own. */
@@ -278,67 +290,67 @@ const FIXED: Record<
     to: { to: '/lately' },
     words: 'happened history changes updated deployed news',
   },
-  '/devices': { label: 'All devices', to: { to: '/devices' } },
-  '/devices/roles': {
+  '/computers': { label: 'All computers', to: { to: '/computers' } },
+  '/computers/roles': {
     label: 'What each does',
-    to: { to: '/devices/roles' },
+    to: { to: '/computers/roles' },
     words: 'alias placement lemonade santree claude games switches',
   },
-  '/devices/manage': {
+  '/computers/manage': {
     label: 'Add and manage',
-    to: { to: '/devices/manage' },
+    to: { to: '/computers/manage' },
     words: 'join approve pair phone iphone computer install key revoke',
   },
   '/catalog': { label: 'Add apps', to: { to: '/catalog' } },
-  '/server': {
+  '/computers/home': {
     label: 'Overview',
-    to: { to: '/server' },
+    to: { to: '/computers/home' },
     words: 'verdict heat temperature processor space reboot',
   },
-  '/server/health': {
+  '/computers/home/health': {
     label: 'Now',
-    to: { to: '/server/$page', params: { page: 'health' } },
+    to: { to: '/computers/home/$page', params: { page: 'health' } },
     words: 'heat processor memory network vitals verdict',
   },
-  '/server/history': {
+  '/computers/home/history': {
     label: 'History',
-    to: { to: '/server/$page', params: { page: 'history' } },
+    to: { to: '/computers/home/$page', params: { page: 'history' } },
     words: '30 days broke uptime went wrong',
   },
-  '/server/versions': {
+  '/computers/home/versions': {
     label: 'All',
-    to: { to: '/server/$page', params: { page: 'versions' } },
+    to: { to: '/computers/home/$page', params: { page: 'versions' } },
     words: 'every version changelog release notes',
   },
-  '/server/updated': {
+  '/computers/home/updated': {
     label: 'History',
-    to: { to: '/server/$page', params: { page: 'updated' } },
+    to: { to: '/computers/home/$page', params: { page: 'updated' } },
     words: 'updated rolled back past',
   },
-  '/server/running': {
+  '/computers/home/running': {
     label: 'Everything that runs',
-    to: { to: '/server/$page', params: { page: 'running' } },
+    to: { to: '/computers/home/$page', params: { page: 'running' } },
     words: 'containers services units helpers timers',
   },
-  '/server/nixos': {
+  '/computers/home/nixos': {
     label: 'NixOS',
-    to: { to: '/server/$page', params: { page: 'nixos' } },
+    to: { to: '/computers/home/$page', params: { page: 'nixos' } },
     words: 'generations go back restart operating system',
   },
-  '/server/builds': {
+  '/computers/home/builds': {
     label: 'Builds',
-    to: { to: '/server/$page', params: { page: 'builds' } },
+    to: { to: '/computers/home/$page', params: { page: 'builds' } },
     words: 'builder railpack buildkit queue image',
   },
-  '/server/images': {
+  '/computers/home/images': {
     label: 'Images',
-    to: { to: '/server/$page', params: { page: 'images' } },
+    to: { to: '/computers/home/$page', params: { page: 'images' } },
     words: 'container registry docker zot',
     fronts: ['registry'],
   },
-  '/server/packages': {
+  '/computers/home/packages': {
     label: 'Packages',
-    to: { to: '/server/$page', params: { page: 'packages' } },
+    to: { to: '/computers/home/$page', params: { page: 'packages' } },
     words: 'npm registry verdaccio',
     fronts: ['verdaccio'],
   },
@@ -371,7 +383,7 @@ const SETTINGS_PAGES: Record<SettingsTab, readonly [label: string, words: string
 }
 
 /** The names of pages whose module calls them something else. */
-/** Module pages that a page of the server's own stands in for. */
+/** Module pages that another page stands in for. */
 const DRAWN_ELSEWHERE = new Set(['system/zot', 'system/verdaccio'])
 
 const LABELS: Record<string, string> = {
@@ -438,7 +450,7 @@ const WORDS: Record<string, string> = {
   'network/outbound': 'gluetun vpn exits going out proton',
   'network/proxy': 'traefik web door certificates routes https',
   'network/dns': 'pihole names blocking ads',
-  'network/dhcp': 'leases devices at home reservations ip',
+  'network/dhcp': 'leases phones and computers at home reservations ip',
   'network/intercept': 'mitmproxy inspector traffic',
   'network/speed': 'myspeed line speedtest bandwidth',
   'database/postgres': 'sql database pg',
@@ -456,7 +468,7 @@ export function placeOf(key: string): readonly [Place, Item] {
   if (key.startsWith('service:')) {
     const [place, it] = placeOf(tabOfService(key.slice('service:'.length)))
     if (place.id === 'apps') return [place, it]
-    // One whose content comes from a page of the server: Open WebUI, from who uses the models.
+    // One whose content comes from a page of Models: Open WebUI, from who uses the models.
     const apps = ALL.find((p) => p.id === 'apps') as Place
     return [apps, apps.items.find((i) => i.id === 'ai') as Item]
   }
@@ -470,7 +482,7 @@ export function placeOf(key: string): readonly [Place, Item] {
   return [place, place.items.find((i) => i.id === itemId) as Item]
 }
 
-/** What a page only some servers have is, under its name. */
+/** What a page only some homes have is, under its name. */
 const LINES: Record<string, string> = {
   'home/finance': 'What you own and spend',
   'health/training': 'Your workouts',
@@ -483,7 +495,7 @@ const BROUGHT = new Map<string, Service>()
 const tabOfService = (id: string): string =>
   (SERVICES.find((s) => s.id === id) ?? BROUGHT.get(id))?.page ?? id
 
-/** The services of this server, each with whether it is switched off, in the order of the table. */
+/** The services of this home, each with whether it is switched off, in the order of the table. */
 export function servicesOf(modules: readonly ModuleManifest[]): (Service & { off: boolean })[] {
   const out = modules.flatMap((m) =>
     m.tabs.flatMap((t) => {
@@ -512,7 +524,7 @@ export function servicesOf(modules: readonly ModuleManifest[]): (Service & { off
   return out.sort((a, b) => at(a) - at(b))
 }
 
-/** Every page this server has, in no order. */
+/** Every page this home has, in no order. */
 export function allPages(modules: readonly ModuleManifest[]): Page[] {
   const tabs = (
     of: 'apps' | 'settings',
@@ -543,7 +555,7 @@ export function allPages(modules: readonly ModuleManifest[]): Page[] {
     ...modules.flatMap((m) =>
       m.tabs.flatMap((t): Page[] => {
         const key = `${m.id}/${t.id}`
-        // Its services are its pages, and some pages the server draws itself.
+        // Its services are its pages, and some pages are drawn elsewhere.
         if (placeOf(key)[0].id === 'apps' || DRAWN_ELSEWHERE.has(key)) return []
         return [
           {

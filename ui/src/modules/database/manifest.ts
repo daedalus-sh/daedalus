@@ -3,7 +3,7 @@ import type { ModuleManifest } from '../../lib/modules/manifest'
 export const manifest = {
   id: 'database',
   label: 'Data',
-  lede: 'Where the apps on this box keep their state: one Postgres cluster and one object store, every app a tenant of each.',
+  lede: 'Where the apps on the home computer keep their state: one Postgres cluster and one object store, every app a tenant of each.',
   // After System's number (System itself draws at the rail's foot): services
   // with a version, a release cycle and minors that are security fixes, which
   // the box can switch off — none of which a System tab, a layer of the

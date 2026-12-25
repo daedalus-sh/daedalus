@@ -22,8 +22,8 @@ export function Movers({ rows }: { rows: General['services'] }) {
         {more}
       </div>
       <p className="explain">
-        Counted inside each service. What shares an exit is counted together under Gluetun, and what
-        uses the server’s own network is not counted apart.
+        Counted inside each app. What shares an exit is counted together under Gluetun, and what
+        uses your home’s own network is not counted apart.
       </p>
     </Section>
   )
@@ -39,8 +39,8 @@ export function AskedNames({ dns }: { dns: General['dns'] }) {
       </div>
       <p className="explain">
         {dns.fromBox === null || dns.queries === null
-          ? 'Most of it is the server itself, not the devices at home.'
-          : `${pct((dns.fromBox / dns.queries) * 100)} of it is the server itself: every service here asks through it, so they are counted as one.`}
+          ? 'Most of it is the home computer itself, not the phones and computers at home.'
+          : `${pct((dns.fromBox / dns.queries) * 100)} of it is the home computer itself: every app here asks through it, so they are counted as one.`}
       </p>
     </Section>
   )
