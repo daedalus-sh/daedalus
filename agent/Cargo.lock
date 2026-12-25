@@ -1093,6 +1093,7 @@ dependencies = [
  "daedalus-store",
  "daedalus-updates",
  "ed25519-dalek 2.2.0",
+ "flate2",
  "hex",
  "http-body-util",
  "hyper",

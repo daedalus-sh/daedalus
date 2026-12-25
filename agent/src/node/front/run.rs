@@ -194,7 +194,7 @@ impl Doors {
                     self.front.keep(&now.kept);
                 }
             }
-            let any = !now.here.is_empty() || !now.kept.there.is_empty();
+            let any = now.home.is_some() || !now.here.is_empty() || !now.kept.there.is_empty();
             let network: BTreeMap<String, u16> = now
                 .here
                 .iter()
@@ -326,5 +326,6 @@ fn run(shared: &Shared, mut doors: Doors, dir: &Path, stop: Shutdown) {
 fn labels(front: &Front) -> Vec<String> {
     let now = front.now.lock_ok();
     let all = names::all(&now.here, &now.kept.there).into_iter();
-    all.map(|(name, _)| name).collect()
+    let home = now.home.iter().map(|h| h.id.clone());
+    home.chain(all.map(|(name, _)| name)).collect()
 }

@@ -81,7 +81,7 @@ fn now() -> i64 {
 }
 
 /// `https` unless `DAEDALUS_WEB_SCHEME=http`, which only a loopback host
-/// may use: a site with no domain, reached on the machine itself.
+/// may use, or a name under `.localhost`: a home with no domain.
 pub(super) fn scheme(host: &str, requested: Option<&str>) -> Result<&'static str> {
     match requested.unwrap_or("https") {
         "https" => Ok("https"),
@@ -91,12 +91,86 @@ pub(super) fn scheme(host: &str, requested: Option<&str>) -> Result<&'static str
                 .filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit()) && !port.is_empty())
                 .map_or(host, |(name, _)| name);
             anyhow::ensure!(
-                matches!(name, "localhost" | "127.0.0.1" | "[::1]"),
+                matches!(name, "localhost" | "127.0.0.1" | "[::1]") || local(name).is_some(),
                 "plain HTTP is for a loopback host only"
             );
             Ok("http")
         }
         other => anyhow::bail!("DAEDALUS_WEB_SCHEME: unknown scheme {other}"),
+    }
+}
+
+/// `<name>` of `<name>.localhost`.
+fn local(host: &str) -> Option<&str> {
+    host.strip_suffix(".localhost")
+        .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+}
+
+/// What a browser may call this home: every same-origin check asks here.
+#[derive(Clone, Debug)]
+pub(super) enum Names {
+    /// One name, and the whole of its origin.
+    One { host: String, origin: String },
+    /// `<name>.localhost`, as an app of the front (node/front/): its port is
+    /// the one the front got on the computer the visit came in at, and on
+    /// another computer of the home it may be `<name>--<computer>`. The front
+    /// checked both; every such name is this computer to a browser.
+    Local(String),
+}
+impl Names {
+    pub(super) fn new(scheme: &str, host: &str) -> Self {
+        match local(host).filter(|_| scheme == "http") {
+            Some(name) => Self::Local(name.into()),
+            None => Self::One {
+                host: host.into(),
+                origin: format!("{scheme}://{host}"),
+            },
+        }
+    }
+    pub(super) fn host(&self, asked: Option<&HeaderValue>) -> bool {
+        let Some(asked) = asked.and_then(|h| h.to_str().ok()) else {
+            return false;
+        };
+        match self {
+            Self::One { host, .. } => host == asked,
+            Self::Local(own) => {
+                let (name, port) = asked.split_once(':').unwrap_or((asked, "80"));
+                port.parse::<u16>().is_ok()
+                    && local(name).is_some_and(|name| {
+                        let rest = name.strip_prefix(own.as_str());
+                        rest.is_some_and(|r| r.is_empty() || r.starts_with("--"))
+                    })
+            }
+        }
+    }
+    /// Whether the request says, once, that a page of this home sent it.
+    pub(super) fn origin(&self, headers: &HeaderMap) -> bool {
+        headers.get_all(header::ORIGIN).iter().count() == 1
+            && headers
+                .get(header::ORIGIN)
+                .and_then(|h| h.to_str().ok())
+                .is_some_and(|said| said == self.of(headers))
+    }
+    /// The origin of the page behind this request, whose Host was checked.
+    pub(super) fn of(&self, headers: &HeaderMap) -> String {
+        match self {
+            Self::One { origin, .. } => origin.clone(),
+            Self::Local(_) => {
+                let host = headers.get(header::HOST).and_then(|h| h.to_str().ok());
+                format!("http://{}", host.unwrap_or_default())
+            }
+        }
+    }
+    fn secure(&self) -> bool {
+        matches!(self, Self::One { origin, .. } if origin.starts_with("https://"))
+    }
+}
+/// As a test says it: the whole origin.
+#[cfg(test)]
+impl From<&str> for Names {
+    fn from(origin: &str) -> Self {
+        let (scheme, host) = origin.split_once("://").unwrap();
+        Self::new(scheme, host)
     }
 }
 
@@ -107,7 +181,7 @@ pub(super) struct Gate {
     people: OnceCell<Arc<People>>,
     file: PathBuf,
     secure: bool,
-    origin: String,
+    names: Names,
     /// argon2 is memory-hard on purpose: two at a time.
     hashing: Semaphore,
     failures: Mutex<HashMap<String, (u32, i64)>>,
@@ -196,7 +270,7 @@ fn signed_out() -> Response<Body> {
 impl Gate {
     /// The gate over the controller's store. One that will not open at start
     /// is tried again by each request that needs it ([`Self::people`]).
-    pub(super) fn configured(origin: &str) -> Result<Arc<Self>> {
+    pub(super) fn configured(names: Names) -> Result<Arc<Self>> {
         let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
             .map(PathBuf::from)
             .ok_or_else(|| anyhow::anyhow!("no DAEDALUS_CONTROLLER_STORE"))?;
@@ -213,7 +287,7 @@ impl Gate {
         };
         let gate = Self {
             file,
-            ..Self::new(people, origin)
+            ..Self::new(people, names)
         };
         let gate = Self {
             enrollment: enrollment::Enrollment::configured().unwrap_or_else(|_| {
@@ -224,13 +298,14 @@ impl Gate {
         };
         Ok(Arc::new(gate))
     }
-    pub(super) fn new(people: Option<Arc<People>>, origin: &str) -> Self {
+    pub(super) fn new(people: Option<Arc<People>>, names: impl Into<Names>) -> Self {
+        let names = names.into();
         Self {
             people: OnceCell::new_with(people),
             file: PathBuf::new(),
             enrollment: None,
-            secure: origin.starts_with("https://"),
-            origin: origin.into(),
+            secure: names.secure(),
+            names,
             hashing: Semaphore::new(2),
             failures: Mutex::default(),
             #[cfg(test)]
@@ -626,8 +701,7 @@ impl Gate {
         headers: &HeaderMap,
         body: Incoming,
     ) -> Result<HashMap<String, String>, Response<Body>> {
-        if headers.get_all(header::ORIGIN).iter().count() != 1
-            || headers.get(header::ORIGIN).and_then(|h| h.to_str().ok()) != Some(&self.origin)
+        if !self.names.origin(headers)
             || headers
                 .get("sec-fetch-site")
                 .is_some_and(|v| v != "same-origin")

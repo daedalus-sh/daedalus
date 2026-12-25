@@ -14,7 +14,9 @@
 //!
 //! **Apps of the home itself.** A server whose apps have a front of their own
 //! (Traefik) keeps it. `[[controller.front]]` names the ones that were moved to
-//! this one, each with where it answers; there are none unless it says so.
+//! this one, each with where it answers; there are none unless it says so. A
+//! home that a computer keeps itself has one front for everything, that
+//! computer's.
 
 use std::any::Any;
 use std::collections::BTreeMap;
@@ -62,54 +64,52 @@ type Known = BTreeMap<String, Vec<Has>>;
 pub struct Visits {
     file: PathBuf,
     known: Mutex<Known>,
-    /// The home's own, for the apps that were moved to it.
+    /// The home's own: this computer's, or one for the apps that were moved
+    /// to it (`moved`).
     front: Arc<Front>,
-    own: Vec<Elsewhere>,
+    computer: String,
     under_way: Mutex<BTreeMap<String, Arc<AtomicUsize>>>,
 }
 
+/// A front for the apps of a server that has another one.
+pub fn moved(moved: Vec<MovedApp>) -> Arc<Front> {
+    let front = Front::new(Ways {
+        // Nobody comes in here but over the line.
+        caller: Box::new(|_, _| None),
+        allowed: Box::new(|| Allowed { peers: vec![] }),
+        app: Box::new(|at| {
+            let at = at.parse().map_err(|_| ErrorKind::InvalidInput)?;
+            std::net::TcpStream::connect_timeout(&at, Duration::from_secs(5)).map(Sock::Tcp)
+        }),
+        away: Box::new(|app| Err(Why::NoApp(app.id.clone()))),
+        computer: crate::core::facts::hostname(),
+    });
+    front.here(
+        moved
+            .into_iter()
+            .map(|m| App {
+                id: m.id,
+                name: m.name,
+                who: Who::Devices,
+                network: false,
+                at: m.at.to_string(),
+                not: None,
+            })
+            .collect(),
+    );
+    Arc::new(front)
+}
+
 impl Visits {
-    pub fn new(dir: &std::path::Path, moved: Vec<MovedApp>) -> Self {
+    pub fn new(dir: &std::path::Path, front: Arc<Front>) -> Self {
         let file = dir.join(FILE);
         let known = std::fs::read(&file).ok();
         let known = known.and_then(|text| serde_json::from_slice(&text).ok());
-        let computer = crate::core::facts::hostname();
-        let front = Front::new(Ways {
-            // Nobody comes in here but over the line.
-            caller: Box::new(|_, _| None),
-            allowed: Box::new(|| Allowed { peers: vec![] }),
-            app: Box::new(|at| {
-                let at = at.parse().map_err(|_| ErrorKind::InvalidInput)?;
-                std::net::TcpStream::connect_timeout(&at, Duration::from_secs(5)).map(Sock::Tcp)
-            }),
-            away: Box::new(|app| Err(Why::NoApp(app.id.clone()))),
-            computer: computer.clone(),
-        });
-        let own = moved.iter().map(|m| Elsewhere {
-            id: m.id.clone(),
-            name: m.name.clone(),
-            computer: HOME.into(),
-            computer_name: computer.clone(),
-        });
-        let own = own.collect();
-        front.here(
-            moved
-                .into_iter()
-                .map(|m| App {
-                    id: m.id,
-                    name: m.name,
-                    who: Who::Devices,
-                    network: false,
-                    at: m.at.to_string(),
-                    not: None,
-                })
-                .collect(),
-        );
         Self {
             file,
             known: Mutex::new(known.unwrap_or_default()),
-            front: Arc::new(front),
-            own,
+            front,
+            computer: crate::core::facts::hostname(),
             under_way: Mutex::default(),
         }
     }
@@ -147,7 +147,15 @@ impl Visits {
                 tracing::warn!(error = %e, "visits: the apps are not kept");
             }
         }
-        let mut all = self.own.clone();
+        let own = self.front.offers().into_iter();
+        let mut all: Vec<_> = own
+            .map(|(id, name)| Elsewhere {
+                id,
+                name,
+                computer: HOME.into(),
+                computer_name: self.computer.clone(),
+            })
+            .collect();
         for c in computers.iter().filter(|c| c.id != asker) {
             let name = registry.node_name(&c.id).unwrap_or_else(|| c.id.clone());
             let has = known.get(&c.id).into_iter().flatten();

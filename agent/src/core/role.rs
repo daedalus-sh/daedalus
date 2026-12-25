@@ -1,5 +1,4 @@
-//! | apps, their front, model servers, runners | unless the settings live here and nix moves this agent |
-//! | listener for the otherWhich parts of the agent run on this computer, decided once from the jobs
+//! Which parts of the agent run on this computer, decided once from the jobs
 //! it holds (config.toml's `holds`) and from who updates it (`updates`), so
 //! no other module asks.
 //!
@@ -7,6 +6,7 @@
 //! |------------------------------------------|------------------------------------------|
 //! | the local socket (ipc/local/), telemetry | always                                   |
 //! | link to the settings (node/link.rs)      | unless the settings live here            |
+//! | apps, their front, model servers, runners | unless the settings live here and nix moves this agent |
 //! | listener for the other computers' links  | where the settings live, on `listen`     |
 //! | metrics page (`/healthz`, `/nodes/metrics`) | where the settings live, on `metrics_listen`; any other computer listens on nothing |
 //! | self-update, `install` and `uninstall`, updating Claude Code | unless nix moves this agent |

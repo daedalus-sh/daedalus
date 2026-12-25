@@ -47,6 +47,8 @@ pub struct Dashboard {
     pub traffic: TrafficView,
     pub games: Games,
     pub providers: Option<Vec<crate::node::providers::ProviderReport>>,
+    /// The home this computer keeps, or could; None in an agent that cannot.
+    pub home: Option<crate::core::home::HomeReport>,
     /// The service's own use of the machine.
     pub service: Usage,
     /// The service's log after `log_after`, oldest first.
@@ -81,6 +83,10 @@ pub fn document(shared: &Shared, p: &DashboardParams) -> Dashboard {
             })
             .collect(),
         providers: shared.providers.get(),
+        #[cfg(feature = "controller")]
+        home: Some(crate::controller::home::report(shared, &cfg)),
+        #[cfg(not(feature = "controller"))]
+        home: None,
         service: crate::core::usage::now(),
         log: crate::core::logring::after(p.log_after, LOG_LINES),
         log_level: cfg.log_level.as_str().into(),
@@ -129,6 +135,7 @@ pub fn sample() -> Dashboard {
                 network_address: None,
             }],
             problem: None,
+            home: None,
         }),
         runners: Some(crate::node::runners::RunnersReport {
             enabled: true,
@@ -216,6 +223,10 @@ pub fn sample() -> Dashboard {
             backends: vec![Default::default()],
             ..Default::default()
         }]),
+        home: Some(crate::core::home::HomeReport {
+            can: true,
+            ..Default::default()
+        }),
         service: crate::core::usage::now(),
         log: vec![LogLine {
             seq: 1,

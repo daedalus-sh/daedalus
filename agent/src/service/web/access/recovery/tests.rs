@@ -42,9 +42,9 @@ fn fixture(name: &str, host: &str, origin: &str) -> Fixture {
         metrics: daily::Inputs::default(),
         revision: "one".into(),
         assets: dir.join("assets"),
-        host: host.into(),
+        names: origin.into(),
         csp: "default-src 'self'".into(),
-        origin: origin.into(),
+
         access: Arc::new(Gate::new(Some(people.clone()), origin)),
     });
     Fixture { web, people, dir }

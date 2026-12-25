@@ -85,7 +85,7 @@ fn town(name: &str, bend: Bend) -> Result<Option<Town>> {
             keys,
             name: "The House".into(),
             origin: "https://home.example.org".into(),
-            at: "home.example.org:7788".into(),
+            at: Box::new(|| "home.example.org:7788".into()),
             number: scratch(&format!("{name}-number")).join("number"),
         };
         registry.with_meetings(Meetings::new(home, Server::at(&url)))

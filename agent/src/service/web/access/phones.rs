@@ -113,7 +113,7 @@ impl Gate {
                     return Ok(choose());
                 };
                 let user = field(&form, "username");
-                let origin = self.origin.clone();
+                let origin = self.names.of(&parts.headers);
                 blocking(move || {
                     let Ok(everyone) = people.list(&asker.me, now())? else {
                         return Ok(refused(&Refusal::Forbidden));

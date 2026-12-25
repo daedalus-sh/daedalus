@@ -31,7 +31,7 @@ static EDIT: Mutex<()> = Mutex::new(());
 
 /// The machine's list at the service's start (module doc).
 pub fn settle(cfg: &Config, path: &Path, joined: bool, apps: bool) -> Allow {
-    if cfg.keeps_settings() {
+    if !cfg.role().works {
         return Allow::all();
     }
     if cfg.allow_version >= ALLOW_VERSION {
@@ -119,7 +119,7 @@ pub fn switch(shared: &Shared, path: &Path, entry: Entry, on: bool) -> Result<()
 pub fn reload(shared: &Shared, path: &Path) -> Result<()> {
     let cfg = config::load_at(path)?;
     // A file that has no list yet changes nothing here (`settle`).
-    if !cfg.keeps_settings() && cfg.allow_version >= ALLOW_VERSION {
+    if cfg.role().works && cfg.allow_version >= ALLOW_VERSION {
         take(
             shared,
             Allow::of(Some(cfg.allow.as_deref().unwrap_or_default())),

@@ -54,6 +54,8 @@
 //! | `join.view`      | —                | how far it is and whose home it is, or null    |
 //! | `join.answer`    | `{mine}`         | null; the person's answer (the operator)       |
 //! | `join.end`       | —                | null; the talk stops, or is put away (the operator) |
+//! | `home.start`     | —                | null; this computer keeps a home of its own from now on (controller/home.rs, the operator) |
+//! | `home.door`      | —                | `{url}`: the home's page, or the one where its owner is made (the operator) |
 //! | `code`           | `{show}`         | the home's code, or whether it can show one (the operator) |
 //! | `settings.get`   | —                | the settings, and whether this peer may change them |
 //! | `settings.set`   | `{key, value}`   | `{sent}`, `{unchanged}` or `{confirm_url}` (the operator) |
@@ -135,6 +137,8 @@ methods! {
         "join.view" => JoinView,
         "join.answer" => JoinAnswer(crate::meeting::join::AnswerParams),
         "join.end" => JoinEnd,
+        "home.start" => HomeStart,
+        "home.door" => HomeDoor,
         "code" => Code(crate::meeting::ShowParams),
         "settings.get" => SettingsGet,
         "settings.set" => SettingsSet(SetParams),
