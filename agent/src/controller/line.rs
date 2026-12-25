@@ -48,8 +48,9 @@ pub struct Place {
     /// Where its files are.
     pub dir: PathBuf,
     /// The UDP port computers on the same network call: the link's own
-    /// number, which the host's firewall lets in.
-    pub port: u16,
+    /// number, which the host's firewall lets in. `None` is by the relay
+    /// alone.
+    pub port: Option<u16>,
 }
 
 #[derive(Default)]
@@ -360,3 +361,6 @@ fn carry(mut from: Sock, mut to: Sock) {
         let _ = from.shutdown(Half::Both);
     }
 }
+
+#[cfg(all(test, not(windows)))]
+mod tests;

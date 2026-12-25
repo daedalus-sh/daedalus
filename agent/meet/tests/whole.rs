@@ -84,7 +84,7 @@ impl Program {
             id,
             Setup {
                 address_key,
-                port: 0,
+                port: Some(0),
                 relays: vec![relay(None)],
                 roots: vec![],
             },
@@ -241,7 +241,7 @@ fn the_relay_serves_only_a_pass_of_a_known_home_for_that_address() {
     let refused = |pass: &dyn Fn(&Line) -> Option<String>| {
         let setup = |relays| Setup {
             address_key: *Identity::generate().seed(),
-            port: 0,
+            port: Some(0),
             relays,
             roots: vec![],
         };

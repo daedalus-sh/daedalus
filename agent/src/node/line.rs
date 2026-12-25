@@ -354,7 +354,7 @@ impl Now {
             &open.id,
             Setup {
                 address_key: open.kept.address_key.0,
-                port: 0,
+                port: Some(0),
                 relays: relay.into_iter().collect(),
                 roots: vec![],
             },

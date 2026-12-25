@@ -70,9 +70,10 @@ const NAME: usize = 32;
 const DIRECT: usize = 16;
 
 /// Each side says at least this often that it is there, and a line that
-/// heard nothing for `GONE` is over: a computer that sleeps is off within it.
-const BEAT: Duration = Duration::from_secs(5);
-pub const GONE: Duration = Duration::from_secs(15);
+/// heard nothing for `GONE` is over. QUIC counts from its own next beat, so a
+/// computer that sleeps is off within the sum of the two.
+const BEAT: Duration = Duration::from_secs(3);
+pub const GONE: Duration = Duration::from_secs(8);
 /// How long a caller has to prove its key, and a talk to say its name.
 const PROVE: Duration = Duration::from_secs(10);
 /// The callers that are proving themselves at once: in all, and from one
@@ -132,8 +133,8 @@ pub struct Setup {
     /// iroh's key: 32 random bytes, never the computer's own.
     pub address_key: [u8; 32],
     /// The UDP port to be called at without a relay; any free one for 0, or
-    /// when this one is taken.
-    pub port: u16,
+    /// when this one is taken. `None` is by the relay alone.
+    pub port: Option<u16>,
     pub relays: Vec<Relay>,
     /// Certificates (DER) to trust besides the public ones, for a relay on a
     /// private name.
@@ -155,13 +156,13 @@ pub struct Line {
 impl Line {
     pub fn start(id: &Identity, setup: Setup) -> Result<Self> {
         let endpoint = match bind(&setup, setup.port) {
-            Err(e) if setup.port != 0 => {
+            Err(e) if setup.port.is_some_and(|port| port != 0) => {
                 tracing::warn!(
                     port = setup.port,
                     error = format!("{e:#}"),
                     "line: its port is not free, so it takes another"
                 );
-                bind(&setup, 0)?
+                bind(&setup, Some(0))?
             }
             bound => bound?,
         };
@@ -276,7 +277,7 @@ impl Line {
     }
 }
 
-fn bind(setup: &Setup, port: u16) -> Result<Endpoint> {
+fn bind(setup: &Setup, port: Option<u16>) -> Result<Endpoint> {
     let relays = setup.relays.iter().map(Relay::config);
     let relays = relays.collect::<Result<RelayMap>>()?;
     let roots = setup.roots.iter().cloned().map(Into::into);
@@ -297,8 +298,11 @@ fn bind(setup: &Setup, port: u16) -> Result<Endpoint> {
         .relay_mode(RelayMode::Custom(relays))
         // Before it, a relay could use this computer's signature at another
         // relay.
-        .min_relay_protocol_version(RelayProtocolVersion::V3)
-        .bind_addr(("0.0.0.0", port))?;
+        .min_relay_protocol_version(RelayProtocolVersion::V3);
+    let builder = match port {
+        Some(port) => builder.bind_addr(("0.0.0.0", port))?,
+        None => builder.clear_ip_transports(),
+    };
     Ok(runtime()?.block_on(builder.bind())?)
 }
 

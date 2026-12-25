@@ -119,7 +119,7 @@ fn lines(cfg: &Config, shared: &Shared, listener: Option<&link::Listener>) -> Op
         registry: Arc::downgrade(controller.nodes.as_ref()?),
         server: crate::meeting::Server::ours(),
         dir: paths::data_dir(),
-        port: listener.local_addr.port(),
+        port: Some(listener.local_addr.port()),
     });
     opened
         .map_err(|e| tracing::error!(error = format!("{e:#}"), "no direct lines"))

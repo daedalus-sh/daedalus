@@ -81,7 +81,7 @@ impl Computer {
     fn new(dir: &Path, name: &str, id: Identity) -> Result<Self> {
         let setup = Setup {
             address_key: *Identity::generate().seed(),
-            port: 0,
+            port: Some(0),
             relays: vec![],
             roots: vec![std::fs::read(dir.join("ca.der"))?],
         };
