@@ -100,6 +100,8 @@ struct Row {
 type Rows = BTreeMap<String, Row>;
 
 /// What a person wants of an app, and how it stands.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "PlacedNow"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Now {
@@ -117,7 +119,10 @@ pub enum Now {
 }
 
 /// A row as the pages read it.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "PlacedApp"))]
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Placed {
     pub app: String,
     pub name: String,

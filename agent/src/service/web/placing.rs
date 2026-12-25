@@ -74,9 +74,11 @@ fn done(did: Result<(), String>) -> Reply {
 }
 
 /// A computer of the home as the page offers it.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, ts(rename = "PlaceComputer"))]
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Offered {
+pub(crate) struct Offered {
     id: String,
     name: String,
     /// It is on its line now; else it is asked when it is back.
@@ -85,9 +87,10 @@ struct Offered {
     why: Option<String>,
 }
 
+#[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct AppPlaces {
+pub(crate) struct AppPlaces {
     app: String,
     name: String,
     private: bool,

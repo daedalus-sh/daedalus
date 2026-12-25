@@ -27,7 +27,7 @@ pub(super) mod nodes;
 mod operations;
 mod parts;
 mod phone;
-mod placing;
+pub(crate) mod placing;
 pub(crate) mod playing;
 mod reports;
 mod routes;
