@@ -23,8 +23,8 @@ use crate::core::shared::Shared;
 use crate::identity::{digest, format_fingerprint};
 use crate::link::Way;
 
-mod who;
 mod visits;
+mod who;
 
 const ROLE: &str = "DAEDALUS_LINE_TEST";
 /// A closed port: the way of before leads nowhere.

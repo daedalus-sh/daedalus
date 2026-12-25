@@ -331,7 +331,7 @@ fn serve_connection(
     let known = registry.decided_key(&key);
     let hello = match pre_admission(&mut tls, deadline, known) {
         None => return,
-        Some((id, First::Visit)) => return visit(tls, id, slot, registry, &key, &served),
+        Some((id, First::Visit)) => return visit(tls, id, slot, registry, &key),
         Some((req_id, First::Hello(hello))) => (req_id, *hello),
         Some((req_id, First::Who(p))) => {
             let node = node_id_of(&key);
@@ -439,16 +439,9 @@ fn serve_connection(
 }
 
 /// One request from a phone of the home to an app of it.
-fn visit(
-    mut tls: Tls,
-    id: u64,
-    slot: PreauthSlot,
-    registry: &Arc<Registry>,
-    key: &[u8; 32],
-    served: &Served,
-) {
+fn visit(mut tls: Tls, id: u64, slot: PreauthSlot, registry: &Arc<Registry>, key: &[u8; 32]) {
     let may = |registry: &Registry| registry.may_speak(key) || registry.grants.phone(key);
-    if !registry.grants.serves(&served.fingerprint) || !may(registry) {
+    if !may(registry) {
         let no = ApiError::new(ErrorCode::Forbidden, "this phone is not in your home");
         return refuse(&mut tls, Some(id), no);
     }
