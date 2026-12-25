@@ -12,7 +12,7 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
-pub const PROTOCOL: u32 = 1;
+pub const PROTOCOL: u32 = 2;
 /// The vsock ports the Linux answers on, to the Mac alone: helper.swift has
 /// the same two.
 pub const CALLS: u32 = 1024;
@@ -48,6 +48,8 @@ pub enum Call {
         text: String,
     },
     KeepFiles(BTreeSet<String>),
+    /// What the apps wrote, on the disk.
+    Written,
     /// The folders of the Mac that are there and no others, by the place
     /// each is shared at: found at the path they have on the Mac.
     Folders(BTreeMap<String, String>),

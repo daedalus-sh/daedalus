@@ -37,7 +37,7 @@ use crate::util::{write_atomic, Access};
 
 /// helper.swift has the same number: a change of the program that a running
 /// one must not outlive raises both.
-const REVISION: u32 = 1;
+const REVISION: u32 = 2;
 /// helper.swift's `folderPlaces`: how many folders may be shared.
 const PLACES: usize = 16;
 /// The oldest macOS it is offered on.
@@ -211,9 +211,17 @@ impl Images {
     }
 }
 
-fn hash(r: &mut impl Read, mut to: impl Write) -> std::io::Result<(u64, String)> {
+/// `r` into `to`, its size and SHA-256; given up when `stopping` says so.
+fn hash(
+    r: &mut impl Read,
+    mut to: impl Write,
+    stopping: &dyn Fn() -> bool,
+) -> std::io::Result<(u64, String)> {
     let (mut h, mut size, mut buf) = (Sha256::new(), 0, vec![0; 1 << 20]);
     loop {
+        if stopping() {
+            return Err(std::io::Error::other("it was given up"));
+        }
         let n = r.read(&mut buf)?;
         if n == 0 {
             return Ok((size, hex::encode(h.finalize())));
@@ -225,7 +233,7 @@ fn hash(r: &mut impl Read, mut to: impl Write) -> std::io::Result<(u64, String)>
 }
 
 /// Download `pin`'s image, check it and unpack it into `images`.
-fn fetch(pin: &Pin, images: &Path) -> Result<(), String> {
+fn fetch(pin: &Pin, images: &Path, stopping: &dyn Fn() -> bool) -> Result<(), String> {
     let url = pin
         .url
         .as_deref()
@@ -238,15 +246,16 @@ fn fetch(pin: &Pin, images: &Path) -> Result<(), String> {
     let _ = std::fs::remove_dir_all(&new);
     std::fs::create_dir_all(&new).map_err(e)?;
     tracing::info!(url, size = pin.size, "containers: downloading the Linux");
-    let got = crate::http::agent()
+    let got = crate::http::downloads()
         .get(url)
-        .timeout(Duration::from_secs(45 * 60))
         .call()
         .map_err(|e| format!("the Linux for apps was not downloaded: {e}"))?;
+    let until = Instant::now() + Duration::from_secs(45 * 60);
+    let given_up = || stopping() || Instant::now() > until;
     let file = new.join("download");
     let out = std::fs::File::create(&file).map_err(e)?;
     // One byte more than it should have, to see that it has more.
-    let (size, sha) = hash(&mut got.into_reader().take(pin.size + 1), &out)
+    let (size, sha) = hash(&mut got.into_reader().take(pin.size + 1), &out, &given_up)
         .map_err(|e| format!("the Linux for apps was not downloaded whole: {e}"))?;
     if size != pin.size || sha != pin.sha256 {
         let _ = std::fs::remove_dir_all(&new);
@@ -364,6 +373,11 @@ impl Linux {
         self.dir.join("images").exists()
     }
 
+    /// An image was downloaded whole: it may have run.
+    pub fn brought(&self) -> bool {
+        self.dir.join("image.json").exists()
+    }
+
     /// It was started, and not stopped since.
     pub fn running(&self) -> bool {
         self.dir.join("job.plist").exists()
@@ -425,7 +439,7 @@ impl Linux {
     }
 
     /// The image this agent names, or the one before it when it was refused.
-    fn image(&self) -> Result<Images, String> {
+    fn image(&self, stopping: &dyn Fn() -> bool) -> Result<Images, String> {
         let pin = pin()?;
         let mut kept = self.images()?;
         if kept.take(&pin.sha256) {
@@ -433,7 +447,7 @@ impl Linux {
                 if free_at(&self.dir) < pin.unpacked + pin.size + GB {
                     return Err("there is no room for the Linux that runs apps".into());
                 }
-                fetch(&pin, &self.dir.join("images"))?;
+                fetch(&pin, &self.dir.join("images"), stopping)?;
             }
             self.write("image.json", &kept)?;
         }
@@ -449,7 +463,7 @@ impl Linux {
     ) -> Result<BTreeMap<String, String>, String> {
         able()?;
         self.make()?;
-        let mut kept = self.image()?;
+        let mut kept = self.image(stopping)?;
         loop {
             let up = self.start(&kept, folders, stopping);
             let why = match up {
@@ -589,7 +603,9 @@ impl Linux {
                 std::fs::remove_file(f.path()).map_err(e)?;
             }
         }
-        std::fs::remove_file(self.dir.join("image.json")).map_err(e)?;
+        if self.brought() {
+            std::fs::remove_file(self.dir.join("image.json")).map_err(e)?;
+        }
         std::fs::remove_dir_all(self.dir.join("images")).map_err(e)
     }
 

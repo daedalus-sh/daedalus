@@ -152,7 +152,7 @@ fn only_the_pinned_image_is_kept() {
     tar.args(["kernel", "initrd", "root.img"]);
     exec::stdout_or(tar, QUICK, Text::Lossy).unwrap();
     let body = std::fs::read(dir.join("t")).unwrap();
-    let (size, sha256) = hash(&mut &body[..], std::io::sink()).unwrap();
+    let (size, sha256) = hash(&mut &body[..], std::io::sink(), &|| false).unwrap();
     let pin = |body: &[u8]| Pin {
         url: Some(served(body.to_vec())),
         sha256: sha256.clone(),
@@ -166,10 +166,14 @@ fn only_the_pinned_image_is_kept() {
     let mut longer = body.clone();
     longer.push(0);
     for bad in [&other[..], &longer, &body[..body.len() - 1]] {
-        assert!(fetch(&pin(bad), &images).is_err());
+        assert!(fetch(&pin(bad), &images, &|| false).is_err());
         assert!(!images.join(&sha256).exists());
     }
-    fetch(&pin(&body), &images).unwrap();
+    // Switched off while it comes: given up, and nothing of it is kept.
+    let off = fetch(&pin(&body), &images, &|| true).unwrap_err();
+    assert!(off.contains("given up"), "{off}");
+    assert!(!images.join(&sha256).exists());
+    fetch(&pin(&body), &images, &|| false).unwrap();
     let kept = std::fs::read_to_string(images.join(&sha256).join("root.img")).unwrap();
     assert_eq!(kept, "root.img");
     assert!(!images.join("new").exists());
@@ -178,7 +182,7 @@ fn only_the_pinned_image_is_kept() {
         url: None,
         ..pin(&body)
     };
-    assert!(fetch(&unpublished, &images)
+    assert!(fetch(&unpublished, &images, &|| false)
         .unwrap_err()
         .contains("no Linux for apps yet"));
     std::fs::remove_dir_all(dir).unwrap();

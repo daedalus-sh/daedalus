@@ -108,6 +108,13 @@ pub trait Machine {
     /// Remove every file of the plan's, in either folder, not in `paths`.
     fn keep_files(&mut self, paths: &BTreeSet<String>);
     fn save(&mut self, state: &State) -> Result<(), String>;
+    /// Everything the apps wrote so far on the disk: a power cut now takes
+    /// none of it.
+    fn written(&mut self) -> Result<(), String>;
+    /// Podman was not brought here yet, so nothing of it is there to remove.
+    fn bare(&self) -> bool {
+        false
+    }
     /// A secret's lines, `NAME=value`; None when it is not on this machine.
     fn secret(&mut self, app: &str, name: &str) -> Result<Option<String>, String>;
     /// Make a secret's value and keep it, on the disk when this returns.
@@ -1052,7 +1059,12 @@ impl<M: Machine> Containers<M> {
         self.state.previous = None;
         self.state.next = None;
         self.save()?;
-        self.prune(&none)?;
+        if self.m.bare() {
+            self.state.images.clear();
+            self.state.ports.clear();
+        } else {
+            self.prune(&none)?;
+        }
         self.state.current = None;
         self.save()
     }
@@ -1219,7 +1231,10 @@ impl<M: Machine> Runner for Containers<M> {
         self.save()?;
         let up = self
             .up(&next, true)
-            .and_then(|touched| self.settle(&next, &touched));
+            .and_then(|touched| self.settle(&next, &touched))
+            // An image makes its files at its first start and may not see them
+            // onto the disk: half of them after a power cut is broken for good.
+            .and_then(|()| self.m.written());
         if let Err(why) = up {
             if self.m.stopping() {
                 return Err(why);

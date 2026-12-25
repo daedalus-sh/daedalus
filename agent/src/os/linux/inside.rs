@@ -171,6 +171,7 @@ fn done(call: Call, gone: Shutdown) -> Result<Value, String> {
             p.keep_files(&paths);
             Ok(Value::Null)
         }
+        Call::Written => value(p.written()?),
         Call::Folders(wanted) => folders(&wanted),
         Call::Rest => value(p.rest()?),
     }

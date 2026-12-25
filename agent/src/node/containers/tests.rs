@@ -39,6 +39,10 @@ struct World {
     /// When each secret made here was, and whether that can be written.
     notes: BTreeMap<String, String>,
     no_notes: bool,
+    /// What the apps write does not reach the disk.
+    full: bool,
+    /// Podman never came.
+    bare: bool,
     /// How many values were ever made.
     minted: usize,
     disk: State,
@@ -357,6 +361,18 @@ impl Machine for Fake {
         self.step(|w| w.disk = state.clone());
         Ok(())
     }
+    fn written(&mut self) -> Result<(), String> {
+        self.step(|w| {
+            w.did.push("written".into());
+            if w.full {
+                return Err("the disk is full".into());
+            }
+            Ok(())
+        })
+    }
+    fn bare(&self) -> bool {
+        self.0.borrow().bare
+    }
     fn secret(&mut self, app: &str, name: &str) -> Result<Option<String>, String> {
         let key = format!("{app}/{name}");
         Ok(self.0.borrow().secrets.get(&key).cloned())
@@ -436,6 +452,39 @@ fn run(f: &Fake, p: &Plan) -> Result<(), String> {
     let mut r = f.runner();
     r.check(p)?;
     r.apply()
+}
+
+#[test]
+fn it_runs_once_what_the_apps_wrote_is_on_the_disk() {
+    let f = Fake::new();
+    let old = plan(&[("a", app("a", 'a'))]);
+    run(&f, &old).unwrap();
+    let last = |f: &Fake, what: &str| {
+        let w = f.0.borrow();
+        w.did.iter().rposition(|c| c.starts_with(what)).unwrap()
+    };
+    assert!(last(&f, "written") > last(&f, "run "));
+    f.0.borrow_mut().full = true;
+    let why = run(&f, &plan(&[("a", app("a", 'b'))])).unwrap_err();
+    assert_eq!(why, "the disk is full. What ran before runs again.");
+    assert_eq!(f.0.borrow().disk.current.as_ref(), Some(&old));
+}
+
+/// Switched off while podman still came: it is not brought to remove nothing.
+#[test]
+fn off_before_podman_came_asks_it_nothing() {
+    let f = Fake::new();
+    let next = plan(&[("a", app("a", 'a'))]);
+    {
+        let mut w = f.0.borrow_mut();
+        w.bare = true;
+        w.disk.next = Some(next);
+        w.disk.images.insert(image('a'));
+    }
+    f.runner().off().unwrap();
+    let w = f.0.borrow();
+    assert!(w.did.is_empty(), "{:?}", w.did);
+    assert_eq!(w.disk, State::default());
 }
 
 #[test]

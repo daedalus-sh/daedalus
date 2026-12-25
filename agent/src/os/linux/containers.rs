@@ -7,6 +7,7 @@
 //! (conmon, the network's helpers) is that user's and outlives the agent.
 
 use std::collections::BTreeSet;
+use std::os::fd::AsRawFd;
 use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
@@ -583,6 +584,26 @@ impl Machine for Podman {
 
     fn save(&mut self, state: &State) -> Result<(), String> {
         save(state)
+    }
+
+    fn written(&mut self) -> Result<(), String> {
+        // The disks the apps have folders on, not every disk there is.
+        let picked = places()?;
+        let picked = picked
+            .values()
+            .flat_map(|f| f.values())
+            .map(|p| p.at.as_str());
+        for at in std::iter::once(BASE).chain(picked) {
+            let Ok(dir) = std::fs::File::open(at) else {
+                continue;
+            };
+            // SAFETY: an open file, only read by the call.
+            if unsafe { libc::syncfs(dir.as_raw_fd()) } != 0 {
+                let e = std::io::Error::last_os_error();
+                return Err(format!("what the apps wrote is not on the disk: {at}: {e}"));
+            }
+        }
+        Ok(())
     }
 
     fn secret(&mut self, app: &str, name: &str) -> Result<Option<String>, String> {

@@ -53,7 +53,7 @@ and the agent inside ran on it unchanged.
 | another image: apps back | 14 s |
 | an image that does not start: the last one back | 117 s, 90 of them waiting for it |
 | the last app gone: the Linux stopped | 1 s |
-| the image, to download / unpacked | 96 MB / 355 MB |
+| the image, to download / unpacked | 96 MB / 636 MB |
 
 ## How
 

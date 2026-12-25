@@ -121,7 +121,7 @@ tar -C "$work/image" --sort=name --owner=0 --group=0 --numeric-owner --mtime="@$
   -c initrd kernel root.img | xz -T0 -6 >"$out/linux-arm64.tar.xz"
 sha="$(sha256sum "$out/linux-arm64.tar.xz" | cut -d' ' -f1)"
 jq -n --arg sha256 "$sha" --argjson size "$(stat -c %s "$out/linux-arm64.tar.xz")" \
-  --argjson unpacked "$(du -s --block-size=1 "$work/image" | cut -f1)" \
+  --argjson unpacked "$(du -s --apparent-size --block-size=1 "$work/image" | cut -f1)" \
   --argjson protocol "$("$agent" inside --protocol)" \
   '{url: null, $sha256, $size, $unpacked, $protocol}' >"$out/pin.json"
 cat "$out/pin.json"

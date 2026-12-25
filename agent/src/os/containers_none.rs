@@ -83,6 +83,9 @@ impl Machine for Podman {
     fn save(&mut self, _: &State) -> Result<(), String> {
         Err(WHY.into())
     }
+    fn written(&mut self) -> Result<(), String> {
+        Err(WHY.into())
+    }
     fn secret(&mut self, _: &str, _: &str) -> Result<Option<String>, String> {
         Err(WHY.into())
     }

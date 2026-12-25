@@ -8,6 +8,7 @@
 
 use std::io::{Read, Write};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use ureq::TlsConnector;
 
@@ -27,6 +28,18 @@ pub fn agent() -> ureq::Agent {
                 .build()
         })
         .clone()
+}
+
+/// For a long download: without a limit on the whole, but a silence ends it,
+/// so whoever reads can look up and stop.
+pub fn downloads() -> ureq::Agent {
+    const SILENCE: Duration = Duration::from_secs(20);
+    ureq::AgentBuilder::new()
+        .tls_connector(crate::os::tls())
+        .user_agent(USER_AGENT)
+        .timeout_connect(SILENCE)
+        .timeout_read(SILENCE)
+        .build()
 }
 
 /// TLS to `host` over a connection already made (net.rs `Dialer`), with the

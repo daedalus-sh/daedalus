@@ -114,7 +114,9 @@ impl Podman {
         if load(&dir())?.folders.is_empty() {
             return self.linux.remove();
         }
-        self.ask::<()>(&Call::Rest, LOOK * 5)?;
+        if self.linux.brought() {
+            self.ask::<()>(&Call::Rest, LOOK * 5)?;
+        }
         self.linux.keep_data()
     }
 
@@ -275,6 +277,14 @@ impl Machine for Podman {
             self.linux.forward(state.ports.values().copied())?;
         }
         Ok(())
+    }
+
+    fn written(&mut self) -> Result<(), String> {
+        self.ask(&Call::Written, LOOK)
+    }
+
+    fn bare(&self) -> bool {
+        !self.linux.brought()
     }
 
     fn secret(&mut self, app: &str, name: &str) -> Result<Option<String>, String> {

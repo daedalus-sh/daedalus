@@ -130,6 +130,13 @@ a containers on >/dev/null
 t=$(now)
 a containers apply "$here/e2e/two-apps.json"
 say "two apps from nothing, downloads included: $(since "$t")"
+# "It runs." is said of what is on the disk: a database's first files too.
+kill -9 "$(pgrep -f "$work/bin/$service-linux run")"
+sleep 1
+notes=$(address notes)
+until_ 90 "killed right after its first start, the database is broken" \
+  curl -fsS -m 2 "http://127.0.0.1:$notes/notes?limit=1"
+say "killed right after the first start: whole"
 web=$(address web) notes=$(address notes)
 curl -fsS "http://127.0.0.1:$web/" | grep -q "served by the small Linux" || fail "web"
 curl -fsS "http://127.0.0.1:$notes/notes" | grep -q '^\[\]$' || fail "notes"

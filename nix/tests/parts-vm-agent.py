@@ -39,9 +39,13 @@ with subtest("the parts start in order, each once it is ready"):
     machine.wait_for_unit("images-are-here.service")
     machine.wait_until_succeeds(contain("on"), timeout=30)
     print(machine.succeed(contain(f"apply {BOTH}")))
-    rows = whole()
+
+with subtest("the power goes as soon as it runs: what the first start wrote is there"):
+    rows = machine.succeed(f"cat {ROWS}/rows").strip()
+    cut()
+    settled()
+    assert rows and whole() == rows
     as_it_says()
-    machine.succeed("sync")
 
 with subtest("another app cannot reach a part"):
     nobody_else(OTHER, NET)

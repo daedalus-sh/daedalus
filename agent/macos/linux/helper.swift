@@ -24,7 +24,7 @@ import Foundation
 import IOKit.pwr_mgt
 import Virtualization
 
-let revision = 1
+let revision = 2
 let callsPort: UInt32 = 1024
 /// Takes a port as two bytes, then is a connection to it.
 let doorPort: UInt32 = 1026
@@ -335,12 +335,18 @@ final class Machine: NSObject, VZVirtualMachineDelegate {
         guard !stopping else { return }
         stopping = true
         log("stopping")
-        ask("\"stop\"", within: stopLimit) { said in
-            if said == nil { log("Linux did not answer") }
-        }
+        askToStop()
         DispatchQueue.main.asyncAfter(deadline: .now() + stopLimit) {
             log("Linux did not stop in time: switched off")
             exit(0)
+        }
+    }
+
+    /// Until Linux takes it: one that is still starting does not hear it yet.
+    private func askToStop() {
+        ask("\"stop\"", within: stopLimit) { said in
+            guard said == nil else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { self.askToStop() }
         }
     }
 
