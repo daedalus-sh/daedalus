@@ -37,8 +37,7 @@ def settled():
 
 with subtest("the parts start in order, each once it is ready"):
     machine.wait_for_unit("images-are-here.service")
-    machine.wait_until_succeeds(contain("status"), timeout=120)
-    machine.succeed(contain("on"))
+    machine.wait_until_succeeds(contain("on"), timeout=120)
     print(machine.succeed(contain(f"apply {BOTH}")))
     rows = whole()
     as_it_says()

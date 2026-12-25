@@ -141,12 +141,17 @@ in
             preStart = lib.mkOrder 900 (waitFor p.dependsOn);
           };
         }
-        # A part that never answers is a failed unit: a switch says so and is
-        # undone. It asks again until it does.
+        # A part that never answers is a failed unit. It is one the switch itself
+        # starts, at first and when the part changed, so the switch waits, says
+        # so and is undone. It asks again until the part does.
         // lib.optionalAttrs (p.ready != null) {
           "${name}-ready" = {
             description = "${name} answers";
-            wantedBy = [ "podman-${name}.service" ];
+            wantedBy = [
+              "podman-${name}.service"
+              "multi-user.target"
+            ];
+            restartTriggers = [ config.systemd.units."podman-${name}.service".text ];
             partOf = [ "podman-${name}.service" ];
             after = [ "podman-${name}.service" ];
             path = [ "/run/wrappers" ];

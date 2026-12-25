@@ -91,7 +91,12 @@ assert !lib.any (d: lib.elem "podman-${d}.service" units.podman-board.requires) 
 assert lib.hasInfix "board-cache 6379 /ready board-database 5432 ''" units.podman-board.preStart;
 assert !(lib.hasInfix "parts-ready" units.podman-board-database.preStart);
 # One that says when it is ready is asked, and a switch hears it.
-assert units.board-cache-ready.wantedBy == [ "podman-board-cache.service" ];
+assert
+  units.board-cache-ready.wantedBy == [
+    "podman-board-cache.service"
+    "multi-user.target"
+  ];
+assert units.board-cache-ready.restartTriggers != [ ];
 assert lib.hasSuffix " board-database 5432 ''" units.board-database-ready.serviceConfig.ExecStart;
 assert !(units ? board-ready);
 # Its own words.
