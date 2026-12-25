@@ -652,7 +652,7 @@ the `runners` capability). Nothing of the runner ships in the agent.
 
 `src/node/containers/` carries a machine's plan (`plan/src/document.rs`, what the
 box's own NixOS is built from) out in rootless podman, on a Linux machine
-with no Nix. Its header is the reference; Debian 12 and 13 and Fedora are
+with no Nix and on a Mac. Its header is the reference; Debian 12 and 13 and Fedora are
 what it was tried on.
 
 - **Off until said at the machine**: *Run apps* in its app, or
@@ -679,6 +679,12 @@ what it was tried on.
   touched. One that does not start puts back what ran, as does an agent
   killed on the way, at its next start. `undo` goes back one plan.
 - **Ports open on 127.0.0.1 alone**, from 20000.
+- **On a Mac** podman is in one small Linux the agent brings, updates and removes
+  by itself ([macos/linux/README.md](macos/linux/README.md)); all of the above
+  holds there. Apple silicon and macOS 26; a Mac that cannot says so before
+  anything starts. Until the first run is made for people (10.5) no screen
+  offers it: `containers on` does.
+- `containers remove` (Mac) removes what the apps kept too.
 - The link does not carry a plan yet: root gives one with `containers check`
   and `containers apply`.
 
@@ -703,12 +709,14 @@ daedalus-agent update [--apply]     check the release feed now; --apply installs
 daedalus-agent allow [on NAME | off NAME]
                                     what the server may use this machine for; without words, the list
 daedalus-agent containers on|off|status
-                                    (Linux) whether this machine runs apps for the box, and which run
+                                    (Linux, macOS) whether this machine runs apps for the box, and which run
 daedalus-agent containers check FILE | apply FILE | undo
-                                    (Linux, root) a machine's plan: could it run, run it, go back
+                                    (Linux, macOS, root) a machine's plan: could it run, run it, go back
 daedalus-agent containers place APP FOLDER [PATH]
-                                    (Linux, root) where a folder of an app is kept, and on which disk;
+                                    (Linux, macOS, root) where a folder of an app is kept, and on which disk;
                                     without PATH, with Daedalus again. Nothing is moved
+daedalus-agent containers remove    (macOS, root) every app and all it kept gone from this Mac
+daedalus-agent inside               (the small Linux of a Mac) podman for the Mac's agent
 daedalus-agent claude restart       ask the session to restart `claude remote-control`
 daedalus-agent claude-holder "…"    (Windows) a resumed session's pseudo-console; the app starts it
 daedalus-agent root-helper --table FILE
@@ -747,6 +755,8 @@ macOS:
 /Library/Application Support/daedalus-agent/{config.toml,state.json,identity.key,policy.json,installer.json,agent.lock,logs/}
 /Library/Application Support/daedalus-agent/tunnel.toml          its WireGuard config (root's, 0600); absent: no tunnel
 /Library/Application Support/daedalus-agent/run/{agent,santree}.sock
+/Library/Application Support/daedalus-agent/containers/          apps in containers: the switch (on), state.json, secrets/
+/Library/Application Support/daedalus-agent/linux/               the small Linux: images/, machine.json, own/ (the operator's: data.img is what the apps have)
 /Library/LaunchDaemons/me.toscanini.daedalus-agent.plist         the service's job
 /Library/LaunchAgents/me.toscanini.daedalus-agent-tray.plist     the app's job
 /Applications/Daedalus Agent.app                                 the user's copy: opening it shows the window, or installs; the app keeps it at the installed version
@@ -822,7 +832,7 @@ write it. `src/core/allow.rs` is the reference.
 | entry             | what the server gets |
 |-------------------|----------------------|
 | `state`           | how the machine is: telemetry, processor, memory, uptime |
-| `apps`            | apps in containers (Linux) |
+| `apps`            | apps in containers (Linux; a Mac's screens do not show it yet) |
 | `providers`       | model hosting: the providers' policy, their residency, install and power verbs; not read at all without it |
 | `claude_sessions` | the verbs on Claude sessions, their list, and update Claude Code |
 | `remote_control`  | turn Claude remote control on, and restart it |
