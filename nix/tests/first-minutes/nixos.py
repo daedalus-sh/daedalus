@@ -51,6 +51,13 @@ with subtest("an app is picked, and its controller dies at once"):
     seen = browse("look", **OVER)
     browse("around", **OVER)
     assert seen["path"] == "/start" and seen["onlyHere"] == 1, seen
+    try:
+        print("LISTED " + str(browse("listed", "MeTube", within=150, **OVER)))
+    except Exception:
+        print("STANDS " + server.execute(
+            "cd /run/daedalus-export; ls -la . *; jq -c .data.modules.metube faces.json; jq -c .data.webApps.metube publishing.json; "
+            "jq -c .data modules.json; systemctl status daedalus-export-publish daedalus-apply@*")[1])
+        raise
     browse("pictures", "/tmp/server-start", **OVER)
     browse("pictures", "/tmp/server-home", f"https://{PAGES}/", **OVER)
     for look in ["wide-light", "wide-dark", "narrow-light", "narrow-dark"]:

@@ -93,6 +93,16 @@ const STEPS = {
     await page.waitForURL('**/start')
     await page.getByText('On your phone', { exact: true }).waitFor()
   },
+  /** The first page has the app, once its Apply has ended. */
+  async listed(name) {
+    const page = await open(HOME)
+    for (const until = Date.now() + 90_000; ; await page.reload()) {
+      const tile = page.getByRole('link', { name })
+      if (await tile.first().waitFor({ timeout: 5000 }).then(() => true, () => false))
+        return await tile.first().getAttribute('href')
+      if (Date.now() > until) throw new Error(`${name} is not on the first page`)
+    }
+  },
   /** Waits for Open, presses it, and says what the app shows. */
   async open(app) {
     const page = await open(START)

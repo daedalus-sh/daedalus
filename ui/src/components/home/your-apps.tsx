@@ -9,6 +9,7 @@ import { FEW, type Tile, tilesOf } from '../../lib/home-tiles'
 import type { ModuleSwitch } from '../../lib/module-switch'
 import { hasStart } from '../../lib/operation'
 import { OutIcon } from '../out-icon'
+import { opensAt } from '../own-home/words'
 import { useModules } from '../tab-status'
 import { TILE } from '../tokens'
 import { Dot, Section } from '../viz'
@@ -19,7 +20,9 @@ export function YourApps({ list, switches }: { list: AppListData; switches: Modu
   const modules = useModules()
   const { value: verdict } = useVerdict()
   const [all, setAll] = useState(false)
-  const tiles = tilesOf(list.apps, switches, verdict, modules)
+  const tiles = tilesOf(list.apps, switches, verdict, modules, (address) =>
+    opensAt(address, true, globalThis.location),
+  )
   return (
     <Section
       title="Your apps"

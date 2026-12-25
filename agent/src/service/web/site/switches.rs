@@ -234,6 +234,8 @@ struct Switch {
     why: Option<String>,
     containers: Vec<String>,
     web: Vec<Web>,
+    /// Where it opens instead, for one that has no hostname of its own.
+    opens: Option<String>,
 }
 impl Switch {
     fn j(&self) -> J {
@@ -275,6 +277,9 @@ impl Switch {
                     .collect(),
             ),
         ));
+        if let Some(opens) = &self.opens {
+            fields.push(("opens", jstr(opens)));
+        }
         jobj(fields)
     }
 }
@@ -347,6 +352,7 @@ fn switches(
                 why: ex.why.get(id).cloned(),
                 containers,
                 web,
+                opens: crate::service::web::own_home::server::opens(id),
             }
         })
         .collect()

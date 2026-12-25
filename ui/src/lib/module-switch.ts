@@ -40,6 +40,8 @@ export type ModuleSwitch = {
   hostnames: string[]
   /** The same hostnames, one entry per webApp, with what the operator moved. */
   web: ModuleWeb[]
+  /** Where it opens on the home's computers and phones, for one that Daedalus itself opens. */
+  opens?: string | undefined
 }
 
 /** What the next Apply would publish for one entry: the moved label, else the built one. */

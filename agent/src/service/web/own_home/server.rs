@@ -30,6 +30,12 @@ static FRONT: OnceLock<Vec<MovedApp>> = OnceLock::new();
 /// Why the last try did not get there, and whether to try now.
 static TRIED: Mutex<(Option<String>, bool)> = Mutex::new((None, false));
 
+/// Where an app opens on the home's computers and phones, for one the front has.
+pub(in crate::service::web) fn opens(id: &str) -> Option<String> {
+    let its = FRONT.get()?.iter().any(|a| a.id == id);
+    its.then(|| format!("http://{id}.localhost"))
+}
+
 pub(super) fn here() -> bool {
     FRONT.get().is_some()
 }

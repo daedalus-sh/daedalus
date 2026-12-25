@@ -12,13 +12,15 @@ export const FEW = 8
 
 /**
  * Your apps for Home: one of each kind of service and your first own ones, then the rest. The order
- * is the map's, so a tile stays where it is.
+ * is the map's, so a tile stays where it is. `opensAt` says where one that Daedalus itself opens
+ * is found from this page, if it is.
  */
 export function tilesOf(
   apps: readonly AppListRow[],
   switches: readonly ModuleSwitch[],
   verdict: Verdict | null,
   modules: readonly ModuleManifest[],
+  opensAt: (address: string) => string | null = (address) => address,
 ): Tile[] {
   const said = new Map(verdict?.services.map((s) => [`${s.owner.kind} ${s.owner.id}`, s]))
   const own = apps
@@ -30,20 +32,26 @@ export function tilesOf(
         down: said.get(`app ${a.name}`)?.status === 'down',
       }),
     )
-  const on = new Map(switches.filter((s) => s.running && s.web.length > 0).map((s) => [s.id, s]))
+  const hrefOf = (s: ModuleSwitch): string | null =>
+    s.web[0] !== undefined ? `https://${s.web[0].hostname}` : opensAt(s.opens ?? '')
+  const on = new Map(
+    switches
+      .filter((s) => s.running && (s.web.length > 0 || s.opens !== undefined))
+      .map((s) => [s.id, s]),
+  )
   const seen = new Set<string>()
   const kinds = itemsOf(PLACES.find((p) => p.id === 'apps') ?? (PLACES[0] as never), modules).map(
     ({ pages }) =>
       pages.flatMap((p) =>
         p.fronts.flatMap((id): Tile[] => {
-          const host = on.get(id)?.web[0]?.hostname
-          if (host === undefined || seen.has(id) || id.endsWith('-mcp')) return []
+          const its = on.get(id)
+          if (its === undefined || seen.has(id) || id.endsWith('-mcp')) return []
           seen.add(id)
           const s = said.get(`app ${id}`)
           return [
             {
               owner: { kind: 'module', id, name: p.label },
-              href: `https://${host}`,
+              href: hrefOf(its),
               down: s?.status === 'down',
             },
           ]
