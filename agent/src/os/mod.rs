@@ -13,6 +13,8 @@
 //! - facts: the OS's name and version, the processor, the memory, the
 //!   machine's name (facts.rs);
 //! - checks: `here`, this computer as node/checks/ judges it, read only (here.rs);
+//! - `inventory`: its open ports, firewall, DNS, SSH, sharing and what starts by
+//!   itself, read only (inventory.rs, node/inventory/);
 //! - network: the adapter the machine talks through, and one SRV lookup
 //!   (net.rs, discover.rs);
 //! - HTTPS: the TLS stack the one client uses (http.rs);
@@ -81,6 +83,10 @@ pub use imp::{default_data_dir, user_log_dir, user_state_dir, TRAY_EXE};
 pub use imp::{cpu_name, hostname, memory_bytes, os_name, os_version};
 // this computer, for the checks (node/checks/)
 pub use imp::here;
+/// What this computer has, ours or not (node/inventory/).
+pub mod inventory {
+    pub use super::imp::inventory::{dns, firewall, ports, sharing, ssh, starts, OURS};
+}
 // network
 pub use imp::{primary_adapter, srv_lookup};
 // HTTPS

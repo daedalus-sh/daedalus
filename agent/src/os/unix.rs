@@ -352,6 +352,40 @@ pub fn user_name(uid: u32) -> Option<String> {
     passwd_field(uid, |pw| pw.pw_name)
 }
 
+/// Where `uid` has its home.
+pub fn home_of(uid: u32) -> Option<std::path::PathBuf> {
+    passwd_field(uid, |pw| pw.pw_dir)
+        .filter(|s| s.starts_with('/'))
+        .map(Into::into)
+}
+
+/// The files an `Include` line of sshd names, as text: a path, beside the
+/// settings when it is not a whole one, with a `*` in its last step.
+pub fn included(beside: &str, named: &str) -> Vec<String> {
+    let path = std::path::Path::new(beside).join(named);
+    let (Some(dir), Some(last)) = (path.parent(), path.file_name().and_then(|n| n.to_str())) else {
+        return Vec::new();
+    };
+    let mut all: Vec<_> = match last.split_once('*') {
+        None => vec![path.clone()],
+        Some((before, after)) => std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| {
+                let name = e.file_name();
+                let name = name.to_string_lossy();
+                name.starts_with(before) && name.ends_with(after)
+            })
+            .map(|e| e.path())
+            .collect(),
+    };
+    all.sort();
+    all.iter()
+        .filter_map(|p| std::fs::read_to_string(p).ok())
+        .collect()
+}
+
 /// The login shell of `uid`, from the user database; None when it has no
 /// entry or names none.
 #[cfg_attr(target_os = "linux", allow(dead_code))]

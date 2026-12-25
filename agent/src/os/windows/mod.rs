@@ -24,6 +24,7 @@ mod dpapi;
 mod facts;
 mod here;
 mod holder;
+pub mod inventory;
 pub mod jobs;
 pub mod lemonade;
 mod net;

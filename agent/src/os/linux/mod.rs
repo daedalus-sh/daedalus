@@ -22,6 +22,7 @@
 pub mod containers;
 mod here;
 pub mod inside;
+pub mod inventory;
 pub mod jobs;
 pub mod lemonade;
 mod net;

@@ -14,6 +14,8 @@ pub mod containers;
 pub mod enroll;
 // Who may open an app, and the way to it.
 pub mod front;
+/// What this computer has, ours or not.
+pub mod inventory;
 pub mod jobs;
 pub mod line;
 pub mod link;

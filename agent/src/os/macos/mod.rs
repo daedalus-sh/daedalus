@@ -23,6 +23,7 @@ pub mod bundle;
 pub mod containers;
 mod facts;
 mod here;
+pub mod inventory;
 pub mod jobs;
 pub mod launchd;
 pub mod lemonade;
