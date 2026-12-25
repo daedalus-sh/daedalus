@@ -9,6 +9,7 @@ import { isRecord } from './is-record'
 export const TAKES_PASSKEYS =
   typeof window !== 'undefined' &&
   window.isSecureContext &&
+  'credentials' in navigator &&
   typeof window.PublicKeyCredential === 'function'
 
 /** ES256 and EdDSA, which are what the home checks. */
