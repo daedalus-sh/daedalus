@@ -265,15 +265,17 @@ fn a_front_that_starts_again_ends_the_upload_and_takes_the_next() {
     t.opens("photos", "studio-photos");
     let cut = |port: u16, kill: Side| {
         let side = Mutex::new(Some(kill));
-        let started = Instant::now();
+        let killed = Mutex::new(None);
         let got = upload(port, 1024, |n| {
             if n == 64 {
                 side.lock_ok().take().unwrap().kill();
+                *killed.lock_ok() = Some(Instant::now());
             }
         });
         let whole = got.is_ok_and(|got| got.number == 200);
         assert!(!whole);
-        assert!(started.elapsed() < Duration::from_secs(20));
+        let took = killed.lock_ok().unwrap().elapsed();
+        assert!(took < Duration::from_secs(20), "{took:?}");
     };
     // The one the person sits at.
     cut(t.port, t.at.1);
