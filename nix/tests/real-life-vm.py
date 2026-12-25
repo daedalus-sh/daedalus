@@ -73,7 +73,7 @@ with subtest("each part is killed, and comes back alone"):
 
 with subtest("one that keeps crashing rests, is said, and holds up nothing else"):
     was = pid(DATABASE)
-    studio.succeed("systemd-run --quiet --unit=crash bash -c 'while sleep 0.1; do pkill -KILL -x memos && echo killed; done'")
+    studio.succeed("systemd-run --quiet --unit=crash --setenv=PATH=/run/current-system/sw/bin bash -c 'while sleep 0.1; do pkill -KILL -x memos && echo killed; done'")
     retry(lambda _: "keeps stopping" in (here()["apps"][0]["waiting"] or ""), timeout_seconds=40)
     killed = lambda: int(studio.succeed("journalctl -u crash -o cat | grep -c killed"))
     before = killed()

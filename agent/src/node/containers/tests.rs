@@ -323,6 +323,7 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
         }
         ["rm", "--force", ..] => {
             w.half_made.remove(&last);
+            w.again.remove(&last);
             w.boxes.remove(&last);
             Ok(String::new())
         }
@@ -1907,13 +1908,25 @@ fn a_part_that_keeps_crashing_rests_between_tries_and_is_said() {
     podman_did(105);
     r.keep().unwrap();
     assert!(r.waiting["a"].contains("keeps stopping"), "{:?}", r.waiting);
-    assert_eq!(f.running().keys().collect::<Vec<_>>(), ["daedalus-b.web"]);
+    // Gone, or podman would go on starting it.
+    let there = || f.0.borrow().boxes.keys().cloned().collect::<Vec<_>>();
+    assert_eq!(there(), ["daedalus-b.web"]);
     f.0.borrow_mut().later = 350;
     r.keep().unwrap();
     assert!(!f.running().contains_key(web));
     f.0.borrow_mut().later = 360;
     r.keep().unwrap();
     assert!(r.waiting.is_empty() && f.running().contains_key(web));
+    // Once more is enough for the next rest, until it ran for a while.
+    podman_did(1);
+    r.keep().unwrap();
+    assert!(r.waiting.contains_key("a") && there().len() == 1);
+    f.0.borrow_mut().later = 1000;
+    r.keep().unwrap();
+    podman_did(1);
+    r.keep().unwrap();
+    assert!(r.waiting.is_empty() && f.running().contains_key(web));
+    f.0.borrow_mut().later = 2000;
     // One podman does not start itself is counted by the starts here.
     let stop = || f.0.borrow_mut().boxes.get_mut(web).unwrap().running = false;
     for _ in 0..4 {

@@ -234,7 +234,8 @@ impl Crashes {
     fn held(&mut self, now: Instant) -> bool {
         self.at.retain(|at| now.duration_since(*at) < WITHIN);
         if self.at.len() >= CRASHES {
-            self.at.clear();
+            // Ending once after the rest is enough for the next.
+            self.at = vec![now; CRASHES - 1];
             self.held = Some(now + PAUSE);
         }
         self.held.is_some_and(|until| now < until)
@@ -995,8 +996,9 @@ impl<M: Machine> Containers<M> {
                         "Its part \"{name}\" keeps stopping. It is tried again every minute."
                     );
                     self.waiting.insert(id.clone(), why);
-                    if runs {
-                        self.m.podman(&words(&["stop", &r.name]), None, STOP)?;
+                    // A stop between two of podman's own starts would not hold.
+                    if was.is_some() {
+                        self.remove(&r.name)?;
                     }
                     continue;
                 }
@@ -1077,6 +1079,9 @@ impl<M: Machine> Containers<M> {
     /// Stopped in the time it asked for, and gone.
     fn remove(&mut self, container: &str) -> Result<(), String> {
         let args = words(&["rm", "--force", "--volumes", container]);
+        if let Some(all) = self.crashes.get_mut(container) {
+            all.seen = Some(0);
+        }
         self.m.podman(&args, None, STOP).map(|_| ())
     }
 
