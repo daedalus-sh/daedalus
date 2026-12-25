@@ -7,6 +7,11 @@ import type { ContainersLast } from "./ContainersLast";
  */
 export type ContainersReport = { on: boolean, 
 /**
+ * The home may order apps here (node/orders.rs); an older agent says
+ * nothing of it.
+ */
+takes_orders: boolean, 
+/**
  * Why it cannot run them now, and what fixes it.
  */
 problem: string | null, 

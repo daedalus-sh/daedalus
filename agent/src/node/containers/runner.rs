@@ -27,6 +27,7 @@
 
 use super::render::{self, Here, Rendered, MACHINE, REVISION};
 use super::state::{nothing, Made, State};
+use super::Carry;
 use crate::node::checks::{self, Added, Layer, MB};
 use daedalus_plan::document::{
     App, Checked, Filled, Folder, Need, Observed, Plan, Probe, Run, Runner, Source,
@@ -137,6 +138,8 @@ pub trait Machine {
     }
     /// A secret's lines, `NAME=value`; None when it is not on this machine.
     fn secret(&mut self, app: &str, name: &str) -> Result<Option<String>, String>;
+    /// Everything `secret` and `made` know of an app, gone.
+    fn forget_secrets(&mut self, app: &str) -> Result<(), String>;
     /// Make a secret's value and keep it, on the disk when this returns.
     fn mint(&mut self, app: &str, name: &str, variable: &str) -> Result<(), String>;
     /// When it was made here (RFC 3339, or empty when the note does not
@@ -1148,6 +1151,104 @@ impl<M: Machine> Containers<M> {
         self.waiting.clear();
     }
 
+    /// What runs here once `c` is carried out. The computer keeps the name
+    /// its containers have, whatever the home calls it today.
+    pub fn merged(&self, c: &Carry) -> Plan {
+        let mut plan = c.put.clone();
+        let Some(now) = self.state.current.as_ref().filter(|p| !p.apps.is_empty()) else {
+            return plan;
+        };
+        for route in plan.apps.values_mut().filter_map(|a| a.route.as_mut()) {
+            if route.door.as_ref() == Some(&plan.machine) {
+                route.door = Some(now.machine.clone());
+            }
+        }
+        plan.machine = now.machine.clone();
+        plan.timezone = now.timezone.clone();
+        let stays = |id: &String| !c.going.contains(id);
+        for (id, app) in now.apps.iter().filter(|(id, _)| stays(id)) {
+            plan.apps.entry(id.clone()).or_insert_with(|| app.clone());
+        }
+        for (thing, number) in now.homes.iter().filter(|(id, _)| stays(id)) {
+            plan.homes.entry(thing.clone()).or_insert(*number);
+        }
+        plan
+    }
+
+    /// Carry out what the home ordered. Done again, it changes nothing.
+    pub fn carry(&mut self, c: &Carry) -> Result<(), String> {
+        let plan = self.merged(c);
+        for id in &c.delete {
+            let borrows = |(_, a): &(&String, &App)| a.folders.values().any(|f| f.owner == *id);
+            let mut others = plan.apps.iter().filter(|(other, _)| *other != id);
+            if let Some((_, a)) = others.find(borrows) {
+                return Err(format!("{} uses its folders. Nothing was removed.", a.name));
+            }
+            if plan.apps.contains_key(id) {
+                return Err(format!("{id} is to run and to go. Nothing was done."));
+            }
+        }
+        // The power went in the middle of a first start: a database half made
+        // is one no app starts on, so it is made again from nothing.
+        self.recover()?;
+        let runs = self.state.current.iter().flat_map(|p| p.apps.keys());
+        let runs: BTreeSet<_> = runs.cloned().collect();
+        for id in c.fresh.difference(&runs) {
+            self.empty(id)?;
+        }
+        if self.state.current.is_some() || !plan.apps.is_empty() {
+            let did = self.check(&plan).and_then(|_| self.apply());
+            if did.is_err() && !self.m.stopping() {
+                let runs = self.state.current.iter().flat_map(|p| p.apps.keys());
+                let runs: BTreeSet<_> = runs.cloned().collect();
+                for id in c.fresh.difference(&runs) {
+                    if let Err(e) = self.delete(id) {
+                        tracing::warn!(app = %id, error = %e, "containers: a start that failed left something");
+                    }
+                }
+            }
+            did?;
+        }
+        c.delete.iter().try_for_each(|id| self.delete(id))
+    }
+
+    /// The folders made here for an app that is off, and its secrets, gone.
+    /// A folder a person recorded is theirs and stays.
+    fn delete(&mut self, app: &str) -> Result<(), String> {
+        // Nothing goes back to an app whose data is gone.
+        let had = self.state.previous.as_ref();
+        if had.is_some_and(|p| p.apps.contains_key(app)) {
+            self.state.previous = None;
+            self.save()?;
+            if let Some(plan) = self.state.current.clone() {
+                self.prune(&plan)?;
+            }
+        }
+        self.empty(app)?;
+        self.m.forget_secrets(app)
+    }
+
+    /// The folders made here for an app that is off, gone.
+    fn empty(&mut self, app: &str) -> Result<(), String> {
+        let within = format!("{}/", self.m.root());
+        let made = self.state.folders.iter();
+        let made = made.filter(|(path, made)| made.app == app && path.starts_with(&within));
+        for path in made.map(|(path, _)| path.clone()).collect::<Vec<_>>() {
+            let args = words(&["unshare", "rm", "-rf", "--", &path]);
+            self.m
+                .podman(&args, None, PULL)
+                .map_err(|e| format!("its data is not all gone: {e}"))?;
+            // What held them, once it is empty; it stays while it is not.
+            let over = path.rsplit_once('/').map_or("", |(over, _)| over);
+            if over.starts_with(&within) {
+                let _ = self.podman(&["unshare", "rmdir", "--", over]);
+            }
+            self.state.folders.remove(&path);
+            self.save()?;
+        }
+        Ok(())
+    }
+
     /// Everything made here gone, but the folders, what is kept of them and
     /// the secrets.
     pub fn off(&mut self) -> Result<(), String> {
@@ -1174,6 +1275,35 @@ impl<M: Machine> Containers<M> {
     }
 }
 
+/// What a plan may ask of a computer without NixOS.
+pub fn carries(need: Need) -> bool {
+    match need {
+        Need::OthersFolder
+        | Need::Files
+        | Need::Limits
+        | Need::Secret(Source::Entered | Source::Generated)
+        | Need::Metrics
+        | Need::OpenGet
+        | Need::Open
+        | Need::Dashboards
+        | Need::HomeNetwork
+        | Need::MayBePublic => true,
+        // The front opens nothing to people who are not known (10.8), nor
+        // one app to another.
+        Need::Public
+        | Need::OthersDoor
+        | Need::Secret(Source::Database | Source::Mail)
+        | Need::WaitsFor
+        | Need::WaitsForSignIn
+        | Need::HealthKey
+        | Need::Isolated
+        | Need::SignedInAs
+        | Need::Clients
+        | Need::OthersAddress
+        | Need::Native(_) => false,
+    }
+}
+
 impl<M: Machine> Runner for Containers<M> {
     fn name(&self) -> &'static str {
         "containers"
@@ -1184,31 +1314,7 @@ impl<M: Machine> Runner for Containers<M> {
     /// ask nothing here, but for telling the app who signed in, which the front
     /// does not yet.
     fn supports(&self, need: Need) -> bool {
-        match need {
-            Need::OthersFolder
-            | Need::Files
-            | Need::Limits
-            | Need::Secret(Source::Entered | Source::Generated)
-            | Need::Metrics
-            | Need::OpenGet
-            | Need::Open
-            | Need::Dashboards
-            | Need::HomeNetwork
-            | Need::MayBePublic => true,
-            // The front opens nothing to people who are not known (10.8), nor
-            // one app to another.
-            Need::Public
-            | Need::OthersDoor
-            | Need::Secret(Source::Database | Source::Mail)
-            | Need::WaitsFor
-            | Need::WaitsForSignIn
-            | Need::HealthKey
-            | Need::Isolated
-            | Need::SignedInAs
-            | Need::Clients
-            | Need::OthersAddress
-            | Need::Native(_) => false,
-        }
+        carries(need)
     }
 
     fn prepare(&mut self, plan: &Plan) -> Result<Checked, String> {

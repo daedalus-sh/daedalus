@@ -273,7 +273,7 @@ fn no_follow_up_after_short_page_full_window_or_last_allowed_request() {
 #[test]
 fn catalog_and_release_link_encoding() {
     let catalog = catalog::inventory().unwrap();
-    assert_eq!(catalog.len(), 82);
+    assert_eq!(catalog.len(), 83);
     assert_eq!(catalog.values().filter(|s| s.branch.is_some()).count(), 7);
     // A box module's own prefix (`tagPrefix`) is read like the engine's formats.
     let mut boxed = catalog::inventory_with(Some(catalog::BOXED)).unwrap();

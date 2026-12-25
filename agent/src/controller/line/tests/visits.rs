@@ -5,6 +5,7 @@ use super::*;
 use crate::core::config::MovedApp;
 use crate::node::front::tests::{app, in_a_home, installed, read, Got, TestApp};
 use crate::node::front::{run_at, Front};
+use crate::node::orders::Orders;
 
 const HTML: &str = "Accept: text/html\r\n";
 
@@ -24,10 +25,22 @@ pub fn moved() -> Vec<MovedApp> {
 }
 
 /// With a front of its own, at the port the test chose.
-pub fn with_front(mut shared: Shared, dir: &Path, stop: &Shutdown) -> Arc<Shared> {
+/// It takes `ordered`'s orders, unless it is an older one.
+pub fn with_front(
+    mut shared: Shared,
+    dir: &Path,
+    stop: &Shutdown,
+    ordered: &Arc<Orders>,
+) -> Arc<Shared> {
     shared.front = in_a_home(&shared.link);
     let shared = Arc::new(shared);
-    crate::node::models::answer(&shared);
+    let (ordered, all) = (ordered.clone(), Arc::downgrade(&shared));
+    let older = std::env::var(format!("{ROLE}_OLDER")).is_ok();
+    crate::node::models::answer(&shared, move |talk| {
+        if let Some(shared) = all.upgrade().filter(|_| !older) {
+            ordered.talk(talk, shared.link.who.holder());
+        }
+    });
     if let Ok(port) = std::env::var(format!("{ROLE}_FRONT")) {
         let (shared, dir, stop) = (shared.clone(), dir.to_path_buf(), stop.clone());
         std::thread::spawn(move || run_at(&shared, port.parse().unwrap(), &dir, stop));

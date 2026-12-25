@@ -389,6 +389,12 @@ pub(in crate::service::web) async fn containers(
         .collect())
 }
 
+/// Whether the next apply adds this module at the server.
+pub(in crate::service::web) async fn wanted(ctx: &Context, id: &str) -> Result<bool, OpError> {
+    let all = read(ctx).await?.all();
+    Ok(all.iter().any(|m| m.id == id && m.desired && !m.running))
+}
+
 /// `modules.module_switches` (`fetchModuleSwitches`).
 pub(in crate::service::web) fn module_switches_entry(ctx: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
@@ -435,6 +441,11 @@ pub(in crate::service::web) fn set_module_enabled_entry(ctx: &Context, input: Va
         if m.structural && !enabled {
             let why = m.why.as_deref().unwrap_or(STRUCTURAL);
             return raw_j(&not_ok(&format!("{id} stays on: {why}")));
+        }
+        if enabled && !m.running {
+            if let Some(why) = crate::service::web::placing::elsewhere(id).await {
+                return raw_j(&not_ok(&why));
+            }
         }
         let mut next = modules_member(Some(&r.edit.desired), "enabled")
             .cloned()

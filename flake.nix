@@ -81,6 +81,7 @@
         "operator.nix"
         "parts/parts.nix"
         "places.nix"
+        "placing.nix"
         "podman-prune.nix"
         "podman.nix"
         "publishing-options.nix"
@@ -199,6 +200,12 @@
         };
         # Each tool of the sample list, from its maker's own build.
         tools = pkgs.linkFarm "tools" (mkTestHost ./nix/tests/all-modules).config.fleet.tools.packages;
+        # An app of the catalog, put on another computer by the home.
+        vmtest-put-app = import ./nix/tests/put-app-vm.nix {
+          inherit pkgs;
+          host = mkTestHost ./nix/tests/example-host;
+          agent = self.packages.${system}.daedalus-agent;
+        };
         daedalus-agent = pkgs.callPackage ./nix/pkgs/daedalus-agent.nix { };
         daedalus-plan = pkgs.callPackage ./nix/pkgs/daedalus-plan.nix { };
         # The meeting server and relay (modules/meeting).

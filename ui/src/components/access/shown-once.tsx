@@ -28,8 +28,8 @@ export function ShownOnce({
     <div className="flex flex-col gap-5 text-left">
       <p className="m-0 text-body text-muted-foreground">
         It is shown this once. Keep it in your password manager. If you lose every phone and
-        computer, it lets you back in one time, and gives you the next one. If your home is lost, it
-        proves to your other computers which one to listen to.
+        computer, it lets you back in one time, and gives you the next one. If someone else gets
+        hold of your home, your other computers believe this key and not them.
       </p>
       <div className="flex items-center gap-3 rounded-[14px] bg-raised py-3 pr-3 pl-4">
         <code className="min-w-0 flex-1 select-all font-mono text-ui leading-6 [overflow-wrap:anywhere]">

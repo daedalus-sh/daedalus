@@ -1,5 +1,6 @@
 //! What the home opens on this computer's line: a visit to an app here
-//! (front/), or a request to the models here (`talk::MODEL`, card 11.8).
+//! (front/), a request to the models here (`talk::MODEL`, card 11.8), or an
+//! order to run one (`talk::RUN`, node/orders.rs).
 //!
 //! The models' way leads to this computer's own model server and nowhere
 //! else: the home names a kind of provider, never an address. The owner's
@@ -47,7 +48,8 @@ pub enum Said {
 }
 
 /// Set before the first call home, so that no line is up without it.
-pub fn answer(shared: &Arc<Shared>) {
+/// `ordered` takes the orders.
+pub fn answer(shared: &Arc<Shared>, ordered: impl Fn(Stream) + Send + Sync + 'static) {
     let here = Arc::downgrade(shared);
     shared.link.line.answer(Arc::new(move |what, talk| {
         let Some(shared) = here.upgrade() else {
@@ -55,6 +57,7 @@ pub fn answer(shared: &Arc<Shared>) {
         };
         match what.as_str() {
             talk::VISIT => front::heard(&shared.front, talk),
+            talk::RUN => ordered(talk),
             talk::MODEL => {
                 let port = lemonade_port(&shared.settings.policy().providers);
                 let at = SocketAddr::from(([127, 0, 0, 1], port));

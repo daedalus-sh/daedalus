@@ -24,6 +24,7 @@ use crate::identity::{digest, format_fingerprint};
 use crate::link::Way;
 
 mod models;
+mod orders;
 mod visits;
 mod who;
 
@@ -31,9 +32,18 @@ const ROLE: &str = "DAEDALUS_LINE_TEST";
 /// A closed port: the way of before leads nowhere.
 const NOWHERE: &str = "127.0.0.1:1";
 
+/// A port of this test alone. The system hands out higher ones by itself, so
+/// nobody else gets it while who has it starts again.
 fn free() -> u16 {
-    let one = TcpListener::bind("127.0.0.1:0").unwrap();
-    one.local_addr().unwrap().port()
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    let from = std::process::id() * 512;
+    loop {
+        let n = from.wrapping_add(NEXT.fetch_add(1, Ordering::Relaxed));
+        let at = ("127.0.0.1", 12_000 + (n % 20_000) as u16);
+        if TcpListener::bind(at).is_ok() && std::net::UdpSocket::bind(at).is_ok() {
+            return at.1;
+        }
+    }
 }
 fn pin(id: &Identity) -> [u8; 32] {
     digest(id.public_key().as_bytes())
@@ -79,7 +89,13 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
     }
     let keys = Arc::new(Keys::load(dir).unwrap());
     let registry = Registry::new(Arc::default(), Limits::default());
-    let registry = Arc::new(registry.with_who(Arc::new(belongs::Home::open(dir, keys.clone()))));
+    let registry = registry.with_who(Arc::new(belongs::Home::open(dir, keys.clone())));
+    let placed = crate::controller::placed::Places::open(dir);
+    let registry = Arc::new(registry.with_placed(placed.clone()));
+    // An older home knows no such talk.
+    if std::env::var(format!("{ROLE}_OLDER")).is_err() {
+        placed.start(Arc::downgrade(&registry), keys.clone(), Shutdown::new());
+    }
     let allow = |keys: &str| {
         let known = keys.split_whitespace().map(|key| {
             let (key, name) = key.split_once(':').unwrap_or((key, ""));
@@ -132,6 +148,7 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
             say("answers", if on { "yes" } else { "no" });
             let _ = registry.refresh_who();
             who::say_home(registry.who().unwrap());
+            orders::say_home(&placed, &registry);
             std::thread::sleep(Duration::from_millis(100));
         });
         for line in std::io::stdin().lines() {
@@ -150,6 +167,7 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
                     let key = hex::decode(key).unwrap().try_into().unwrap();
                     models::ask(open.0.held(&key), talk);
                 }
+                (what, with) if orders::told(what, with, &placed, &registry, &keys) => {}
                 (what, with) => who::told(what, with, &keys, &registry),
             }
         }
@@ -171,7 +189,8 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
         Default::default(),
         stop.clone(),
     );
-    let shared = visits::with_front(shared, dir, &stop);
+    let (alone, ordered) = orders::with_apps(dir, &id, &stop);
+    let shared = visits::with_front(shared, dir, &stop, &ordered);
     let mut apps = visits::Apps::default();
     let pin = crate::identity::parse_fingerprint(&pin).unwrap();
     let facts = crate::core::facts::Facts {
@@ -220,6 +239,7 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
     std::thread::scope(|s| {
         s.spawn(|| {
             let mut last = String::new();
+            let mut who = None;
             loop {
                 let l = shared.link.status().unwrap_or_default();
                 let way = match l.way.filter(|_| l.connected) {
@@ -232,7 +252,13 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
                     say("way", way);
                 }
                 last = way.into();
-                who::say_node(dir);
+                // Checking its signatures is slow here; only a new one is.
+                let list = Some(std::fs::read(dir.join(crate::who::FILE)).ok());
+                if who != list {
+                    who::say_node(dir);
+                    who = list;
+                }
+                say("apps", &alone.say());
                 if let Some(e) = l.error {
                     say("error", &e);
                 }
@@ -248,7 +274,7 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
                 shared.settings.set_allow(list);
                 continue;
             }
-            if apps.told(&shared.front, what, n) {
+            if alone.told(what, n) || apps.told(&shared.front, what, n) {
                 continue;
             }
             let n: u64 = n.parse().unwrap();
@@ -347,7 +373,11 @@ impl World {
         // Two tests may choose one name.
         static NEXT: AtomicU32 = AtomicU32::new(1);
         let (n, pid) = (NEXT.fetch_add(1, Ordering::Relaxed), std::process::id());
-        let dir = std::env::temp_dir().join(format!("daedalus-line-{name}-{pid}-{n}"));
+        // In memory where there is such a folder: a cut is a killed process,
+        // and hundreds of them would keep the disk from the other tests.
+        let memory = Some(PathBuf::from("/dev/shm")).filter(|m| m.is_dir());
+        let all = memory.unwrap_or_else(std::env::temp_dir);
+        let dir = all.join(format!("daedalus-line-{name}-{pid}-{n}"));
         std::fs::create_dir_all(&dir).unwrap();
         Self {
             url,
@@ -455,7 +485,9 @@ impl Side {
                 };
                 let mut all = saying.lock_ok();
                 let all = all.entry(key.into()).or_default();
-                if key != "pushed" && all.last().is_some_and(|last| last == value) {
+                if !["pushed", "put", "ordered"].contains(&key)
+                    && all.last().is_some_and(|last| last == value)
+                {
                     continue;
                 }
                 all.push(value.into());

@@ -4,13 +4,19 @@
 use super::state::{nothing, Made};
 use super::*;
 use crate::node::checks::Layer;
+use crate::orders::step;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
 
-#[derive(Clone, Debug, PartialEq)]
+/// The runner as the orders ask it, in a process of its own: for the tests of
+/// the line alone, and built where those are.
+#[cfg(all(feature = "controller", not(windows)))]
+pub(crate) mod alone;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct Held {
     labels: BTreeMap<String, String>,
     image: String,
@@ -22,8 +28,12 @@ struct Held {
 }
 
 /// What outlives the agent.
-#[derive(Default)]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(default)]
 struct World {
+    /// Where it is kept, for a process that is killed.
+    #[serde(skip)]
+    file: Option<PathBuf>,
     boxes: BTreeMap<String, Held>,
     /// Containers podman was making when the power went: a taken name.
     half_made: BTreeSet<String>,
@@ -63,6 +73,7 @@ struct World {
     foreign: BTreeSet<String>,
     controllers: Vec<String>,
     /// This computer; None is one with plenty.
+    #[serde(skip)]
     here: Option<checks::Here>,
     /// What an image downloads; one that is not here, next to nothing.
     sizes: BTreeMap<String, Result<u64, String>>,
@@ -73,6 +84,29 @@ struct World {
     /// The step the power goes at, and whether that step is done first.
     cut: Option<(usize, bool)>,
     step: usize,
+}
+
+impl World {
+    /// As it is on the disk of a machine whose power goes now.
+    fn begun(&self) {
+        step();
+        if let Some(name) = &self.making {
+            // Podman was making it: it holds the name.
+            let mut half = serde_json::to_value(self).unwrap();
+            half["half_made"].as_array_mut().unwrap().push(json!(name));
+            self.write(&half);
+            step();
+            self.keep();
+        }
+    }
+    fn keep(&self) {
+        self.write(&serde_json::to_value(self).unwrap());
+        step();
+    }
+    fn write(&self, what: &Value) {
+        let file = self.file.as_ref().unwrap();
+        write_atomic(file, what.to_string().as_bytes(), Access::Private).unwrap();
+    }
 }
 
 struct Cut;
@@ -94,6 +128,10 @@ impl Fake {
             w.step += 1;
             w.cut.filter(|(n, _)| *n == w.step).map(|(_, after)| after)
         };
+        let alone = self.0.borrow().file.is_some();
+        if alone {
+            self.0.borrow().begun();
+        }
         if at == Some(false) {
             let mut w = self.0.borrow_mut();
             let making = std::mem::take(&mut w.making);
@@ -102,6 +140,9 @@ impl Fake {
             std::panic::resume_unwind(Box::new(Cut));
         }
         let out = act(&mut self.0.borrow_mut());
+        if alone {
+            self.0.borrow().keep();
+        }
         if at == Some(true) {
             std::panic::resume_unwind(Box::new(Cut));
         }
@@ -207,6 +248,15 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
             w.folders.insert(path.into(), "0:0".into());
             Ok(String::new())
         }
+        ["unshare", "rm", "-rf", "--", path] => {
+            let used = format!("source={path},");
+            if (w.boxes.values()).any(|b| b.args.iter().any(|a| a.contains(&used))) {
+                panic!("an app still has {path}");
+            }
+            w.folders.remove(path);
+            Ok(String::new())
+        }
+        ["unshare", "rmdir", "--", _] => Ok(String::new()),
         ["unshare", "chown", "-h", ids, "--", path] => match w.folders.get_mut(path) {
             Some(owner) => {
                 *owner = ids.into();
@@ -446,6 +496,14 @@ impl Machine for Fake {
         })
     }
     fn sleep(&mut self, _: Duration) {}
+    fn forget_secrets(&mut self, app: &str) -> Result<(), String> {
+        let of = format!("{app}/");
+        self.step(|w| {
+            w.secrets.retain(|k, _| !k.starts_with(&of));
+            w.notes.retain(|k, _| !k.starts_with(&of));
+        });
+        Ok(())
+    }
     fn stopping(&self) -> bool {
         false
     }
@@ -1830,4 +1888,129 @@ fn a_disk_that_fills_between_the_check_and_the_start_stops_it_whole() {
     let f = one_runs(|_| ());
     f.0.borrow_mut().fills = Some((90 * checks::GB, true));
     assert!(run(&f, &two).unwrap_err().contains("was not pulled"));
+}
+
+fn order(put: Plan, going: &[&str], delete: &[&str]) -> Carry {
+    let set = |of: &[&str]| of.iter().map(|id| id.to_string()).collect();
+    Carry {
+        put,
+        going: set(going),
+        delete: set(delete),
+        fresh: BTreeSet::new(),
+    }
+}
+
+#[test]
+fn an_order_leaves_what_it_does_not_name() {
+    let f = Fake::new();
+    run(&f, &plan(&[("a", app("a", 'a')), ("b", app("b", 'b'))])).unwrap();
+    // The home calls this computer something else by now.
+    let mut put = plan(&[("c", app("c", 'c'))]);
+    put.machine = "studio".into();
+    f.runner().carry(&order(put, &[], &[])).unwrap();
+    let all = [
+        ("a", app("a", 'a')),
+        ("b", app("b", 'b')),
+        ("c", app("c", 'c')),
+    ];
+    holds_only(&f, &plan(&all), "put");
+    let now = f.0.borrow().disk.current.clone().unwrap();
+    assert_eq!(now.machine, "desk");
+    let was = f.0.borrow().boxes["daedalus-a.web"].clone();
+    f.runner().carry(&order(plan(&[]), &["c"], &[])).unwrap();
+    holds_only(&f, &plan(&all[..2]), "taken off");
+    assert!(f.0.borrow().folders.contains_key("/d/apps/c/data"));
+    assert_eq!(
+        f.0.borrow().boxes["daedalus-a.web"],
+        was,
+        "a noticed nothing"
+    );
+}
+
+#[test]
+fn a_folder_another_app_uses_is_not_deleted_and_nothing_stops() {
+    let f = Fake::new();
+    let mut c = app("c", 'c');
+    c["folders"]["data"] = json!({"kind": "state", "owner": "b"});
+    let p = plan(&[("b", app("b", 'b')), ("c", c)]);
+    run(&f, &p).unwrap();
+    let no = f.runner().carry(&order(plan(&[]), &["b"], &["b"]));
+    assert_eq!(no.unwrap_err(), "c uses its folders. Nothing was removed.");
+    holds_only(&f, &p, "refused");
+    assert!(f.0.borrow().folders.contains_key("/d/apps/b/data"));
+}
+
+#[test]
+fn deleted_is_gone_wherever_the_power_goes() {
+    let both = plan(&[("a", locked("a", 'a')), ("b", locked("b", 'b'))]);
+    let one = plan(&[("b", locked("b", 'b'))]);
+    let before = || {
+        let f = Fake::new();
+        run(&f, &both).unwrap();
+        f
+    };
+    let go = |f: &Fake| {
+        let gone = order(plan(&[]), &["a"], &["a"]);
+        f.runner().carry(&gone).unwrap();
+    };
+    cut_everywhere(&before, &go, &|f, at| {
+        // The order is asked again until it is answered.
+        go(f);
+        holds_only(f, &one, at);
+        let w = f.0.borrow();
+        assert!(!w.folders.contains_key("/d/apps/a/data"), "{at}");
+        assert!(w.folders.contains_key("/d/apps/b/data"), "{at}");
+        let secrets: Vec<_> = w.secrets.keys().cloned().collect();
+        assert_eq!(secrets, ["b/own"], "{at}");
+        assert_eq!(w.notes.len(), 1, "{at}");
+    });
+}
+
+#[test]
+fn a_first_start_that_was_cut_begins_again_from_nothing() {
+    let data = "/d/apps/c/data";
+    let before = || {
+        let f = Fake::new();
+        run(&f, &plan(&[("a", app("a", 'a'))])).unwrap();
+        f
+    };
+    let go = |f: &Fake| {
+        let mut c = order(plan(&[("c", app("c", 'c'))]), &[], &[]);
+        c.fresh = ["c".to_string()].into();
+        f.runner().carry(&c).unwrap();
+    };
+    cut_everywhere(&before, &go, &|f, at| {
+        let (runs, had) = {
+            let mut w = f.0.borrow_mut();
+            let now = w.disk.current.as_ref();
+            let runs = now.is_some_and(|p| p.apps.contains_key("c"));
+            let there = w.folders.get_mut(data);
+            (runs, there.map(|o| std::mem::replace(o, "used".into())))
+        };
+        go(f);
+        let both = [("a", app("a", 'a')), ("c", app("c", 'c'))];
+        holds_only(f, &plan(&both), at);
+        let w = f.0.borrow();
+        // Once it ran, what is in it is somebody's.
+        let used = w.folders[data] == "used";
+        assert_eq!(used, runs && had.is_some(), "{at}");
+        assert_eq!(w.folders["/d/apps/a/data"], "70:70", "{at}");
+    });
+}
+
+#[test]
+fn a_folder_a_person_chose_is_theirs_and_stays() {
+    let f = Fake::new();
+    let films = "/mnt/films/seen";
+    f.0.borrow_mut()
+        .folders
+        .insert(films.into(), "alice".into());
+    f.0.borrow_mut()
+        .disks
+        .insert("/mnt/films".into(), "films-1".into());
+    f.runner().place("a", "data", Some(films)).unwrap();
+    run(&f, &plan(&[("a", app("a", 'a'))])).unwrap();
+    f.runner().carry(&order(plan(&[]), &["a"], &["a"])).unwrap();
+    assert!(f.running().is_empty());
+    assert!(f.0.borrow().folders.contains_key(films));
 }

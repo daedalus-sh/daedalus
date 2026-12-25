@@ -1,6 +1,6 @@
 [
-  {"app": "ryot", "with": [[["version"], 4]], "why": "module.json uses version 4 of the words, and this Daedalus knows 3. Update Daedalus first. Nothing was changed"},
-  {"app": "ryot", "with": [[["version"], 4], [["colours"], ["red"]]], "why": "module.json uses version 4 of the words, and this Daedalus knows 3. Update Daedalus first. Nothing was changed"},
+  {"app": "ryot", "with": [[["version"], 5]], "why": "module.json uses version 5 of the words, and this Daedalus knows 4. Update Daedalus first. Nothing was changed"},
+  {"app": "ryot", "with": [[["version"], 5], [["colours"], ["red"]]], "why": "module.json uses version 5 of the words, and this Daedalus knows 4. Update Daedalus first. Nothing was changed"},
   {"app": "grocy", "with": [[["runs", "grocy", "environment", "A"], "@app.url@"]], "why": "runs.grocy.environment.A asks for a value by its name, and those are version 2 of the words. Say \"version\": 2"},
   {"app": "factorio", "with": [[["runs", "factorio", "environment", "A"], "@home.name@"]], "why": "runs.factorio.environment.A asks for a value by its name, and this app's own code fills in its values"},
 

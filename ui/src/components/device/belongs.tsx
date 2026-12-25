@@ -65,8 +65,9 @@ export function BelongsFirst({ who }: { who: WhoPage | null }) {
               {has ? 'Your computers do not know your recovery key' : 'You need a recovery key'}
             </h2>
             <p className="m-0 text-body text-muted-foreground">
-              You have more than one computer now. If your home is lost or stolen, this key proves
-              to the others which one to listen to.
+              You have more than one computer now. If you lose every phone and computer, this key
+              lets you back in. If someone else gets hold of your home, your other computers believe
+              this key and not them.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -96,7 +97,7 @@ export function BelongsFirst({ who }: { who: WhoPage | null }) {
   )
 }
 
-const both = (names: readonly string[]) =>
+export const both = (names: readonly string[]) =>
   names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''}`
 
 /** Who has not heard, by name, until they have. */

@@ -53,7 +53,9 @@ rec {
       names = lib.attrNames m.runs;
       said = name: lib.filter (w: m.runs.${name} ? ${w}) words;
       late =
-        if native || m.version > 2 then
+        if m.private or false == true && m.version < 4 then
+          "private is version 4 of the words. Say \"version\": 4"
+        else if native || m.version > 2 then
           null
         else if lib.length names > 1 then
           "it has several parts (${lib.concatStringsSep ", " names}), and those are version 3 of the words. Say \"version\": 3"

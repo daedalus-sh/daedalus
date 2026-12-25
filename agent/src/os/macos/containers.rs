@@ -19,8 +19,8 @@ use super::linux::{Linux, Off};
 use crate::net::Sock;
 use crate::node::containers::calls::Call;
 use crate::node::containers::{
-    answers, dir, load, made, mint_secret, note_made, places, save, save_places, secret,
-    secret_path, switched_on, Look, Machine, Ready, State, BASE, FILES, PRIVATE,
+    answers, dir, forget_secrets, load, made, mint_secret, note_made, places, save, save_places,
+    secret, secret_path, switched_on, Look, Machine, Ready, State, BASE, FILES, PRIVATE,
 };
 use crate::os::unix::look_at;
 use crate::util::Shutdown;
@@ -312,6 +312,10 @@ impl Machine for Podman {
 
     fn secret(&mut self, app: &str, name: &str) -> Result<Option<String>, String> {
         secret(app, name)
+    }
+
+    fn forget_secrets(&mut self, app: &str) -> Result<(), String> {
+        forget_secrets(app)
     }
 
     fn mint(&mut self, app: &str, name: &str, variable: &str) -> Result<(), String> {

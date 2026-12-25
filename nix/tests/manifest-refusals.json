@@ -1,4 +1,5 @@
 [
+  ["grocy", ["private"], "yes"],
   ["grocy", ["services", "web", "signIn"], "own"],
   ["grocy", ["services", "web", "signIn"], "basic"],
   ["grocy", ["services", "web", "isolated"], false],

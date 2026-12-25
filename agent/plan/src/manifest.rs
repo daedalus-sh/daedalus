@@ -224,6 +224,9 @@ fn check(folder: &str, mut m: Value) -> Result<Value> {
         !icon.starts_with('/') && !icon.split('/').any(|p| p == ".."),
         "root.icon"
     );
+    if m["private"] == true && m["version"].as_i64() < Some(4) {
+        return Err("private is version 4 of the words. Say \"version\": 4".into());
+    }
     for (field, default) in s["defaults"].as_object().unwrap() {
         m.as_object_mut()
             .unwrap()

@@ -38,6 +38,7 @@ pub(super) use shell::{
 use std::{future::Future, pin::Pin};
 pub(super) use switches::{
     module_switch_entry, module_switches_entry, set_module_enabled_entry, set_module_web_entry,
+    wanted,
 };
 pub(super) use tokens::{replace_cloudflare_entry, replace_vercel_entry};
 

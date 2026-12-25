@@ -29,6 +29,8 @@ pub mod talk {
     /// A request to the models of the computer that is asked (node/models.rs),
     /// from the home.
     pub const MODEL: &str = "model";
+    /// From the home: run this app, or take it off (crate::orders).
+    pub const RUN: &str = "run";
 }
 
 /// The link's `line`: a computer asks how to call its home.

@@ -5,6 +5,9 @@
   "immich-machine-learning": {
     "repo": "immich-app/immich"
   },
+  "memos": {
+    "repo": "usememos/memos"
+  },
   "stirling-pdf": {
     "repo": "Stirling-Tools/Stirling-PDF"
   },

@@ -29,6 +29,7 @@ export type {
   ActionOutcome,
   Activity,
   ActivityAsk,
+  AppPlaces,
   Broke,
   BuildCommit,
   Command,
@@ -39,6 +40,7 @@ export type {
   HealthDays,
   Look,
   Methods,
+  PlacedApp,
   Playing,
   RunList,
   SessionAction,
@@ -104,6 +106,9 @@ export type { Result } from './result'
 export type { Site } from './site'
 export type { ThemeChoice } from './theme'
 export type { QueueItem } from './update-queue'
+
+/** What became of a choice for an app on another computer. */
+export type Placing = { ok: true } | { ok: false; reason: string }
 
 export type BuildPageApp = {
   name: string

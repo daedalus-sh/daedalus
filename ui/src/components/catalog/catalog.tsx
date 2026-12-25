@@ -5,6 +5,8 @@ import type { ModuleSwitch } from '../../lib/module-switch'
 import { type Shelf, shelves, stateOf } from '../../lib/modules/catalog'
 import type { Catalog } from '../../lib/operation-types'
 import { PLATFORM_ICONS } from '../apps/platform-icons'
+import { elsewhere, says as stands } from '../placed/says'
+import { usePlaced } from '../placed/use-placed'
 import { EMPTY, TILE } from '../tokens'
 
 import { Section } from '../viz'
@@ -33,10 +35,13 @@ export function CatalogPage({
   const met = (s: Shelf) =>
     asked === '' || `${s.id} ${s.entry.name} ${lineOf(s)}`.toLowerCase().includes(asked)
   const here = (s: Shelf) => stateOf(s.id, s.entry, switches).running
+  const { placed } = usePlaced()
+  const away = (s: Shelf) => placed.find((p) => p.app === s.id && elsewhere(p))
   const apps = all?.apps.filter(met) ?? []
   const connectors = all?.connectors.filter(met) ?? []
   const parts = [
-    { title: 'Ready to use', of: apps.filter((s) => !here(s)) },
+    { title: 'Ready to use', of: apps.filter((s) => !here(s) && !away(s)) },
+    { title: 'On your other computers', of: apps.filter((s) => !here(s) && away(s)) },
     { title: 'For Claude', of: connectors.filter((s) => !here(s)) },
     { title: 'Together', of: all?.packages.filter(met) ?? [] },
     { title: 'Here already', of: apps.filter(here) },
@@ -76,15 +81,26 @@ export function CatalogPage({
             }
           >
             <ul className={GRID}>
-              {p.of.map((s) => (
-                <EntryTile
-                  key={s.id}
-                  s={s}
-                  line={lineOf(s)}
-                  says={tileSays(s, switches)}
-                  onOpen={() => setOpen(s.id)}
-                />
-              ))}
+              {p.of.map((s) => {
+                const on = away(s)
+                const at = on && stands(on)
+                return (
+                  <EntryTile
+                    key={s.id}
+                    s={s}
+                    line={lineOf(s)}
+                    says={
+                      at === undefined
+                        ? tileSays(s, switches)
+                        : {
+                            dot: at.dot === 'ok' || at.dot === 'off' ? null : at.dot,
+                            says: at.words,
+                          }
+                    }
+                    onOpen={() => setOpen(s.id)}
+                  />
+                )
+              })}
             </ul>
           </Section>
         ))
@@ -94,6 +110,7 @@ export function CatalogPage({
           shelf={open === null || opened === undefined ? null : { id: open, entry: opened }}
           catalog={catalog}
           switches={switches}
+          away={placed.find((p) => p.app === open && elsewhere(p)) ?? null}
           onClose={() => setOpen(null)}
         />
       )}
