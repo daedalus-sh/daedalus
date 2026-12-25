@@ -76,6 +76,8 @@ def by_phone(door, url, *more):
 
 def window(on=None):
     """What the Daedalus window on this computer has to show."""
-    ask = shlex.quote(json.dumps({"id": 1, "m": "dashboard"}))
+    ask = shlex.quote(json.dumps({"id": 1, "m": "dashboard", "p": {}}))
     out = (on or desk).succeed(ana(f"echo {ask} | socat -t 5 - UNIX-CONNECT:/var/lib/{AGENT}/run/agent.sock"))
-    return json.loads(out)["ok"]
+    said = json.loads(out)
+    assert "ok" in said, said
+    return said["ok"]
