@@ -83,6 +83,7 @@ const MADE: &[(&str, usize, &str)] = &[
     ("src/node/runners/mod.rs", 4, "runners"),
     ("src/node/update/slot.rs", 4, "program"),
     ("src/node/update/swap.rs", 1, "program"),
+    ("src/node/tunnel/mod.rs", 1, "data"),
     (
         "src/os/linux/containers.rs",
         18,

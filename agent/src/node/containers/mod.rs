@@ -44,6 +44,7 @@
 //! Until the link carries a plan, one is given at the machine by root:
 //! `daedalus-agent containers check|apply FILE` and `undo`, each one `ask`.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
@@ -61,6 +62,7 @@ use crate::util::{mint_id, write_atomic, Access, LockExt, Shutdown};
 
 #[cfg(unix)]
 pub mod calls;
+mod goes;
 mod render;
 mod runner;
 mod state;
@@ -256,6 +258,32 @@ fn note_made_at(dir: &Path, app: &str, name: &str) -> Result<(), String> {
     write_atomic(&note, format!("{when}\n").as_bytes(), Access::Private).map_err(|e| e.to_string())
 }
 
+/// The apps that have secrets here.
+pub fn with_secrets() -> Vec<String> {
+    let all = std::fs::read_dir(dir().join("secrets"));
+    let names = all.into_iter().flatten().flatten();
+    names
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect()
+}
+
+/// All of an app's secrets and their notes gone. `app` was checked (goes.rs).
+pub fn forget_secrets(app: &str) -> Result<(), String> {
+    forget_secrets_at(&dir(), app)
+}
+
+fn forget_secrets_at(dir: &Path, app: &str) -> Result<(), String> {
+    let all = dir.join("secrets");
+    match std::fs::remove_dir_all(all.join(app)) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        gone => gone.map_err(|e| e.to_string())?,
+    }
+    if let Ok(d) = std::fs::File::open(all) {
+        let _ = d.sync_all();
+    }
+    Ok(())
+}
+
 /// Make a secret's value and keep it.
 pub fn mint_secret(app: &str, name: &str, variable: &str) -> Result<(), String> {
     let value: String = (0..4).map(|_| mint_id()).collect();
@@ -278,6 +306,8 @@ pub enum Ask {
     Undo,
     /// A folder of an app is at this path, or in the Daedalus folder again.
     Place(PlaceAsk),
+    /// An app leaves this computer.
+    Remove(RemoveAsk),
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -286,6 +316,15 @@ pub struct PlaceAsk {
     pub app: String,
     pub folder: String,
     pub at: Option<String>,
+}
+
+/// `data` is a person's second word: None only says what would go, false keeps
+/// what the app kept, true takes that too.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RemoveAsk {
+    pub app: String,
+    pub data: Option<bool>,
 }
 
 /// Apps on this machine, as its page and `containers status` show them.
@@ -301,6 +340,9 @@ pub struct ContainersReport {
     #[serde(default)]
     pub notes: Vec<String>,
     pub apps: Vec<ContainerApp>,
+    /// Apps that are gone, and whose data is still here.
+    #[serde(default)]
+    pub kept: Vec<String>,
     pub can_undo: bool,
     pub last: Option<ContainersLast>,
 }
@@ -415,6 +457,7 @@ fn report<M: Machine>(r: &mut Containers<M>, problem: Option<String>) -> Contain
         problem,
         notes: os::notes(),
         can_undo: r.state.previous.is_some(),
+        kept: r.kept(),
         last: r.state.last.clone(),
         ..Default::default()
     };
@@ -647,6 +690,8 @@ fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) ->
         Ask::Apply(_) => ("Starting", "It runs."),
         Ask::Undo => ("Going back", "What ran before runs again."),
         Ask::Place(_) => ("Looking at the folder", "Recorded. Nothing was moved."),
+        Ask::Remove(a) if a.data.is_none() => ("Looking at the app", ""),
+        Ask::Remove(_) => ("Removing the app", ""),
     };
     hub.doing(Some(doing));
     // What is found of it when it does not get to the end.
@@ -662,8 +707,10 @@ fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) ->
     // Before a Mac brings its Linux for it.
     let may = match &ask {
         Ask::Check(p) | Ask::Apply(p) => r.may_add(p),
-        Ask::Undo | Ask::Place(_) => Ok(()),
+        Ask::Undo | Ask::Place(_) | Ask::Remove(_) => Ok(()),
     };
+    // What to say in place of `done`.
+    let mut own = None;
     let did = may.and_then(|()| able(r)).and_then(|()| match ask {
         Ask::Check(p) => r.check(&p).and_then(|_| r.waits(&p)),
         Ask::Apply(p) => r
@@ -674,6 +721,14 @@ fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) ->
         Ask::Place(p) => r
             .place(&p.app, &p.folder, p.at.as_deref())
             .map(|()| r.waiting.clone()),
+        Ask::Remove(a) => match a.data {
+            None => r.goes(&a.app),
+            Some(data) => r.remove_app(&a.app, data),
+        }
+        .map(|said| {
+            own = Some(said);
+            BTreeMap::new()
+        }),
     });
     tracing::info!(doing, error = did.as_ref().err(), "containers");
     let last = ContainersLast {
@@ -681,9 +736,10 @@ fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) ->
         ok: did.is_ok(),
         said: match did {
             Err(why) => why,
-            Ok(waiting) => waiting.into_iter().fold(done.into(), |said, (app, why)| {
-                format!("{said} {app}: {why}")
-            }),
+            Ok(waiting) => (waiting.into_iter())
+                .fold(own.unwrap_or(done.into()), |said, (app, why)| {
+                    format!("{said} {app}: {why}")
+                }),
         },
     };
     remember(r, last);

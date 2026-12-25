@@ -20,8 +20,8 @@ use serde::Deserialize;
 use super::here::fix;
 use crate::exec::{self, locate, Text};
 use crate::node::containers::{
-    answers, made, mint_secret, note_made, places, save, save_places, secret, secret_path,
-    switched_on, Look, Machine, Ready, State, BASE, FILES, PRIVATE,
+    answers, forget_secrets, made, mint_secret, note_made, places, save, save_places, secret,
+    secret_path, switched_on, with_secrets, Look, Machine, Ready, State, BASE, FILES, PRIVATE,
 };
 use crate::os::unix::look_at;
 use crate::remove;
@@ -558,6 +558,12 @@ impl Machine for Podman {
         mount_of(&mounts, path).map(|m| disk_id(&m.source))
     }
 
+    fn mounted_in(&mut self, path: &str) -> Option<String> {
+        let mounts = std::fs::read_to_string("/proc/self/mountinfo").ok()?;
+        let at = crate::remove::wipe::mounted_in(&mounts, Path::new(path))?;
+        Some(at.display().to_string())
+    }
+
     fn look(&mut self, path: &str) -> Look {
         look_at(Path::new(path))
     }
@@ -651,6 +657,14 @@ impl Machine for Podman {
 
     fn secret_path(&self, app: &str, name: &str) -> String {
         secret_path(app, name)
+    }
+
+    fn with_secrets(&mut self) -> Vec<String> {
+        with_secrets()
+    }
+
+    fn forget_secrets(&mut self, app: &str) -> Result<(), String> {
+        forget_secrets(app)
     }
 
     fn answers(&mut self, at: &str, path: &str) -> bool {

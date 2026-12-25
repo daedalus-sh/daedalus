@@ -42,6 +42,12 @@ impl Podman {
     pub fn remove(&mut self) -> Result<(), String> {
         Ok(())
     }
+    pub fn answers(&mut self) -> bool {
+        false
+    }
+    pub fn depart(&mut self, _: bool) -> Result<(), String> {
+        Ok(())
+    }
     pub fn rest(&mut self) -> Result<(), String> {
         Ok(())
     }
@@ -105,6 +111,12 @@ impl Machine for Podman {
     }
     fn secret_path(&self, _: &str, _: &str) -> String {
         String::new()
+    }
+    fn with_secrets(&mut self) -> Vec<String> {
+        Vec::new()
+    }
+    fn forget_secrets(&mut self, _: &str) -> Result<(), String> {
+        Ok(())
     }
     fn answers(&mut self, _: &str, _: &str) -> bool {
         false
