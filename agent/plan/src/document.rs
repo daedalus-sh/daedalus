@@ -12,11 +12,12 @@
 //! something. What no runner knows fails the parse; what this runner cannot
 //! do is refused in `Runner::check`, before it has started anything.
 
+use crate::parts;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::ops::Not;
 
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -26,6 +27,9 @@ pub struct Plan {
     /// What lives on it, with the number of its home there: its apps, and the
     /// jobs it has for the home. The number rises each time a home changes.
     pub homes: BTreeMap<String, u32>,
+    /// The time its apps go by, unless one says its own.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub timezone: Option<String>,
     pub apps: BTreeMap<String, App>,
 }
 
@@ -158,7 +162,7 @@ impl Filled {
         })
     }
 
-    fn has_peer(&self) -> bool {
+    pub(crate) fn has_peer(&self) -> bool {
         let peer = |p: &Piece| matches!(p, Piece::Peer { .. });
         self.pieces().iter().any(peer)
     }
@@ -181,6 +185,18 @@ pub struct Run {
     pub secrets: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub limits: Option<Limits>,
+    /// The app's parts that answer before this one starts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub depends_on: Vec<String>,
+    /// When it answers. Absent: as soon as it runs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ready: Option<Ready>,
+    /// For the image's own program; no shell reads them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub arguments: Vec<String>,
+    /// The most it has to finish, when it is not the usual.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stop_seconds: Option<u32>,
     /// Another app's service that must answer before this one starts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waits_for: Option<Wait>,
@@ -195,6 +211,15 @@ pub struct Wait {
     pub run: String,
     pub port: u16,
     pub path: String,
+}
+
+/// It is ready when this port takes a call, or this path answers a GET well.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct Ready {
+    pub port: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
 }
 
 /// Another app on this machine, and which word of its address is meant.
@@ -483,6 +508,13 @@ impl App {
     }
 }
 
+impl Run {
+    /// The most it has to finish.
+    pub fn stops_in(&self) -> u32 {
+        self.stop_seconds.unwrap_or(30)
+    }
+}
+
 impl Plan {
     /// The document, or why it is not one this version can read.
     pub fn read(document: &serde_json::Value) -> Result<Self, String> {
@@ -561,6 +593,22 @@ impl Plan {
                 (!name.split('/').all(plain) || !plain(f.person().unwrap_or(&f.owner)))
                     .then(|| format!("apps.{id}.folders.{name} has no name or no owner"))
             });
+            let waits: BTreeMap<&str, Vec<&str>> = app
+                .runs
+                .iter()
+                .map(|(run, r)| {
+                    let on = r.depends_on.iter().map(String::as_str);
+                    (run.as_str(), on.collect())
+                })
+                .collect();
+            let unknown = waits.iter().flat_map(|(run, on)| {
+                let gone = on.iter().filter(|d| !app.runs.contains_key(**d));
+                gone.map(move |d| {
+                    format!("apps.{id}.runs.{run} waits for the part {d}, which is not there")
+                })
+            });
+            let circle =
+                parts::said(&parts::circle(&waits)).map(|why| format!("in apps.{id} {why}"));
             let gate = app.sign_in.as_ref();
             let dangling = gate
                 .and_then(|s| address("signIn", &s.address))
@@ -575,6 +623,8 @@ impl Plan {
                 .chain(secrets)
                 .chain(runs)
                 .chain(holders)
+                .chain(unknown)
+                .chain(circle)
                 .next();
             if let Some(why) = dangling {
                 return Err(format!("the plan is not valid: {why}"));
@@ -940,8 +990,8 @@ mod tests {
         );
         assert!(refused("/extra", json!(1)).contains("unknown field `extra`"));
         assert_eq!(
-            refused("/version", json!(3)),
-            "the plan is version 3, and this Daedalus reads 2. Update Daedalus on this computer first. Nothing was changed"
+            refused("/version", json!(4)),
+            "the plan is version 4, and this Daedalus reads 3. Update Daedalus on this computer first. Nothing was changed"
         );
         assert_eq!(refused("/version", json!(0)), "the plan is version 0");
         for text in [
@@ -984,5 +1034,10 @@ mod tests {
             .contains("apps.n8n.clients.n8n names the run x"));
         assert!(refused("/apps/metube/addresses/web/run", json!("x"))
             .contains("apps.metube.addresses.web names the run x"));
+        let on = "/apps/metube/runs/metube/dependsOn";
+        assert!(refused(on, json!(["x"]))
+            .contains("apps.metube.runs.metube waits for the part x, which is not there"));
+        assert!(refused(on, json!(["metube"]))
+            .contains("in apps.metube the part metube waits for itself"));
     }
 }

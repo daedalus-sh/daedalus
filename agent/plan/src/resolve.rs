@@ -5,6 +5,7 @@
 use crate::document::*;
 use crate::manifest;
 use crate::names::{self, Name, Part};
+use crate::parts;
 use crate::places::own_name;
 use crate::rows::{self, Home};
 use serde::{Deserialize, Serialize};
@@ -98,12 +99,13 @@ pub fn resolve(input: &Input) -> Result<Plan, Vec<String>> {
         refused.append(&mut app.refused);
         apps.insert(id.clone(), entry);
     }
-    conflicts(&apps, &mut refused);
+    conflicts(&apps, &modules, &mut refused);
     if refused.is_empty() {
         Ok(Plan {
             version: VERSION,
             machine: input.machine.clone(),
             homes: rows::on(&input.home, &input.machine),
+            timezone: Some(here.timezone.clone()),
             apps,
         })
     } else {
@@ -112,13 +114,18 @@ pub fn resolve(input: &Input) -> Result<Plan, Vec<String>> {
 }
 
 /// What two apps of one machine cannot both have.
-fn conflicts(apps: &BTreeMap<String, App>, refused: &mut Vec<String>) {
+fn conflicts(
+    apps: &BTreeMap<String, App>,
+    modules: &BTreeMap<&str, Value>,
+    refused: &mut Vec<String>,
+) {
     let mut runs = BTreeMap::new();
     for (id, app) in apps {
         for run in app.runs.keys() {
-            if let Some(other) = runs.insert(run, id) {
+            let own = parts::container(id, run, &modules[id.as_str()]);
+            if let Some(other) = runs.insert(own.clone(), id) {
                 refused.push(format!(
-                    "{id}: runs.{run} is also the name of a run of {other}"
+                    "{id}: its part {run} would be {own} here, and so is a part of {other}"
                 ));
             }
         }
@@ -228,12 +235,14 @@ impl Resolver<'_> {
             })
             .map(|(name, r)| (name.clone(), self.file(name, r)))
             .collect();
+        let runs: BTreeMap<_, _> = records(&m["runs"])
+            .map(|(name, r)| (name.clone(), self.run(name, r, &folders, &files)))
+            .collect();
+        self.outside(web, &runs, &files);
         App {
             name: text(&m["name"]).unwrap_or_default(),
             icon: text(&m["icon"]).unwrap_or_default(),
-            runs: records(&m["runs"])
-                .map(|(name, r)| (name.clone(), self.run(name, r, &folders, &files)))
-                .collect(),
+            runs,
             addresses: self.addresses(),
             sign_in: gate.then(|| self.sign_in(web)),
             clients: records(&m["clients"])
@@ -262,6 +271,28 @@ impl Resolver<'_> {
             files,
             secrets: std::mem::take(&mut self.secrets),
             without,
+        }
+    }
+
+    /// Every part is on its app's own network alone. Only the one with the
+    /// page is also where other apps are.
+    fn outside(
+        &mut self,
+        web: &Value,
+        runs: &BTreeMap<String, Run>,
+        files: &BTreeMap<String, File>,
+    ) {
+        if runs.len() < 2 || self.m.get("native").is_some() {
+            return;
+        }
+        for (name, r) in runs.iter().filter(|(name, _)| web["run"] != **name) {
+            let mounted = r.mounts.iter().filter_map(|m| m.file.as_ref());
+            let texts = mounted.filter_map(|f| files.get(f)?.text.as_ref());
+            if r.waits_for.is_some() || r.environment.values().chain(texts).any(Filled::has_peer) {
+                self.refuse::<()>(format!(
+                    "runs.{name} uses another app, and only the part with the page can. The others are on the app's own network alone"
+                ));
+            }
         }
     }
 
@@ -380,7 +411,7 @@ impl Resolver<'_> {
     fn database(&self) -> Option<String> {
         let here = format!("database/{}", self.input.machine);
         self.home.homes.get(&here)?;
-        text(&self.provider("database")?["run"])
+        self.offered("database")
     }
 
     /// What does this on this machine, as its own manifest offers it.
@@ -389,12 +420,23 @@ impl Resolver<'_> {
         self.modules.get(module.as_str())?["provides"].get(role)
     }
 
+    /// The name its container has beside the others.
+    fn offered(&self, role: &str) -> Option<String> {
+        let module = self.input.roles.get(role)?;
+        let run = self.provider(role)?["run"].as_str()?;
+        Some(parts::container(
+            module,
+            run,
+            &self.modules[module.as_str()],
+        ))
+    }
+
     /// The run and port behind one of the app's needs. Nothing, where the need
     /// is not met: `without` has said so.
     fn peer(&mut self, need: &str) -> Option<(String, u16)> {
         let role = manifest::role(self.m, &need.into())?;
         let offer = self.provider(role)?;
-        let (run, port) = (text(&offer["run"]), number(&offer["port"]));
+        let (run, port) = (self.offered(role), number(&offer["port"]));
         match (run, port) {
             (Some(run), Some(port)) => Some((run, port)),
             _ => self.refuse(format!(
@@ -499,7 +541,7 @@ impl Resolver<'_> {
                 }]
             }),
             // By the name its container has beside the others.
-            Name::PartHost(id) => one(id.into()),
+            Name::PartHost(id) => one(parts::container(self.id, id, self.m)),
             Name::Need(need, gives) => self.given(need, gives),
         }
     }
@@ -584,7 +626,7 @@ impl Resolver<'_> {
         }
         let mut words = Vec::new();
         for (name, r) in records(&m["runs"]) {
-            for word in ["ports", "dependsOn", "externalRoots"] {
+            for word in ["ports", "externalRoots"] {
                 if r.get(word).is_some() {
                     words.push(format!("runs.{name}.{word}"));
                 }
@@ -790,6 +832,15 @@ impl Resolver<'_> {
                 cpus: l["cpus"].as_number().cloned(),
                 pids: number(&l["pids"]),
             }),
+            depends_on: texts(&r["dependsOn"]),
+            ready: r.get("ready").and_then(|w| {
+                Some(Ready {
+                    port: number(&w["port"])?,
+                    path: text(&w["path"]),
+                })
+            }),
+            arguments: texts(&r["arguments"]),
+            stop_seconds: number(&r["stopSeconds"]),
             waits_for: r.get("waitsFor").and_then(|w| self.wait(name, w)),
             waits_for_sign_in: r["waitsForSignIn"] == true && self.issuer().is_some(),
         }
@@ -1637,13 +1688,75 @@ mod tests {
     fn two_apps_cannot_name_a_run_the_same() {
         let mut s = site();
         let mut twin = s["modules"]["stirling-pdf"].clone();
-        twin["id"] = json!("twin");
-        s["modules"]["twin"] = twin;
-        s["apps"]["twin"] = json!({});
-        s["home"]["homes"]["twin"] = json!({"home": "box", "number": 1});
+        twin["id"] = json!("stirling");
+        twin["runs"] = json!({"pdf": twin["runs"]["stirling-pdf"]});
+        twin["services"]["web"]["run"] = json!("pdf");
+        s["modules"]["stirling"] = twin;
+        s["apps"]["stirling"] = json!({});
+        s["home"]["homes"]["stirling"] = json!({"home": "box", "number": 1});
         assert_eq!(
             answer(s).unwrap_err(),
-            ["twin: runs.stirling-pdf is also the name of a run of stirling-pdf"]
+            ["stirling-pdf: its part stirling-pdf would be stirling-pdf here, and so is a part of stirling"]
+        );
+    }
+
+    /// The site, with the app of three parts, changed at these paths.
+    fn with_board(changes: &[(&str, Value)]) -> Result<Plan, Vec<String>> {
+        let mut s = site();
+        let mut board: Value =
+            serde_json::from_str(include_str!("../../../nix/tests/parts/board/module.json"))
+                .unwrap();
+        for (path, value) in changes {
+            let (parent, field) = path.rsplit_once('/').unwrap();
+            board.pointer_mut(parent).unwrap()[field] = value.clone();
+        }
+        for (_, c) in records(&board["components"]) {
+            let (repository, pin) = (
+                c["repository"].as_str().unwrap(),
+                c["pin"].as_str().unwrap(),
+            );
+            s["home"]["computers"]["box"]["images"][pin] =
+                json!(format!("{repository}:1.0@sha256:{}", "0".repeat(64)));
+        }
+        s["modules"]["board"] = board;
+        s["apps"]["board"] = json!({});
+        s["home"]["homes"]["board"] = json!({"home": "box", "number": 1});
+        answer(s)
+    }
+
+    /// Two apps may both have a `cache`: each part is called after its app.
+    #[test]
+    fn an_app_has_parts_that_know_each_other_by_the_app_s_name() {
+        let plan = with_board(&[]).unwrap();
+        assert_eq!(plan.timezone.as_deref(), Some("Etc/UTC"));
+        let runs = &plan.apps["board"].runs;
+        let page = &runs["board"];
+        assert_eq!(page.environment["ROWS"], "http://board-database:5432");
+        assert_eq!(page.environment["QUICK"], "http://board-cache:6379");
+        assert_eq!(page.depends_on, ["cache", "database"]);
+        assert_eq!((page.ready.as_ref(), page.stops_in()), (None, 30));
+        let cache = &runs["cache"];
+        assert_eq!(cache.arguments, ["quick", "--save", "a b"]);
+        let ready = cache.ready.as_ref().unwrap();
+        assert_eq!((ready.port, ready.path.as_deref()), (6379, Some("/ready")));
+        assert_eq!((cache.stops_in(), runs["database"].stops_in()), (5, 60));
+    }
+
+    #[test]
+    fn only_the_part_with_the_page_uses_another_app() {
+        let needs = json!({"library": {"role": "films", "version": 1, "missing": "block", "reason": "It plays."}});
+        let peer = |run: &str| {
+            let path = format!("/runs/{run}/environment/A");
+            with_board(&[
+                ("/needs/films", needs["library"].clone()),
+                (&path, json!("@need.films.url@")),
+            ])
+        };
+        let page = peer("board").unwrap();
+        assert!(page.apps["board"].runs["board"].environment["A"].has_peer());
+        assert_eq!(
+            peer("cache").unwrap_err(),
+            ["board: runs.cache uses another app, and only the part with the page can. The others are on the app's own network alone"]
         );
     }
 }

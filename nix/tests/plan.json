@@ -966,5 +966,6 @@
     "stirling-pdf": 1
   },
   "machine": "box",
-  "version": 2
+  "timezone": "Etc/UTC",
+  "version": 3
 }

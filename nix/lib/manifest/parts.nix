@@ -22,10 +22,12 @@ let
       "${lib.concatStringsSep ", " (lib.init names)} and ${lib.last names}";
 in
 rec {
-  # The name a part has beside the others, and its container's on NixOS.
+  # The name its container has. A module with its own code names its containers
+  # itself, and may offer one its `runs` do not tell.
   containerOf =
     app: run: m:
-    if m ? native then run else partName app run;
+    if !(m ? native) && m ? runs.${run} then partName app run else run;
+  # The name a part has beside the others.
   partName = app: run: if run == app then app else "${app}-${run}";
 
   # The parts that wait for each other: what is left once every part that

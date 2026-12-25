@@ -107,7 +107,7 @@ let
 in
 assert check nixos document == document;
 assert fails (check nixos (document // { version = 1; }));
-assert fails (check nixos (document // { version = 3; }));
+assert fails (check nixos (document // { version = 4; }));
 assert fails (check nixos (document // { extra = true; }));
 assert lib.all (c: fails (check nixos (with' c))) [
   { devices = [ ]; }

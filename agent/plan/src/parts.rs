@@ -16,11 +16,12 @@ pub fn part_name(app: &str, run: &str) -> String {
     }
 }
 
-/// The same of any module: one with its own code names its containers itself.
+/// The same of any module: one with its own code names its containers itself,
+/// and may offer one its `runs` do not tell.
 pub(crate) fn container(app: &str, run: &str, m: &Value) -> String {
-    match m.get("native") {
-        Some(_) => run.into(),
-        None => part_name(app, run),
+    match m.get("native").is_none() && m["runs"].get(run).is_some() {
+        true => part_name(app, run),
+        false => run.into(),
     }
 }
 

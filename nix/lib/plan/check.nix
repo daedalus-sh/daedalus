@@ -4,7 +4,7 @@
 { lib }:
 runner: document:
 let
-  version = 2;
+  version = 3;
   # The fields that hold records, by record.
   records = {
     document.apps = "map:app";
@@ -27,6 +27,7 @@ let
       mounts = "list:mount";
       limits = "limits";
       waitsFor = "wait";
+      ready = "ready";
     };
     client.credentials = "credentials";
     address = {
@@ -43,6 +44,7 @@ let
       "version"
       "machine"
       "homes"
+      "timezone"
       "apps"
     ];
   };
