@@ -749,6 +749,7 @@ impl Registry {
             Asked::ToolUpdate,
             params,
         )
+        .map(drop)
     }
 
     /// What the pages call machine `id`: the app's name, else its hostname.

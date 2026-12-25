@@ -23,7 +23,7 @@ pub(crate) enum Asked {
 
 impl Asked {
     /// In the enum's order; the test holds it to every variant.
-    pub(crate) const ALL: [Asked; 10] = [
+    pub(crate) const ALL: [Asked; 11] = [
         Asked::Rotate,
         Asked::Command,
         Asked::ClaudeSession,

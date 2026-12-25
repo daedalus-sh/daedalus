@@ -476,12 +476,12 @@ fn what_the_server_may_have_is_switched_by_the_operator() {
             assert_eq!(set(peer, Entry::Runners, on), Err(ErrorCode::Forbidden));
         }
     }
-    assert!(!s.settings.allow().permits(Entry::Providers));
-    set(Some(&root), Entry::Providers, true).unwrap();
-    assert_eq!(s.settings.allow().entries(), Some(vec![Entry::Providers]));
+    assert!(!s.settings.allow().permits(Entry::Awake));
+    set(Some(&root), Entry::Awake, true).unwrap();
+    assert_eq!(s.settings.allow().entries(), Some(vec![Entry::Awake]));
     let kept = crate::core::config::load_at(&config).unwrap();
-    assert_eq!(kept.allow.unwrap(), ["providers"]);
-    set(Some(&root), Entry::Providers, false).unwrap();
+    assert_eq!(kept.allow.unwrap(), ["awake"]);
+    set(Some(&root), Entry::Awake, false).unwrap();
     assert_eq!(s.settings.allow().entries(), Some(vec![]));
     // Through the socket's own reading, a name that is none is no request.
     let p = serde_json::json!({"entry": "everything", "on": true});

@@ -80,7 +80,7 @@ pub enum Entry {
 
 impl Entry {
     /// Those that are not an integration's.
-    const OWN: [Entry; 11] = [
+    const OWN: [Entry; 12] = [
         Entry::State,
         Entry::Inventory,
         Entry::Apps,
