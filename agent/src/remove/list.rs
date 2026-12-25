@@ -123,6 +123,7 @@ const LOG_FILES: &[&str] = &[
 ];
 /// A person's own part: the session's and the window's.
 const USER_FILES: &[&str] = &[
+    "session.log*",
     "claude-rc.log*",
     "claude-session-*.log*",
     "claude-recovery.json",

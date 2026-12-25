@@ -27,6 +27,7 @@ const CALLS: &[&str] = &[
     "CreateShortcut",
     "\"add\"",
     "accounts(",
+    "init_logging_to(",
     // The scripts', and the small Linux's program.
     "mkdir ",
     "ln -s",
@@ -44,7 +45,7 @@ const MADE: &[(&str, usize, &str)] = &[
     ("app/src/doorbell.rs", 2, "user"),
     ("app/src/keep.rs", 5, "user"),
     ("app/src/machine.rs", 2, "user"),
-    ("app/src/main.rs", 2, "user window"),
+    ("app/src/main.rs", 3, "user window"),
     ("app/src/os.rs", 2, "user"),
     ("app/src/os/linux.rs", 1, "user"),
     ("app/src/os/macos.rs", 1, "user"),
@@ -111,7 +112,7 @@ const MADE: &[(&str, usize, &str)] = &[
     ("src/os/windows/service.rs", 3, "jobs registry units"),
     ("src/remove/mod.rs", 4, "marker made"),
     ("src/service/mod.rs", 2, "data"),
-    ("src/session.rs", 1, "user"),
+    ("src/session.rs", 2, "user"),
     ("src/ts.rs", 2, "= a test writes it, in the repository"),
     (
         "src/util.rs",
