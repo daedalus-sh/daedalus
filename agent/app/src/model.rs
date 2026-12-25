@@ -316,6 +316,7 @@ mod tests {
                     .into(),
             ),
             rotated: None,
+            jobs: vec![],
             error: None,
             tunnel: Some(TunnelStatus {
                 endpoint: "s2.toscanini.me:51820".into(),
