@@ -68,6 +68,10 @@ address() { # app: where the agent's front opens it
   at=$(lsof -nP -a -p "$serving" -iTCP -sTCP:LISTEN -Fn | sed -n 's/^n127\.0\.0\.1://p' | head -1)
   echo "http://$1.localhost:$at"
 }
+opens() { # app: until the front has a port, which it looks for each second
+  until_ 20 "nothing opens $1" opened "$1"
+}
+opened() { address "$1" | grep -q "localhost:[0-9]"; }
 call() { # one call to the agent inside, as the Mac'"'"'s agent makes it
   python3 - "$linux/own/calls.sock" "$1" <<'P'
 import socket, sys
@@ -130,7 +134,7 @@ a containers on >/dev/null
 t=$(now)
 a containers apply "$here/e2e/two-apps.json"
 say "two apps from nothing, downloads included: $(since "$t")"
-until_ 20 "nothing opens the apps" test -n "$(address web | sed -n 's/.*localhost://p')"
+opens web
 web=$(address web) notes=$(address notes)
 # "It runs." is said of what is on the disk: a database's first files too.
 kill -9 "$(pgrep -f "$work/bin/$service-linux run")"
@@ -235,7 +239,8 @@ for i in 1 2 3; do
   back=$(since "$t")
   rm "$work/writing"
   wait "$writer" || true
-  say "killed hard: back in $back; rows $(kept)" || fail "a row that was answered is gone"
+  rows=$(kept) || fail "a row that was answered is gone"
+  say "killed hard: back in $back; rows $rows"
 done
 # And while they start: at the first part, and once all are there.
 up_() { [ "$(of "$1" "{{.State.Running}}" | xargs)" = true ]; }
@@ -248,7 +253,8 @@ kill -9 "$(pgrep -f "$work/bin/$service-linux run")"
 sleep 1
 until_ 90 "the apps did not come back" curl -fsS -m 2 "$notes/notes?limit=1"
 in_order
-say "killed while they start: back in order; rows $(kept)"
+rows=$(kept) || fail "a row that was answered is gone"
+say "killed while they start: back in order; rows $rows"
 kill -9 "$serving"
 up_ web.web || fail "the apps need the agent to go on"
 serve
@@ -271,14 +277,16 @@ if [ "$one" != "$two" ]; then
   a containers check "$here/e2e/two-apps.json" >/dev/null
   until_ 90 "the apps did not come back" curl -fsS -m 2 "$notes/notes?limit=1"
   [ "$(runs)" = "$(want "$two")" ] || fail "the new image does not run"
-  say "another image: apps back in $(since "$t"); rows $(kept)"
+  rows=$(kept) || fail "a row that was answered is gone"
+  say "another image: apps back in $(since "$t"); rows $rows"
 fi
 pin "$work/www/broken" broken
 t=$(now)
 a containers check "$here/e2e/two-apps.json" >/dev/null || fail "no way back"
 until_ 90 "the apps did not come back" curl -fsS -m 2 "$notes/notes?limit=1"
 [ "$(runs)" = "$(want "$two")" ] || fail "the last image does not run"
-say "an image that does not start: the last one back in $(since "$t"); rows $(kept)"
+rows=$(kept) || fail "a row that was answered is gone"
+say "an image that does not start: the last one back in $(since "$t"); rows $rows"
 
 # ── only while an app needs it ────────────────────────────────────────────
 a containers apply "$here/e2e/nothing.json" >/dev/null
@@ -287,7 +295,9 @@ until_ 100 "the Linux runs for nobody" off
 say "no app left: the Linux stopped after $(since "$t")"
 t=$(now)
 a containers undo >/dev/null
-say "and is back with both in $(since "$t"); rows $(kept)"
+opens notes
+rows=$(kept) || fail "a row that was answered is gone"
+say "and is back with both in $(since "$t"); rows $rows"
 
 # ── off keeps, remove does not ────────────────────────────────────────────
 pin "$two" two
@@ -295,8 +305,10 @@ a containers off
 [ "$(cd "$linux" && find . -type f | sort | xargs)" = "./machine.json ./own/data.img" ] || fail "off left $(find "$linux")"
 a containers on >/dev/null
 a containers apply "$here/e2e/two-apps.json" >/dev/null
+opens notes
 notes=$(address notes)
-say "off and on again: rows $(kept)"
+rows=$(kept) || fail "a row that was answered is gone"
+say "off and on again: rows $rows"
 job=$(plutil -extract label raw "$linux/machine.json")
 a containers remove
 [ ! -e "$linux" ] && [ ! -e "$work/d/containers" ] || fail "files stay"
