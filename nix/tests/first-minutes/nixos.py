@@ -43,6 +43,9 @@ with subtest("an app is picked, and its controller dies at once"):
     runs = time.monotonic()
     seen = browse("look", **OVER)
     assert seen["path"] == "/start" and seen["onlyHere"] == 1, seen
+    browse("pictures", "/tmp/server-start", **OVER)
+    for look in ["wide-light", "wide-dark", "narrow-light", "narrow-dark"]:
+        server.copy_from_machine(f"/tmp/server-start-{look}.png", "pictures")
     log = on(server, USER, "git -C /etc/nixos log --format=%s")
     print("LISTENS " + server.succeed("ss -Hltn | awk '{print $4}' | sort | tr '\\n' ' '"))
     assert len(log.strip().split("\n")) == 2, log

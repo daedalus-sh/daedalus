@@ -9,7 +9,6 @@ import { SettingRow } from '../components/settings/parts'
 import { Button } from '../components/ui/button'
 import { useAction } from '../components/use-action'
 import { post } from '../lib/browser-sign-in'
-import { isOwnHome } from '../lib/operation'
 
 // Who this browser is, outside the frame: for a person who may not open the app's own pages, and for
 // an owner the day those do not open. Settings holds the same rows, and everyone else.
@@ -38,7 +37,7 @@ function AccountPage() {
       </Button>
       <div className="mt-6 text-left">
         <Passkeys username={me.username} />
-        <OwnPassword />
+        <OwnPassword ownHome={me.ownHome} />
         {me.role === 'owner' && <RecoveryRows />}
         <SettingRow
           name="This browser"
@@ -63,7 +62,7 @@ function AccountPage() {
           </Button>
         </SettingRow>
       </div>
-      {me.role === 'owner' && !isOwnHome() && (
+      {me.role === 'owner' && !me.ownHome && (
         <GateLinks>
           <a href="/settings?tab=people">Everyone else is in Settings</a>
         </GateLinks>

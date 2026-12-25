@@ -241,7 +241,8 @@ pub fn answering(addresses: &[String]) -> Vec<String> {
         let answered = tries.into_iter().map(|t| t.join().unwrap_or(false));
         let pairs = addresses.iter().zip(answered);
         pairs
-            .filter_map(|(at, yes)| yes.then(|| at.clone()))
+            .filter(|(_, yes)| *yes)
+            .map(|(at, _)| at.clone())
             .collect()
     })
 }

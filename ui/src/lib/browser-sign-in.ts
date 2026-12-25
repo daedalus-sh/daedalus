@@ -36,6 +36,8 @@ export type Session =
       expiresAt: number
       /** Unix seconds: the session ends then unless it is used again. */
       idleAt: number
+      /** A computer's own home, whose pages are few. */
+      ownHome: boolean
       limits: Limits
     }
 
@@ -98,6 +100,7 @@ export function readSession(v: unknown): Session {
     role: v.role,
     expiresAt: v.expiresAt,
     idleAt: v.idleAt,
+    ownHome: v.ownHome === true,
     limits,
   }
 }

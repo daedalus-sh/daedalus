@@ -72,6 +72,7 @@ describe('the session', () => {
       role: 'owner',
       expiresAt: 100,
       idleAt: 50,
+      ownHome: false,
       limits,
     })
   })

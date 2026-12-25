@@ -516,6 +516,8 @@ impl Gate {
                 let mut said = session(me.as_ref(), owner_exists().await?);
                 // Whether the page that signs in offers a passkey first.
                 said["passkeys"] = blocking(move || people.passkeys_any()).await?.into();
+                // Its own pages are few, and no other sign-in stands beside this one.
+                said["ownHome"] = super::own_home::here().into();
                 Ok(reply(StatusCode::OK, &said))
             }
             ("people", true, _) => {

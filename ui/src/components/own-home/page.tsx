@@ -40,7 +40,7 @@ export function OwnHomePage({ first }: { first: OwnHome }) {
       <header className="flex items-start gap-4">
         <img src="/icon.svg" alt="" className="size-12 flex-none" />
         <div className="min-w-0 flex-1">
-          <h1 className="m-0 truncate text-sub">{home.computer}</h1>
+          <h1 className="m-0 break-words text-sub">{home.computer}</h1>
           <p className="m-0 mt-1 text-body text-muted-foreground" data-only-here>
             This lives only on {here}. If it breaks, what you keep here is gone.
           </p>
