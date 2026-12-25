@@ -1,0 +1,59 @@
+{
+  "version": 3,
+  "id": "board",
+  "kind": "app",
+  "name": "Board",
+  "icon": "icon-chromium.svg",
+  "settings": {
+    "authGroups": {"type": "stringList", "scope": "box", "label": "Who may open it", "default": ["admins"]}
+  },
+  "needs": {
+    "login": {"role": "sign-in", "version": 1, "missing": "block", "reason": "It has no login."},
+    "http": {"role": "ingress", "version": 1, "missing": "block", "reason": "It is a page."}
+  },
+  "resources": {
+    "rows": {"kind": "state", "uid": 70, "gid": 70, "target": "/data"},
+    "quick": {"kind": "cache", "uid": 0, "target": "/quick"}
+  },
+  "components": {
+    "server": {"project": "example/board", "repository": "example.org/board", "pin": "board"},
+    "database": {"project": "example/rows", "repository": "example.org/rows", "pin": "board-rows"},
+    "cache": {"project": "example/quick", "repository": "example.org/quick", "pin": "board-quick"}
+  },
+  "runs": {
+    "board": {
+      "component": "server",
+      "mounts": [],
+      "environment": {"ROWS": "http://@part.database.host@:5432", "QUICK": "http://@part.cache.host@:6379"},
+      "arguments": ["page"],
+      "dependsOn": ["cache", "database"]
+    },
+    "cache": {
+      "component": "cache",
+      "mounts": ["quick"],
+      "environment": {},
+      "arguments": ["quick", "--save", "a b"],
+      "ready": {"port": 6379, "path": "/ready"},
+      "stopSeconds": 5
+    },
+    "database": {
+      "component": "database",
+      "mounts": ["rows"],
+      "environment": {},
+      "arguments": ["rows"],
+      "ready": {"port": 5432},
+      "stopSeconds": 60
+    }
+  },
+  "services": {
+    "web": {
+      "run": "board",
+      "port": 8080,
+      "healthPath": "/",
+      "reach": "home",
+      "signIn": "box",
+      "groups": "authGroups",
+      "description": "A page, its rows and what it keeps at hand"
+    }
+  }
+}

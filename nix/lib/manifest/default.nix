@@ -21,6 +21,7 @@ let
     ) (lib.splitString "/" v);
   inherit (import ./folders.nix { inherit lib; }) folderName ownName;
   names = import ./names.nix { inherit lib; };
+  parts = import ./parts.nix { inherit lib; };
   says = folder: why: if why == null then true else throw "${folder}: ${why}";
   headerOK = v: builtins.match "[A-Za-z][A-Za-z0-9-]*" v != null;
   predicates = {
@@ -97,6 +98,7 @@ let
     in
     assert says folder (names.newer raw);
     assert validate "root" "manifest" raw;
+    assert says folder (parts.refusal m);
     assert require "root.version" (m.version > 0);
     assert require "root.id" (id folder && m.id == folder);
     assert require "root.kind" (builtins.elem m.kind schema.kinds);

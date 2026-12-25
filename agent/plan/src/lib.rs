@@ -8,6 +8,7 @@
 pub mod document;
 pub mod manifest;
 pub mod names;
+pub mod parts;
 pub mod places;
 pub mod resolve;
 pub mod rows;

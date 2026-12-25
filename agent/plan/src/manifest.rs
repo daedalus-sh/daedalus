@@ -3,7 +3,7 @@
 //! and the field. Nix has its own reader, because NixOS needs a module's
 //! options before there is a site to resolve; one list of cases
 //! (nix/tests/manifest-refusals.json) holds the two to the same refusals.
-use crate::names;
+use crate::{names, parts};
 use serde_json::{json, Value};
 
 type Result<T> = std::result::Result<T, String>;
@@ -229,6 +229,9 @@ fn check(folder: &str, mut m: Value) -> Result<Value> {
             .unwrap()
             .entry(field)
             .or_insert_with(|| default.clone());
+    }
+    if let Some(why) = parts::refusal(&m) {
+        return Err(why);
     }
     for (key, spec) in m["settings"].as_object().unwrap() {
         ensure!(
@@ -894,6 +897,27 @@ mod tests {
             }
             let why = format!("{app}: {}", case["why"].as_str().unwrap());
             assert_eq!(read(app, m).unwrap_err(), why);
+        }
+        Ok(())
+    }
+
+    /// The parts of one app that cannot run together: the list and the words
+    /// are nix/tests/manifest.nix's too.
+    #[test]
+    fn parts_that_cannot_run_together_are_refused_with_why() -> Result<()> {
+        let board = include_str!("../../../nix/tests/parts/board/module.json");
+        assert!(parse("board", board).is_ok());
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../../nix/tests/part-refusals.json"))?;
+        for case in cases {
+            let mut m: Value = serde_json::from_str(board)?;
+            for change in case["with"].as_array().unwrap() {
+                let path = change[0].as_array().unwrap().iter();
+                let at = path.fold(&mut m, |v, key| &mut v[key.as_str().unwrap()]);
+                *at = change[1].clone();
+            }
+            let why = format!("board: {}", case["why"].as_str().unwrap());
+            assert_eq!(read("board", m).unwrap_err(), why);
         }
         Ok(())
     }

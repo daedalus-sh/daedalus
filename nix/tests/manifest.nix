@@ -3,6 +3,7 @@ let
   inherit (pkgs) lib;
   reader = import ../lib/manifest { inherit lib; };
   names = import ../lib/manifest/names.nix { inherit lib; };
+  parts = import ../lib/manifest/parts.nix { inherit lib; };
   pdf = reader.load ../modules/stirling-pdf;
   game = reader.load ../modules/factorio;
   speed = reader.load ../modules/myspeed;
@@ -103,7 +104,29 @@ assert lib.all (
   lib.assertMsg (why == c.why) "${toString why}, not ${c.why}"
   && fails (reader.read c.app (builtins.toJSON m))
 ) (lib.importJSON ./name-refusals.json);
-assert reject { unknown = true; } && reject { version = 3; } && reject { id = "other"; };
+# An app of three parts, and why some cannot run together: the same words too.
+assert
+  (reader.load ./parts/board).runs.board.dependsOn == [
+    "cache"
+    "database"
+  ];
+assert lib.all (
+  c:
+  let
+    m = lib.updateManyAttrsByPath (map (w: {
+      path = builtins.elemAt w 0;
+      update = _: builtins.elemAt w 1;
+    }) c."with") (lib.importJSON ./parts/board/module.json);
+    why = lib.findFirst (x: x != null) null [
+      (names.newer m)
+      (parts.refusal m)
+      (names.refusal m)
+    ];
+  in
+  lib.assertMsg (why == c.why) "${toString why}, not ${c.why}"
+  && fails (reader.read "board" (builtins.toJSON m))
+) (lib.importJSON ./part-refusals.json);
+assert reject { unknown = true; } && reject { version = 4; } && reject { id = "other"; };
 assert reject { version = 0; };
 assert reject { runs = { }; } && reject { settings = { }; } && reject { components = { }; };
 assert reject {

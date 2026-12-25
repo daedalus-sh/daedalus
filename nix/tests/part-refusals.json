@@ -1,0 +1,23 @@
+[
+  {"with": [[["version"], 2]], "why": "it has several parts (board, cache, database), and those are version 3 of the words. Say \"version\": 3"},
+  {"with": [[["version"], 4]], "why": "module.json uses version 4 of the words, and this Daedalus knows 3. Update Daedalus first. Nothing was changed"},
+  {"with": [[["runs", "database", "dependsOn"], ["board"]]], "why": "the parts board and database wait for each other"},
+  {"with": [[["runs", "database", "dependsOn"], ["cache"]], [["runs", "cache", "dependsOn"], ["board"]]], "why": "the parts board, cache and database wait for each other"},
+  {"with": [[["runs", "cache", "dependsOn"], ["cache"]]], "why": "the part cache waits for itself"},
+  {"with": [[["runs", "board", "dependsOn"], ["database", "queue"]]], "why": "runs.board.dependsOn names queue, and the app has no such part"},
+  {"with": [[["runs", "board", "dependsOn"], ["login"]]], "why": "runs.board.dependsOn names login, and the app has no such part"},
+  {"with": [[["runs", "cache", "ready", "port"], 0]], "why": "runs.cache.ready.port is not a port"},
+  {"with": [[["runs", "cache", "ready", "path"], "ready"]], "why": "runs.cache.ready.path is not a path"},
+  {"with": [[["runs", "cache", "ready", "path"], "/a b"]], "why": "runs.cache.ready.path is not a path"},
+  {"with": [[["runs", "cache", "ready", "path"], "/$(id)"]], "why": "runs.cache.ready.path is not a path"},
+  {"with": [[["runs", "cache", "arguments"], []]], "why": "runs.cache.arguments is empty. Leave it out"},
+  {"with": [[["runs", "cache", "stopSeconds"], 0]], "why": "runs.cache.stopSeconds is not between 1 and 120"},
+  {"with": [[["runs", "cache", "stopSeconds"], 121]], "why": "runs.cache.stopSeconds is not between 1 and 120"},
+  {"with": [[["runs", "cache", "mounts"], ["rows"]]], "why": "the parts cache and database both write the folder rows. Only one may, or two of the same image"},
+  {"with": [[["resources", "tables"], {"kind": "state", "folder": "rows/tables", "uid": 70, "target": "/tables"}], [["runs", "cache", "mounts"], ["tables"]]], "why": "the parts cache and database both write the folder rows. Only one may, or two of the same image"},
+  {"with": [[["runs", "a-part-with-a-name-that-goes-on-for-longer-than-any-name-can-be"], {"component": "cache", "mounts": [], "environment": {}}]], "why": "runs.a-part-with-a-name-that-goes-on-for-longer-than-any-name-can-be: the name board-a-part-with-a-name-that-goes-on-for-longer-than-any-name-can-be is longer than 63 letters"},
+  {"with": [[["runs", "cache", "arguments"], ["--at=@part.database.host@"]]], "why": "runs.cache.arguments.0 asks for part.database.host. Only a variable or a file can"},
+  {"with": [[["native"], {"requires": {"credentials": "x"}, "state": [], "databases": [], "slots": [], "registrations": [], "units": [], "timers": [], "routes": {}, "listeners": {}}]], "why": "runs.board.arguments is there, and this app's own code runs its parts"},
+  {"with": [[["runs"], {"board": {"component": "server", "mounts": [], "environment": {}, "arguments": ["page"]}}], [["version"], 2]], "why": "runs.board.arguments is version 3 of the words. Say \"version\": 3"},
+  {"with": [[["runs"], {"board": {"component": "server", "mounts": [], "environment": {}, "stopSeconds": 60}}], [["version"], 1]], "why": "runs.board.stopSeconds is version 3 of the words. Say \"version\": 3"}
+]
