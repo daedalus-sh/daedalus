@@ -76,7 +76,7 @@
 #              and enforced by the server for every client; it refuses to
 #              start on a policy it cannot fully enforce. It turns off
 #              product telemetry, webhook tasks, cookie import, the updater
-#              and the provider update checks (the list owns both
+#              and the agents' updating by itself (the list owns both
 #              binaries), guest links and the
 #              agent's device access; allows Claude alone and
 #              pins its binary to the list's. `maxRuntimeMode` is
@@ -245,7 +245,7 @@ let
       # (and anything scripted on it) has to name a model every time.
       defaultModelSelection = unlocked {
         instanceId = "claudeAgent";
-        model = "claude-opus-5-5";
+        model = "claude-opus-5-6";
       };
       # Upstream fetches every repo each 30 s; twenty-odd repos do not need it.
       automaticGitFetchInterval = unlocked 300000;
@@ -271,7 +271,9 @@ let
           "guestSharingEnabled"
           "enableAgentDeviceAccess"
           "enableDeviceSupport"
-          "enableProviderUpdateChecks"
+          # Moves the agents by itself; the list of tools does that. Its checks
+          # stay on: they also bring the maker's new models to the menu.
+          "autoUpdateProviders"
         ]
         (_: {
           value = false;
