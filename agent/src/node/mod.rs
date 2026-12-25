@@ -11,6 +11,7 @@ pub mod containers;
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod enroll;
 pub mod jobs;
+pub mod line;
 pub mod link;
 pub mod pair;
 /// What this machine allows, switched at the machine.

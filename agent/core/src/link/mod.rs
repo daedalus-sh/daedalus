@@ -156,6 +156,22 @@ pub enum FoundVia {
     Unknown,
 }
 
+/// How the link goes to the home now.
+#[cfg_attr(feature = "ts", derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Way {
+    /// By the direct line, nothing between the two (net/line.rs).
+    Direct,
+    /// By the direct line, through the home's relay.
+    Relay,
+    /// To the home's address, on its network or through this machine's
+    /// tunnel: no line is up.
+    Address,
+    #[serde(other)]
+    Unknown,
+}
+
 /// The link as the machine's status page and tray show it (node.rs keeps
 /// it current). Absent on the controller.
 #[cfg_attr(feature = "ts", derive(ts_rs::TS))]
@@ -184,6 +200,8 @@ pub struct LinkStatus {
     /// What went wrong last, when something did — a changed controller key
     /// above all.
     pub error: Option<String>,
+    /// How the link goes; null while it is not up.
+    pub way: Option<Way>,
     /// The machine's own WireGuard tunnel to the box, while a tunnel config
     /// governs it (tunnel/): the link and santree go through it alone.
     /// Null without one.

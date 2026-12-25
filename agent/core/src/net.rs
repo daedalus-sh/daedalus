@@ -20,13 +20,16 @@ use std::time::Duration;
 
 use crate::ipc::deadline::Deadline;
 
-/// One connection to the box: a TCP socket, or a TCP stream inside the
-/// machine's WireGuard tunnel (tunnel/). What the link (tls.rs) and the
+/// One connection to the box: a TCP socket, a TCP stream inside the
+/// machine's WireGuard tunnel (tunnel/), or a talk over its direct line. What the link (tls.rs) and the
 /// santree pipe (santree.rs) use of a `TcpStream`, and nothing else.
 pub enum Sock {
     Tcp(TcpStream),
     #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
     Tunnel(crate::tunnel::Stream),
+    /// A talk over the direct line to the home.
+    #[cfg(feature = "line")]
+    Line(line::Stream),
 }
 
 impl From<TcpStream> for Sock {
@@ -41,6 +44,8 @@ impl Sock {
             Sock::Tcp(s) => s.set_read_timeout(d),
             #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
             Sock::Tunnel(s) => s.set_read_timeout(d),
+            #[cfg(feature = "line")]
+            Sock::Line(s) => s.set_read_timeout(d),
         }
     }
 
@@ -49,6 +54,8 @@ impl Sock {
             Sock::Tcp(s) => s.set_write_timeout(d),
             #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
             Sock::Tunnel(s) => s.set_write_timeout(d),
+            #[cfg(feature = "line")]
+            Sock::Line(s) => s.set_write_timeout(d),
         }
     }
 
@@ -59,6 +66,8 @@ impl Sock {
             Sock::Tcp(s) => s.set_nodelay(true),
             #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
             Sock::Tunnel(_) => Ok(()),
+            #[cfg(feature = "line")]
+            Sock::Line(_) => Ok(()),
         }
     }
 
@@ -67,6 +76,8 @@ impl Sock {
             Sock::Tcp(s) => s.peer_addr(),
             #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
             Sock::Tunnel(s) => Ok(s.peer_addr()),
+            #[cfg(feature = "line")]
+            Sock::Line(_) => Err(io::ErrorKind::Unsupported.into()),
         }
     }
 
@@ -75,6 +86,8 @@ impl Sock {
             Sock::Tcp(s) => s.shutdown(how),
             #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
             Sock::Tunnel(s) => s.shutdown(how),
+            #[cfg(feature = "line")]
+            Sock::Line(s) => s.shutdown(how),
         }
     }
 
@@ -85,6 +98,8 @@ impl Sock {
             Sock::Tcp(s) => Sock::Tcp(s.try_clone()?),
             #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
             Sock::Tunnel(s) => Sock::Tunnel(s.clone()),
+            #[cfg(feature = "line")]
+            Sock::Line(s) => Sock::Line(s.clone()),
         })
     }
 }
@@ -95,6 +110,8 @@ impl Read for Sock {
             Sock::Tcp(s) => s.read(buf),
             #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
             Sock::Tunnel(s) => s.read(buf),
+            #[cfg(feature = "line")]
+            Sock::Line(s) => s.read(buf),
         }
     }
 }
@@ -105,6 +122,8 @@ impl Write for Sock {
             Sock::Tcp(s) => s.write(buf),
             #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
             Sock::Tunnel(s) => s.write(buf),
+            #[cfg(feature = "line")]
+            Sock::Line(s) => s.write(buf),
         }
     }
 
@@ -113,6 +132,8 @@ impl Write for Sock {
             Sock::Tcp(s) => s.flush(),
             #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
             Sock::Tunnel(_) => Ok(()),
+            #[cfg(feature = "line")]
+            Sock::Line(_) => Ok(()),
         }
     }
 }

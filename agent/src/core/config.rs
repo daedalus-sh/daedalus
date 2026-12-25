@@ -230,6 +230,9 @@ pub struct ControllerConfig {
     /// the controller listens for no machine.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub listen: Option<std::net::SocketAddr>,
+    /// `false` keeps the direct line off (controller/line.rs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<bool>,
     /// Where the metrics page answers (controller/metrics_page.rs),
     /// `address:port`; absent means there is none.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -1,7 +1,7 @@
 //! The listener and one connection: pre-auth, admission, the conversation
 //! (the module doc of `link::controller`).
 
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv6Addr, SocketAddr, TcpListener};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::Arc;
@@ -19,6 +19,8 @@ use crate::link::tls::{Recv, Tls};
 use crate::link::wire::{
     self, name, Command, CommandParams, Hello, Incoming, NodeState, MAX_HELLO_LINE, PROTO,
 };
+use crate::net::Sock;
+use crate::util::Shutdown;
 
 use super::registry::{busy, ip_bucket, Admission, Out, PreauthSlot, Registry};
 
@@ -94,7 +96,19 @@ pub fn listen_with(addr: SocketAddr, keys: Arc<Keys>, registry: Arc<Registry>) -
                             let spawned =
                                 std::thread::Builder::new().name("link-conn".into()).spawn(
                                     move || {
-                                        serve_connection(sock, peer, slot, &registry, &keys, &stop)
+                                        if sock.set_nonblocking(false).is_err() {
+                                            return;
+                                        }
+                                        let stopped = || stop.load(Ordering::Relaxed);
+                                        let from = From::Tcp(peer);
+                                        serve_connection(
+                                            sock.into(),
+                                            from,
+                                            slot,
+                                            &registry,
+                                            &keys,
+                                            &stopped,
+                                        )
                                     },
                                 );
                             if let Err(e) = spawned {
@@ -202,22 +216,67 @@ fn pre_admission(tls: &mut Tls, deadline: Instant) -> Option<(u64, Hello)> {
     }
 }
 
-/// One machine's connection (module doc), holding the pre-auth `slot` the
-/// listener took for it until it is admitted.
+/// The same conversation as a talk over a computer's direct line
+/// (controller/line.rs), under the same limits.
+pub(crate) fn serve_line(
+    talk: daedalus_core::net::line::Stream,
+    registry: &Arc<Registry>,
+    keys: &Arc<Keys>,
+    stop: &Shutdown,
+) {
+    let from = From::Line(talk.held().peer);
+    let Some(slot) = registry.preauth_slot(from.bucket()) else {
+        return;
+    };
+    let stopped = || stop.is_stopped();
+    serve_connection(Sock::Line(talk), from, slot, registry, keys, &stopped);
+}
+
+/// Where a connection comes from: an address, or the line of the computer
+/// with this key.
+#[derive(Clone, Copy)]
+enum From {
+    Tcp(SocketAddr),
+    Line([u8; 32]),
+}
+impl From {
+    /// What its limits are counted by. A line has no address: its key makes
+    /// one out of a range that is nobody's (RFC 4193), so each computer
+    /// counts for itself.
+    fn bucket(self) -> std::net::IpAddr {
+        match self {
+            Self::Tcp(at) => ip_bucket(at.ip()),
+            Self::Line(key) => {
+                let mut made = [0; 16];
+                made[0] = 0xfd;
+                made[1..8].copy_from_slice(&key[..7]);
+                Ipv6Addr::from(made).into()
+            }
+        }
+    }
+}
+impl std::fmt::Display for From {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Tcp(at) => at.fmt(f),
+            Self::Line(_) => f.write_str("its line"),
+        }
+    }
+}
+
+/// One machine's connection (module doc), holding the pre-auth `slot` taken
+/// for it until it is admitted.
 fn serve_connection(
-    sock: TcpStream,
-    peer: SocketAddr,
+    sock: Sock,
+    peer: From,
     slot: PreauthSlot,
     registry: &Registry,
     keys: &Arc<Keys>,
-    stop: &AtomicBool,
+    stop: &dyn Fn() -> bool,
 ) {
-    let bucket = ip_bucket(peer.ip());
+    let bucket = peer.bucket();
     let limits = registry.limits;
     let deadline = Instant::now() + limits.preauth_budget;
-    if sock.set_nonblocking(false).is_err() {
-        return;
-    }
     // The keys as this connection is served them, fixed now: its handshake
     // chooses among them, and what it chose is its key for good
     // (rotation.rs).
@@ -242,6 +301,11 @@ fn serve_connection(
     let Some(served) = resolver.served() else {
         return;
     };
+    // A line speaks for the computer that holds it and for no other.
+    if matches!(peer, From::Line(held) if held != key) {
+        tracing::warn!(node = %node_id_of(&key), "link: another computer's key over a line");
+        return;
+    }
 
     let Some((req_id, hello)) = pre_admission(&mut tls, deadline) else {
         return;
@@ -352,7 +416,7 @@ fn converse(
     queued: Vec<Command>,
     keys: &Keys,
     served: &Served,
-    stop: &AtomicBool,
+    stop: &dyn Fn() -> bool,
     current: impl Fn() -> bool,
     key: &[u8; 32],
     grant: super::grants::Binding,
@@ -387,7 +451,7 @@ fn converse(
     let mut rotation_sent: Option<u64> = None;
     let mut kept: Option<Instant> = None;
     loop {
-        if stop.load(Ordering::Relaxed) {
+        if stop() {
             return "your home is stopping";
         }
         if !current() {
@@ -562,6 +626,19 @@ fn converse(
                         // The VPN took its time; the machine was not silent.
                         said = Instant::now();
                         heard = said;
+                    }
+                    Ok(Incoming::Request(Request { id: rid, m, p })) if m == name::LINE => {
+                        let line = match registry.tell_line(id, key, p) {
+                            Ok(told) => Response::ok(rid, &told),
+                            Err(e) => Response::err(Some(rid), e),
+                        };
+                        if tls
+                            .send(&serde_json::to_string(&line).unwrap_or_default())
+                            .is_err()
+                        {
+                            return "a write failed";
+                        }
+                        said = Instant::now();
                     }
                     Ok(Incoming::Request(Request { id: rid, m, p })) if m == name::MEETING => {
                         let line = match registry.show_meeting(id, p) {

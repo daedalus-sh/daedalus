@@ -542,6 +542,8 @@ pub struct Registry {
     holds: Vec<Job>,
     /// The codes computers join by, where the home has them.
     meetings: Option<Arc<crate::controller::meeting::Meetings>>,
+    /// The home's direct lines, once opened (controller/line.rs).
+    line: std::sync::OnceLock<std::sync::Weak<crate::controller::line::HomeLine>>,
     /// One `set_desired` at a time: the allow-list is written and the set
     /// applied in the order the sets came, so the file never ends on an
     /// older set than the registry.
@@ -569,6 +571,7 @@ impl Registry {
             allow: None,
             holds: vec![],
             meetings: None,
+            line: std::sync::OnceLock::new(),
             apply: Mutex::new(Vec::new()),
         }
     }
@@ -836,6 +839,64 @@ impl Registry {
         self.enter(&mut applied, key);
         tracing::info!(node = %e.hello.node_id, "link: a computer joined by a code");
         Ok(())
+    }
+
+    /// Whether the computer with this key may speak over the direct line
+    /// (controller/line.rs): it is in the home, or an owner just said by a
+    /// code that it is theirs. Card 11.5's signed list takes this one's place.
+    /// No answer from the store is a no.
+    pub fn may_speak(&self, key: &[u8; 32]) -> bool {
+        // Asked again behind whoever writes: between being expected and being
+        // in, a computer is for a moment neither.
+        self.speaks_now(key) || {
+            let _writing = self.apply.lock_ok();
+            self.speaks_now(key)
+        }
+    }
+    fn speaks_now(&self, key: &[u8; 32]) -> bool {
+        let approved = {
+            let reg = self.lock();
+            let expected = reg.expected.get(key);
+            if expected.is_some_and(|e| e.since.elapsed() < EXPECTED) {
+                return true;
+            }
+            match reg.desired.get(&node_id_of(key)) {
+                Some(d) if d.public_key != *key || d.state != DesiredState::Approved => {
+                    return false
+                }
+                found => found.is_some(),
+            }
+        };
+        self.grants.speaks(key, approved)
+    }
+
+    pub(crate) fn answer_line(&self, line: &Arc<crate::controller::line::HomeLine>) {
+        let _ = self.line.set(Arc::downgrade(line));
+    }
+    /// The home's direct lines, while it has them.
+    pub fn line(&self) -> Option<Arc<crate::controller::line::HomeLine>> {
+        self.line.get().and_then(std::sync::Weak::upgrade)
+    }
+
+    /// The link's `line`: how an approved computer calls its home.
+    pub(super) fn tell_line(
+        &self,
+        id: &str,
+        key: &[u8; 32],
+        p: Value,
+    ) -> Result<crate::line::Told, ApiError> {
+        let bad = |e: String| ApiError::new(ErrorCode::BadRequest, format!("line: {e}"));
+        let ask: crate::line::Ask = serde_json::from_value(p).map_err(|e| bad(e.to_string()))?;
+        if !self.is_approved(id) {
+            return Err(ApiError::new(
+                ErrorCode::Unavailable,
+                "this computer is not approved",
+            ));
+        }
+        self.line().map_or_else(
+            || Ok(Default::default()),
+            |line| line.tell(key, &ask).map_err(|e| bad(format!("{e:#}"))),
+        )
     }
 
     /// The link's `meeting`: an approved computer shows the home's code.

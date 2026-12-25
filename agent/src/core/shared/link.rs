@@ -47,6 +47,8 @@ pub struct LinkHub {
     tunnel: Mutex<Option<TunnelAsk>>,
     /// The home's code, waiting for the link to ask (`request_meeting`).
     meeting: Mutex<Option<MeetingAsk>>,
+    /// This machine's direct line to its home (node/line.rs).
+    pub line: crate::node::line::NodeLine,
     /// Nudged when the link should look at once (new keys, a log-out).
     stop: Shutdown,
 }
@@ -61,6 +63,7 @@ impl LinkHub {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             tunnel: Mutex::new(None),
             meeting: Mutex::new(None),
+            line: Default::default(),
             stop,
         }
     }

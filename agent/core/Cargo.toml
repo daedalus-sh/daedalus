@@ -20,8 +20,8 @@ ts = ["dep:ts-rs"]
 # What other crates' tests stand on: the in-process WireGuard peer
 # (tunnel/testbox.rs) and the link's plain server config (link/tls.rs).
 testing = []
-# The direct line (net/line.rs). Off until 11.4 puts it under every agent:
-# nothing that ships links iroh yet.
+# The direct line (net/line.rs), under every agent. The phone's library is
+# built without it: a phone keeps no line while its app is closed.
 line = ["dep:iroh", "dep:tokio"]
 
 [dependencies]

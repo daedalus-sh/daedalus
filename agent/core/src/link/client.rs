@@ -40,7 +40,7 @@ use super::{LinkState, BACKOFF_MAX, BACKOFF_MIN, DEAD_AFTER, HANDSHAKE_TIMEOUT, 
 use crate::identity::{digest, format_fingerprint, Identity};
 use crate::ipc::rpc::{ApiError, ErrorCode, Request, Response};
 use crate::ipc::MAX_LINE;
-use crate::net::Dialer;
+use crate::net::{Dialer, Sock};
 use crate::util::{LockExt, Shutdown};
 
 /// The id of `leave`, the one request a light node sends after `hello` (1).
@@ -115,6 +115,16 @@ pub fn open(
     let sock = dialer
         .connect(address, HANDSHAKE_TIMEOUT)
         .map_err(Ended::Failed)?;
+    open_on(sock, client, pin, hello)
+}
+
+/// The same over a connection that is there already.
+pub fn open_on(
+    sock: Sock,
+    client: &tls::Client,
+    pin: [u8; 32],
+    hello: &Hello,
+) -> Result<Opened, Ended> {
     let mut tls = match client.connect(sock, pin, HANDSHAKE_TIMEOUT) {
         Ok(t) => t,
         Err(tls::ConnectError::KeyMismatch {

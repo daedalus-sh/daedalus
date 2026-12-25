@@ -62,8 +62,7 @@ impl ureq::ReadWrite for Carrier {
     fn socket(&self) -> Option<&std::net::TcpStream> {
         match &self.0 {
             Sock::Tcp(s) => Some(s),
-            #[cfg(any(target_os = "macos", target_os = "linux"))]
-            Sock::Tunnel(_) => None,
+            _ => None,
         }
     }
 }

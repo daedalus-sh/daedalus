@@ -16,6 +16,7 @@ pub mod decisions;
 pub mod enrollment;
 pub mod first_start;
 pub mod image_update;
+pub mod line;
 pub mod link;
 pub mod machines;
 pub mod mcp_reseal;

@@ -63,8 +63,9 @@ jpeg-decoder = { version = "0.3", default-features = false, optional = true }
 jpeg-encoder = { version = "0.6", optional = true }
 # PKCE's verifier and challenge (enroll.rs); the pictures' parts (integrations/screen/).
 base64 = "0.22"
-# The key, the link, the tunnel, the envelope: core/src/lib.rs.
-daedalus-core = { path = "core" }
+# The key, the link, the tunnel, the envelope: core/src/lib.rs. `line`: the
+# direct line to the home, and iroh with it.
+daedalus-core = { path = "core", features = ["line"] }
 # A machine's plan, the resolver that writes it and what carries it out.
 daedalus-plan = { path = "plan" }
 anyhow = "1"

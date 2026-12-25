@@ -61,6 +61,7 @@ pub mod exec;
 pub mod http;
 pub mod identity;
 pub mod jobs;
+pub mod line;
 pub mod net;
 pub mod os;
 pub mod private;

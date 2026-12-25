@@ -72,6 +72,9 @@ impl Server {
             url: url.into(),
         }
     }
+    pub fn url(&self) -> &str {
+        &self.url
+    }
     /// Whether it answers.
     pub fn on(&self) -> bool {
         crate::http::agent()

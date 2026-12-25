@@ -104,6 +104,10 @@ pub mod name {
     /// node → controller: an approved machine asks for the code that lets
     /// another one join, or whether there could be one; answered with it.
     pub const MEETING: &str = "meeting";
+    /// node → controller: an approved machine asks how its home is called by
+    /// the direct line, with its own address there; answered with the home's
+    /// note, relay and pass, or nothing while the home has no line.
+    pub const LINE: &str = "line";
     /// Either way: one integration's own message (`IntegrationMessage`). An
     /// event from the machine; a request from the controller, answered with
     /// whatever the integration's reader says.

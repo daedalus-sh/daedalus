@@ -65,6 +65,10 @@
 //!
 //! REVOKED: the machine says so and leaves; it tries again at the slowest
 //! step, in case the box changes its mind.
+//!
+//! **The direct line** (node/line.rs) comes first where the home has one:
+//! the same conversation, under the same keys, as a talk over it. Otherwise
+//! the link goes to the address, and moves over once the line is up.
 
 use crate::util::Shutdown;
 use std::path::Path;
@@ -85,8 +89,10 @@ use crate::link::wire::{
     self, name, Accepted, ClaudeSessionParams, Command, CommandParams, Hello, HelloFacts, Incoming,
     NodeState, Policy, StateEvent, Welcome, PROTO,
 };
-use crate::link::{FoundVia, LinkState};
+use crate::link::{FoundVia, LinkState, Way};
 use crate::link::{BACKOFF_MAX, BACKOFF_MIN, DEAD_AFTER, HEARTBEAT};
+use crate::net::Sock;
+use daedalus_core::net::line::Held;
 
 /// The slowest a push waits when nothing changed.
 pub const PUSH_EVERY: Duration = Duration::from_secs(60);
@@ -100,6 +106,13 @@ const LEAVE_ID: u64 = 2;
 const TUNNEL_ID: u64 = 3;
 /// The `meeting` request's, one at a time (ipc/local, `code`).
 const MEETING_ID: u64 = 4;
+/// The `line` request's, one at a time (node/line.rs).
+const LINE_ID: u64 = 5;
+/// Why a link the way of before ends when the line is up: it goes on over
+/// the line at once.
+const MOVED: &str = "going on over the direct line";
+/// What `connect_once` says where only the line could reach the home.
+const NO_ADDRESS: &str = "your home has no address on this network, and its line does not answer";
 /// How long a DNS-found address is used before the record is asked again.
 const REDISCOVER: Duration = Duration::from_secs(10 * 60);
 /// How long the loop waits when there is no controller to try.
@@ -108,6 +121,7 @@ const IDLE_RETRY: Duration = Duration::from_secs(60);
 /// Where the next attempt goes, and the key it accepts.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Target {
+    /// Empty where nothing names one: the line alone may reach the home.
     pub address: String,
     pub found_via: FoundVia,
     /// The SHA-256 of the key to accept: config.toml's `settings_key`.
@@ -264,6 +278,7 @@ pub fn run_loop_at(
         l.fingerprint = id.fingerprint();
         l.jobs = crate::node::jobs::load(config_path);
     });
+    let _line = LineUp::start(&shared, &id, config_path, &stop);
     loop {
         if stop.is_stopped() {
             return;
@@ -277,6 +292,7 @@ pub fn run_loop_at(
             if last_pin.as_ref().is_some_and(|p| *p != keys.pin) {
                 drop_santree(&shared);
                 forget_jobs(&shared, config_path);
+                shared.link.line.forget();
             }
             last_pin = Some(keys.pin.clone());
         }
@@ -312,7 +328,17 @@ pub fn run_loop_at(
             dns_found = found.clone().map(|f| (f, Instant::now()));
             found
         });
-        let target = match target {
+        // Away from home nothing names its address, and the line needs none.
+        let pin = keys.pin.as_deref().and_then(|p| parse_fingerprint(p).ok());
+        let by_line = || {
+            let pin = pin.filter(|pin| shared.link.line.knows(pin))?;
+            Some(Target {
+                address: String::new(),
+                found_via: FoundVia::Dns,
+                pin,
+            })
+        };
+        let target = match target.map(|t| t.or_else(by_line)) {
             Ok(Some(t)) => t,
             Ok(None) => {
                 shared.link.set_status(|l| {
@@ -341,8 +367,9 @@ pub fn run_loop_at(
             }
         };
         shared.link.set_status(|l| {
-            l.address = Some(target.address.clone());
-            l.found_via = Some(target.found_via);
+            let named = !target.address.is_empty();
+            l.address = named.then(|| target.address.clone());
+            l.found_via = named.then_some(target.found_via);
             l.controller_fingerprint = Some(format_fingerprint(&target.pin));
             l.state = Some(LinkState::Connecting);
         });
@@ -382,6 +409,11 @@ pub fn run_loop_at(
                         now_rfc3339()
                     ));
                 });
+                Duration::ZERO
+            }
+            Ended::Dropped(why) if why == MOVED => {
+                tracing::info!(why, "link: the direct line is up");
+                backoff = BACKOFF_MIN;
                 Duration::ZERO
             }
             Ended::Dropped(why) => {
@@ -433,6 +465,7 @@ pub fn run_loop_at(
                 tracing::warn!("link: the box revoked this machine");
                 drop_santree(&shared);
                 forget_jobs(&shared, config_path);
+                shared.link.line.forget();
                 // What was allowed was allowed to a server that no longer
                 // has this machine (node/permit.rs).
                 crate::node::permit::forget(&shared, config_path);
@@ -476,6 +509,82 @@ pub fn run_loop_at(
     }
 }
 
+/// This computer's end of the line, while the link's loop runs: a call in
+/// the background whenever the link goes another way.
+struct LineUp<'a> {
+    shared: &'a Shared,
+    stop: Shutdown,
+    calls: Option<std::thread::JoinHandle<()>>,
+}
+
+impl<'a> LineUp<'a> {
+    fn start(shared: &'a Arc<Shared>, id: &Identity, config: &Path, stop: &Shutdown) -> Self {
+        let dir = config.parent().unwrap_or(Path::new("."));
+        shared.link.line.open(dir.to_path_buf(), id.clone());
+        let (calling, ends) = (Arc::clone(shared), stop.clone());
+        let calls = std::thread::Builder::new()
+            .name("line".into())
+            .spawn(move || {
+                let link = &calling.link;
+                link.line.keep_trying(&ends, || {
+                    let other_way = link.status().is_some_and(|l| l.way == Some(Way::Address));
+                    let pin = link.keys().0.pin.filter(|_| other_way && link.linked())?;
+                    parse_fingerprint(&pin).ok()
+                });
+            });
+        if let Err(e) = &calls {
+            tracing::warn!(error = %e, "line: no thread to call the home");
+        }
+        Self {
+            shared,
+            stop: stop.clone(),
+            calls: calls.ok(),
+        }
+    }
+}
+
+impl Drop for LineUp<'_> {
+    fn drop(&mut self) {
+        // The loop returns on a stop alone, or without a TLS client.
+        self.stop.stop();
+        if let Some(calls) = self.calls.take() {
+            let _ = calls.join();
+        }
+        self.shared.link.line.close();
+    }
+}
+
+/// The way to the home: its line where that is up or answers, else its
+/// address, direct or through this machine's tunnel alone (net.rs); then
+/// both keys proved, hello and its answer.
+fn reach(
+    target: &Target,
+    client: &tls::Client,
+    hello: &Hello,
+    shared: &Shared,
+) -> Result<(daedalus_core::link::client::Opened, Option<Held>), Ended> {
+    use daedalus_core::link::client::{open, open_on};
+    let line = &shared.link.line;
+    if let Some(talk) = line.link(&target.pin) {
+        let held = talk.held().clone();
+        match open_on(Sock::Line(talk), client, target.pin, hello) {
+            Ok(opened) => return Ok((opened, Some(held))),
+            // The home's own word is the same whichever way it is asked.
+            Err(ended @ (Ended::Revoked | Ended::Version(_))) => return Err(ended),
+            Err(ended) => {
+                tracing::info!(?ended, "line: the link did not come up over it");
+                line.failed();
+            }
+        }
+    }
+    if target.address.is_empty() {
+        return Err(Ended::Failed(NO_ADDRESS.into()));
+    }
+    let dialer = shared.link.dialer();
+    let opened = open(&dialer, client, &target.address, target.pin, hello)?;
+    Ok((opened, None))
+}
+
 /// How often a connection does what it does; `Default` is the module's
 /// constants, the tests shorten them.
 #[derive(Clone, Copy, Debug)]
@@ -511,17 +620,13 @@ pub fn connect_once(
     // The keys this attempt was made under: a pairing that moves them ends
     // it (module doc).
     let keys_at = shared.link.keys().1;
-    // Direct, or through this machine's tunnel alone (net.rs): the dial,
-    // both keys proved, hello and its answer.
-    let opened = match daedalus_core::link::client::open(
-        &shared.link.dialer(),
-        client,
-        &target.address,
-        target.pin,
-        &hello,
-    ) {
+    let (opened, held) = match reach(target, client, &hello, shared) {
         Ok(o) => o,
         Err(e) => return e,
+    };
+    let way = |held: &Option<Held>| match held {
+        Some(held) => crate::node::line::way(held),
+        None => Some(Way::Address),
     };
     let code = opened.pairing_code(client.key());
     let daedalus_core::link::client::Opened {
@@ -550,6 +655,7 @@ pub fn connect_once(
         l.state = Some(welcome.state.into());
         l.pairing_code = code;
         l.error = None;
+        l.way = way(&held);
     });
     if !welcome.jobs.is_empty() && shared.link.status().is_none_or(|l| l.jobs != welcome.jobs) {
         crate::node::jobs::keep(config, &welcome.jobs);
@@ -586,6 +692,7 @@ pub fn connect_once(
         shared.role.claude_update,
         (controller_key, &repin),
         keys_at,
+        held.as_ref(),
     );
     if !matches!(ended, Ended::Stopped | Ended::Revoked) {
         tls.close();
@@ -594,6 +701,7 @@ pub fn connect_once(
         l.connected = false;
         l.since = None;
         l.pairing_code = None;
+        l.way = None;
     });
     ended
 }
@@ -1159,6 +1267,8 @@ fn converse(
     peer: ([u8; 32], Repin<'_>),
     // The link keys' count when the attempt began (`LinkHub::keys`).
     keys_at: u64,
+    // The line this link goes over, if it does.
+    over: Option<&Held>,
 ) -> Ended {
     let mut state = welcome.state;
     if let (NodeState::Approved, Some(p)) = (state, welcome.policy) {
@@ -1175,6 +1285,9 @@ fn converse(
     let mut asking = None;
     // The home's code, asked for, until it answers.
     let mut meeting = None;
+    let line = &shared.link.line;
+    let mut line_asked = false;
+    let mut way = None;
     loop {
         if stop.is_stopped() {
             tls.close();
@@ -1211,6 +1324,30 @@ fn converse(
                 }
                 said = Instant::now();
                 meeting = Some(tx);
+            }
+        }
+        // The line (node/line.rs): how it goes now, what the home says of
+        // it, and a link the way of before moves over to it.
+        match over {
+            Some(held) => {
+                let now = crate::node::line::way(held);
+                if now.is_some() && now != way {
+                    way = now;
+                    shared.link.set_status(|l| l.way = way);
+                }
+            }
+            None if leaving.is_none() && line.better(&digest(&peer.0)) => {
+                return Ended::Dropped(MOVED.into());
+            }
+            None => {}
+        }
+        if state == NodeState::Approved && leaving.is_none() {
+            if let Some(ask) = line.ask(!line_asked) {
+                line_asked = true;
+                if let Err(e) = tls.send(&wire::request(LINE_ID, name::LINE, &ask)) {
+                    return Ended::Dropped(format!("a write failed: {e}"));
+                }
+                said = Instant::now();
             }
         }
         // The settings this machine's user asked for (settings.rs), as one
@@ -1415,6 +1552,14 @@ fn converse(
                     }));
                 }
             }
+            // A home from before the line knows no such request: no line.
+            Ok(Incoming::Answer {
+                id: Some(LINE_ID),
+                result: Ok(told),
+            }) => match serde_json::from_value(told) {
+                Ok(told) => shared.link.line.told(&peer.0, told),
+                Err(e) => tracing::warn!(error = %e, "line: the home's answer"),
+            },
             Ok(Incoming::Answer {
                 id: Some(MEETING_ID),
                 result,

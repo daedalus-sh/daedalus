@@ -424,12 +424,12 @@ impl Tls {
 
     /// Accept as the controller and finish the handshake within `timeout`.
     pub fn server(
-        sock: std::net::TcpStream,
+        sock: impl Into<Sock>,
         config: Arc<ServerConfig>,
         timeout: Duration,
     ) -> io::Result<Self> {
         let conn = rustls::ServerConnection::new(config).map_err(invalid)?;
-        Self::handshake(conn.into(), Sock::Tcp(sock), timeout)
+        Self::handshake(conn.into(), sock.into(), timeout)
     }
 
     /// The handshake, all of it within `timeout` from now: every read and

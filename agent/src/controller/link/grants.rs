@@ -301,6 +301,20 @@ impl Guard {
         self.unguarded()
     }
 
+    /// Whether the computer with this key is in the home. `approved` is what
+    /// the app's set says, which stands alone without an authority.
+    pub(super) fn speaks(&self, key: &[u8; 32], approved: bool) -> bool {
+        #[cfg(any(test, feature = "testing"))]
+        if self.host.is_none() {
+            return approved && self.open;
+        }
+        let _ = approved;
+        matches!(
+            patient(|| self.binding(key)),
+            Ok(Binding::Enrolled(_) | Binding::Preserved)
+        )
+    }
+
     // The greeting comes from the TLS client that proved this exact key.
     // Ordinary grant checks, including queued commands, cannot create a row.
     pub(super) fn opening(

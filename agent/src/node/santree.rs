@@ -76,10 +76,11 @@ use rustls::ClientConfig;
 use serde::Serialize;
 
 use crate::core::shared::Shared;
-use crate::identity::Identity;
+use crate::identity::{parse_fingerprint, Identity};
 use crate::ipc::deadline::Deadline;
 use crate::ipc::door::{Conn, Peer};
 use crate::ipc::rpc::{error_line, line_of, ApiError, Body, ErrorCode, Response};
+use crate::line::talk;
 use crate::link::tls::{self, Tls};
 use crate::link::wire::Policy;
 use crate::link::LinkState;
@@ -159,7 +160,17 @@ pub fn dial(
             "the session host at {address} did not answer in time"
         )));
     }
-    Tls::client(sock, config, SERVER_NAME, deadline.timeout(within)).map_err(|e| {
+    prove(sock, address, config, deadline.timeout(within))
+}
+
+/// Both keys, over a connection that is there.
+fn prove(
+    sock: Sock,
+    address: &str,
+    config: Arc<ClientConfig>,
+    within: Duration,
+) -> Result<Tls, ApiError> {
+    Tls::client(sock, config, SERVER_NAME, within).map_err(|e| {
         if tls::pin_refused(&e) {
             ApiError::new(
                 ErrorCode::HostKeyChanged,
@@ -198,17 +209,24 @@ impl Ctx {
         Ok(c)
     }
 
-    /// The checks, then the dial (module doc).
+    /// The checks, then a talk over the line to the home (crate::line) where
+    /// one is up, else the dial (module doc).
     fn open(&self) -> Result<(String, Tls), ApiError> {
         let (keys, _) = self.shared.link.keys();
         let state = self.shared.link.status().and_then(|l| l.state);
         let (address, key) = admit(keys.paired(), state, &self.shared.settings.policy())?;
-        let tls = dial(
-            &self.shared.link.dialer(),
-            &address,
-            self.config_for(&key)?,
-            DIAL,
-        )?;
+        let config = self.config_for(&key)?;
+        let home = keys.pin.and_then(|pin| parse_fingerprint(&pin).ok());
+        let talk = home.and_then(|pin| self.shared.link.line.talk(&pin, talk::SESSIONS));
+        if let Some(talk) = talk {
+            match prove(Sock::Line(talk), &address, config.clone(), DIAL) {
+                Err(e) if e.code != ErrorCode::HostKeyChanged => {
+                    tracing::info!(why = %e.msg, "santree: not over the line");
+                }
+                over => return over.map(|tls| (address, tls)),
+            }
+        }
+        let tls = dial(&self.shared.link.dialer(), &address, config, DIAL)?;
         Ok((address, tls))
     }
 }

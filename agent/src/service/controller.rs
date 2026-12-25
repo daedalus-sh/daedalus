@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result};
 
-use crate::controller::{link, metrics_page, rotation, session_host};
+use crate::controller::{line, link, metrics_page, rotation, session_host};
 use crate::core::config::Config;
 use crate::core::paths;
 use crate::core::shared::{ControllerParts, Shared};
@@ -105,9 +105,32 @@ fn listen_for_machines(
     link::listen_with(addr, Arc::clone(&c.keys), Arc::clone(registry)).map(Some)
 }
 
+/// The home's direct lines (controller/line.rs), on the same port as the
+/// machines' listener. None where the config keeps them off; never a reason
+/// not to start.
+fn lines(cfg: &Config, shared: &Shared, listener: Option<&link::Listener>) -> Option<line::Open> {
+    if cfg.controller.line == Some(false) {
+        tracing::info!("[controller] line = false: no direct lines");
+        return None;
+    }
+    let (listener, controller) = (listener?, shared.controller.as_ref()?);
+    let opened = line::HomeLine::open(line::Place {
+        keys: Arc::clone(&controller.keys),
+        registry: Arc::downgrade(controller.nodes.as_ref()?),
+        server: crate::meeting::Server::ours(),
+        dir: paths::data_dir(),
+        port: listener.local_addr.port(),
+    });
+    opened
+        .map_err(|e| tracing::error!(error = format!("{e:#}"), "no direct lines"))
+        .ok()
+}
+
 /// The controller's doors, open while held, closed in this order: the
-/// machines' listener, the metrics page, the edge's socket, the web UI.
+/// direct lines, the machines' listener, the metrics page, the edge's
+/// socket, the web UI.
 pub struct ControllerDoors {
+    _lines: Option<line::Open>,
     _listener: Option<link::Listener>,
     _metrics: Option<metrics_page::Page>,
     _edge: Option<crate::os::LocalSocket>,
@@ -135,6 +158,7 @@ impl ControllerDoors {
     ) -> Result<Self> {
         let role = shared.role;
         let listener = listen_for_machines(listen, shared)?;
+        let lines = lines(cfg, shared, listener.as_ref());
         let edge =
             std::env::var_os("DAEDALUS_EDGE_SOCKET").and_then(|path| {
                 match super::edge::open(std::path::Path::new(&path)) {
@@ -224,6 +248,7 @@ impl ControllerDoors {
             }
         }
         Ok(Self {
+            _lines: lines,
             _listener: listener,
             _metrics: metrics,
             _edge: edge,
