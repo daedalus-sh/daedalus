@@ -4,13 +4,16 @@
 use super::state::{nothing, Made};
 use super::*;
 use crate::node::checks::Layer;
+use crate::orders::step;
 use serde_json::{json, Value};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
 
-/// The runner as the orders ask it, in a process of its own.
+/// The runner as the orders ask it, in a process of its own: for the tests of
+/// the line alone, and built where those are.
+#[cfg(all(feature = "controller", not(windows)))]
 pub(crate) mod alone;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -81,6 +84,29 @@ struct World {
     /// The step the power goes at, and whether that step is done first.
     cut: Option<(usize, bool)>,
     step: usize,
+}
+
+impl World {
+    /// As it is on the disk of a machine whose power goes now.
+    fn begun(&self) {
+        step();
+        if let Some(name) = &self.making {
+            // Podman was making it: it holds the name.
+            let mut half = serde_json::to_value(self).unwrap();
+            half["half_made"].as_array_mut().unwrap().push(json!(name));
+            self.write(&half);
+            step();
+            self.keep();
+        }
+    }
+    fn keep(&self) {
+        self.write(&serde_json::to_value(self).unwrap());
+        step();
+    }
+    fn write(&self, what: &Value) {
+        let file = self.file.as_ref().unwrap();
+        write_atomic(file, what.to_string().as_bytes(), Access::Private).unwrap();
+    }
 }
 
 struct Cut;

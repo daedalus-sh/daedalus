@@ -3,30 +3,6 @@
 
 use super::*;
 use crate::node::orders::Runs;
-use crate::orders::step;
-
-impl World {
-    /// As it is on the disk of a machine whose power goes now.
-    pub(super) fn begun(&self) {
-        step();
-        if let Some(name) = &self.making {
-            // Podman was making it: it holds the name.
-            let mut half = serde_json::to_value(self).unwrap();
-            half["half_made"].as_array_mut().unwrap().push(json!(name));
-            self.write(&half);
-            step();
-            self.keep();
-        }
-    }
-    pub(super) fn keep(&self) {
-        self.write(&serde_json::to_value(self).unwrap());
-        step();
-    }
-    fn write(&self, what: &Value) {
-        let file = self.file.as_ref().unwrap();
-        write_atomic(file, what.to_string().as_bytes(), Access::Private).unwrap();
-    }
-}
 
 #[derive(Clone)]
 pub(crate) struct Alone {
