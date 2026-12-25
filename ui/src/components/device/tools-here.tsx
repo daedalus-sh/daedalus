@@ -2,9 +2,9 @@ import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
 import type { ToolState } from '../../host/controller/generated'
 import { copySays } from '../../lib/tools'
+import type { Here } from '../this-computer/use-computer'
 import { Button } from '../ui/button'
 import { Details, Field, Fold, type LineRow, Lines } from './kit'
-import type { Here } from '../this-computer/use-computer'
 import type { View } from './view'
 
 // The tools of the home's list, as this one computer has them. Which file a tool is can be said only

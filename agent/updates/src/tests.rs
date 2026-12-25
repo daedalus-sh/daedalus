@@ -1035,7 +1035,7 @@ fn engine_failed_committed_build_never_activates() {
     assert!(!f
         .log
         .iter()
-        .any(|e| matches!(e, Effect::Watchdog(_) | Effect::Push { .. })));
+        .any(|e| matches!(e, Effect::Watchdog(_) | Effect::Push)));
 }
 
 #[test]
