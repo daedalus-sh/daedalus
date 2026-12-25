@@ -142,6 +142,8 @@ with subtest("the window closed and the power cut after the owner: nobody is ask
     desk.succeed("cp /home/ana/browser/passkeys.json /tmp/keys && rm -rf /home/ana/browser2 && "
                  "install -d -o ana /home/ana/browser2 && install -o ana /tmp/keys /home/ana/browser2/passkeys.json")
     browse("back", profile="browser2")
+    # It is one reader with one count: a copy that lags is refused as a stolen one.
+    desk.succeed("cp /home/ana/browser2/passkeys.json /home/ana/browser/passkeys.json")
 
 with subtest("no network when the app is picked: said, and it goes on when it is back"):
     desk.block()

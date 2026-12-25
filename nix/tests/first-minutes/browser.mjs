@@ -74,6 +74,7 @@ const STEPS = {
     const page = await open(`${HOME}/access/sign-in`)
     await page.getByRole('button', { name: /passkey/ }).click()
     await page.waitForURL('**/start')
+    await page.keep()
   },
   async pick(app) {
     const page = await open(START)
@@ -90,7 +91,7 @@ const STEPS = {
     const page = await open(HOME)
     await page.getByRole('link', { name: 'First apps and your phone' }).click()
     await page.waitForURL('**/start')
-    await page.getByText('On your phone').waitFor()
+    await page.getByText('On your phone', { exact: true }).waitFor()
   },
   /** Waits for Open, presses it, and says what the app shows. */
   async open(app) {

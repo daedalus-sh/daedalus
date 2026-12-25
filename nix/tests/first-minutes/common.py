@@ -66,7 +66,13 @@ def phone(name="Ana's phone", machine=None, home=None):
         "--property=StandardOutput=file:/tmp/phone --property=StandardError=journal sh -c "
         + shlex.quote(f"tail -f /dev/null | phone {shlex.quote(code)} {shlex.quote(name)}")
     )
-    other.wait_until_succeeds("test -s /tmp/phone", timeout=90)
+    try:
+        other.wait_until_succeeds("test -s /tmp/phone", timeout=60)
+    except Exception:
+        # The page says itself where it stopped once its time is over.
+        print("MEETING", desk.execute(f"sleep 40; journalctl -u code --no-pager | tail -n 60; tail -n 60 /var/lib/{AGENT}/logs/agent.log*")[1])
+        print("MEETING", other.execute("journalctl -u phone --no-pager | tail; ip -4 -o addr; ss -tnp")[1])
+        raise
     desk.wait_until_fails("systemctl is-active code", timeout=60)
     return json.loads(other.succeed("cat /tmp/phone"))
 
