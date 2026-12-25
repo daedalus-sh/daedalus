@@ -916,7 +916,8 @@ with every change under `agent/src` meant to ship.
 ## Releasing
 
 Bump `version` in `Cargo.toml` and `app/Cargo.toml`, give the release a name
-no release had (`release` in `names/names.json`), run `agent/gate.sh gen` (the app's
+no release had (`release` in `names/names.json`, and `MARKETING_VERSION` in
+`ios/Config/Shared.xcconfig`; the `names` check compares them), run `agent/gate.sh gen` (the app's
 generated `constants.ts` carries the version) and `agent/gate.sh`, which also
 moves `session-host/interop/Cargo.lock` to it; commit them all, tag
 `agent-v<version>` on a commit on `main`, push the tag.
