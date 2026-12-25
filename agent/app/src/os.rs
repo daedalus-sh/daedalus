@@ -43,9 +43,8 @@ pub fn open_home(url: &str) {
 
 /// `http://photos.localhost`, its first page only.
 fn is_app(url: &str) -> bool {
-    tauri::Url::parse(url).is_ok_and(|u| {
-        is_local(&u) && (u.path(), u.query(), u.fragment()) == ("/", None, None)
-    })
+    tauri::Url::parse(url)
+        .is_ok_and(|u| is_local(&u) && (u.path(), u.query(), u.fragment()) == ("/", None, None))
 }
 
 /// A page of this computer's own front.

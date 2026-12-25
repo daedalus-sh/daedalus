@@ -387,9 +387,11 @@ fn serve_connection(
             if welcome.state == NodeState::Approved {
                 welcome.jobs = registry.jobs_at(&served.fingerprint);
             }
-            // The site is served over https, whatever a test calls it.
+            // Where the home's pages are. Those of a home without a domain open
+            // on each computer among its apps, under a name of its own there.
             welcome.app_url = std::env::var("DAEDALUS_WEB_HOST")
                 .ok()
+                .filter(|h| !h.ends_with(".localhost"))
                 .map(|h| format!("https://{h}"));
             let ours = keys.served(&served.fingerprint);
             if let (true, Some(ours)) = (grant.waits(), ours) {
@@ -438,9 +440,12 @@ fn serve_connection(
     tracing::info!(%peer, node = %id, why, "link: machine left");
 }
 
-/// One request from a phone of the home to an app of it.
+/// One request from a phone of the home to an app of it, or from one that is
+/// about to join: its owner said yes, and it may ask for its way in alone.
 fn visit(mut tls: Tls, id: u64, slot: PreauthSlot, registry: &Arc<Registry>, key: &[u8; 32]) {
-    let may = |registry: &Registry| registry.may_speak(key) || registry.grants.phone(key);
+    let member = |registry: &Registry| registry.may_speak(key) || registry.grants.phone(key);
+    let joins = !member(registry);
+    let may = |registry: &Registry| member(registry) || registry.phone_joins(key);
     if !may(registry) {
         let no = ApiError::new(ErrorCode::Forbidden, "this phone is not in your home");
         return refuse(&mut tls, Some(id), no);
@@ -466,7 +471,7 @@ fn visit(mut tls: Tls, id: u64, slot: PreauthSlot, registry: &Arc<Registry>, key
                 }
             }
         });
-        line.phone(Sock::Tls(stream.clone()));
+        line.phone(Sock::Tls(stream.clone()), joins);
         over.store(true, Ordering::Release);
         watch.thread().unpark();
     });

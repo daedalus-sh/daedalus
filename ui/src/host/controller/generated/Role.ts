@@ -13,6 +13,11 @@ settings: boolean,
  */
 link: boolean, 
 /**
+ * What a computer of a home does: its apps, their front, the model
+ * servers, the runners. A server nix built has those from nix.
+ */
+works: boolean, 
+/**
  * Look for, and (per `updates`) install, newer releases.
  */
 self_update: boolean, 

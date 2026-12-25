@@ -457,7 +457,10 @@ impl Gate {
             let Some(enrollment) = self.enrollment.as_ref() else {
                 return Ok(super::refuse(StatusCode::NOT_FOUND));
             };
-            if !self.secure || self.people().await.is_err() {
+            // Without https only what came by the front, which let nobody else in.
+            if !(self.secure || matches!(self.names, Names::Local(_)))
+                || self.people().await.is_err()
+            {
                 return Ok(unavailable());
             }
             return Ok(enrollment.handle(parts, body).await);

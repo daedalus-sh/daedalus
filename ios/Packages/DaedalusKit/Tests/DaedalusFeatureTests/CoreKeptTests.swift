@@ -101,6 +101,8 @@ struct CoreTroubleTests {
     @Test func eachReasonIsItsOwn() {
         #expect(Trouble.of(online: false, handshakeAgo: 1, networkAge: 100) == .offline)
         #expect(Trouble.of(online: true, handshakeAgo: nil, networkAge: 100) == .tunnel)
+        #expect(Trouble.of(online: true, tunnelled: false, handshakeAgo: nil, networkAge: 100) == .wifi)
+        #expect(Trouble.of(online: false, tunnelled: false, handshakeAgo: nil, networkAge: 100) == .offline)
         #expect(Trouble.of(online: true, handshakeAgo: 200, networkAge: 1000) == .tunnel)
         #expect(Trouble.of(online: true, handshakeAgo: 60, networkAge: 1000) == .server)
         #expect(Trouble.of(online: true, handshakeAgo: 60, networkAge: 10) == .tunnel, "a session from the network before")

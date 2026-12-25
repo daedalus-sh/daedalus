@@ -3,23 +3,26 @@
 //! compare and nobody to approve it again.
 //!
 //! The talk is the core's own (`room::join`), on a thread that asks for one
-//! request at a time; Swift sends each and hands its answer back.
-use super::pair::{handle, input, start};
+//! request at a time; Swift sends each and hands its answer back. A home without
+//! a domain is then joined here too, over its link (joining/link.rs).
+use super::pair::{done, handle, input, start};
 use super::*;
 use anyhow::{ensure, Context, Result};
-use daedalus_core::joining::{device_name, talk::Talk, Ticket};
+use daedalus_core::joining::{device_name, link, over_the_link, talk::Talk, Ticket};
 use daedalus_core::meeting::{
     code::Code,
     room::{self, No, LEAVE},
     talk::{Answer, Me, SaidNo, System, Whose},
 };
+use daedalus_core::net::Dialer;
 use serde::Deserialize;
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::time::Duration;
 
 const REFUSED: &str = "no such meeting";
-/// The core only computes between two requests.
-const PROMPT: Duration = Duration::from_secs(10);
+/// The core only computes between two requests, but for the last: it may call
+/// the home itself.
+const PROMPT: Duration = link::WITHIN.saturating_add(Duration::from_secs(20));
 
 /// What the thread needs next, or how it came out.
 enum Step {
@@ -84,7 +87,9 @@ fn talk(
         .context("that is not a home, or it needs an update")?;
     let pin: [u8; 32] = daedalus_core::identity::digest(&meeting.met.card.key.0);
     let ticket = Ticket::shared(&home.address, pin, meeting.met.secret())?;
-    steps.send(Step::Met(meeting.met.card.name.clone()))?;
+    let near = home.direct.first().cloned();
+    let called = meeting.met.card.name.clone();
+    steps.send(Step::Met(called.clone()))?;
     let mine = person
         .recv_timeout(meeting.met.left())
         .context("nobody answered here: scan a new code")?;
@@ -96,6 +101,16 @@ fn talk(
         Err(e) if e.is::<SaidNo>() || e.downcast_ref() == Some(&No::Left) => return Err(e),
         // The last answer can be lost: the home decides at the claim.
         _ => {}
+    }
+    if over_the_link(&ticket.app) {
+        let (app, near) = (
+            ticket.app.clone(),
+            near.context("that home has no address")?,
+        );
+        let joined = link::join(&Dialer::Direct, &near, ticket, id, name)?;
+        return Ok(
+            json!({"handle": handle(), "app": app, "home": called, "done": done(&joined, &near, None)}),
+        );
     }
     Ok(start(Talk::with(ticket, id, name, true)?))
 }

@@ -108,6 +108,11 @@ impl Gate {
         };
         let id = field(&form, "id");
         match path {
+            "phones/add" if !self.secure => Ok(fail(
+                StatusCode::CONFLICT,
+                "code",
+                "Scan your home's code with the phone.",
+            )),
             "phones/add" => {
                 let Some(level) = level else {
                     return Ok(choose());

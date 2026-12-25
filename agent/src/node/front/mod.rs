@@ -84,6 +84,8 @@ const HEAD: Duration = Duration::from_secs(10);
 const VISITS: usize = 256;
 const EACH: usize = 64;
 const REFUSED: usize = 16;
+/// Where a phone joins, below the home's name (daedalus_core::joining).
+const JOIN: &str = "/api/device/pair/";
 /// What comes before a path in `App::at`, for one that answers on a socket.
 const SOCKET: &str = "unix:";
 /// The ports of apps on the home network.
@@ -221,6 +223,9 @@ enum Came<'a> {
     /// From a phone of the home, whose key was proved: the other computers' apps, and
     /// the way to them.
     Phone(&'a [Elsewhere], Away<'a>),
+    /// From a phone on its way in, whose key was proved and whose owner said
+    /// yes: to the home's pages, for the join and nothing else.
+    Joining,
     /// To the port this app has on the home network.
     Network(IpAddr, String),
 }
@@ -393,13 +398,18 @@ impl Front {
         self.serve(sock, Came::Phone(there, away));
     }
 
+    /// The same before it is in.
+    pub fn joining(&self, sock: Sock) {
+        self.serve(sock, Came::Joining);
+    }
+
     /// One connection, to its end.
     fn serve(&self, sock: Sock, came: Came) {
         // A stranger's connections are counted apart: many of them keep
         // nobody else out. What refuses them is `decide`.
         let known = match &came {
             Came::Here { caller, .. } => peer_allowed(caller.as_ref(), &(self.ways.allowed)()),
-            Came::Line(_) | Came::Phone(..) | Came::Network(..) => true,
+            Came::Line(_) | Came::Phone(..) | Came::Joining | Came::Network(..) => true,
         };
         let slot = match known {
             true => Slot::take(&self.open, VISITS),
@@ -454,11 +464,14 @@ impl Front {
             };
             let home = now.home.iter().find(|h| h.id == label);
             let found = match came {
-                Came::Here { .. } | Came::Phone(..) if home.is_some() => {
+                // What it asks for is looked at here, before any app is.
+                Came::Joining if !head.first[1].starts_with(JOIN) => Found::Nothing,
+                Came::Here { .. } | Came::Phone(..) | Came::Joining if home.is_some() => {
                     home.map_or(Found::Nothing, |h| Found::Here(h.clone()))
                 }
                 Came::Here { .. } => names::find(&label, &now.here, &now.kept.there),
                 Came::Phone(there, _) => names::find(&label, &now.here, there),
+                Came::Joining => Found::Nothing,
                 Came::Line(app) | Came::Network(_, app) => own(app),
             };
             let on = match &found {
@@ -482,7 +495,7 @@ impl Front {
                     port: *port,
                 },
             ),
-            Came::Phone(..) => (
+            Came::Phone(..) | Came::Joining => (
                 From::Line,
                 Named::App {
                     label: &label,

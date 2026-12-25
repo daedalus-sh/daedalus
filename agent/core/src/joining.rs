@@ -16,6 +16,7 @@
 //! messages grants anything: the invitation does, after the owner's password.
 //! `peer` is the WireGuard key of the tunnel the device wants, or null: it
 //! then joins for the box's own network. talk.rs is the device's side, whole.
+pub mod link;
 pub mod talk;
 
 use crate::{
@@ -87,6 +88,15 @@ fn origin(app: &str) -> bool {
         })
 }
 
+/// The pages of a home without a domain, `http://<name>.localhost`. No address
+/// to send anything to: they are reached over the link, by the home's key.
+pub fn over_the_link(app: &str) -> bool {
+    app.strip_prefix("http://")
+        .map(|host| host.split_once(':').map_or(host, |(name, _)| name))
+        .and_then(|name| name.strip_suffix(".localhost"))
+        .is_some_and(|n| !n.is_empty() && n.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-'))
+}
+
 impl Ticket {
     pub fn new(app: &str, controller: &Identity) -> Result<Self> {
         ensure!(origin(app), "not an https origin");
@@ -101,7 +111,7 @@ impl Ticket {
     /// The ticket two computers already share after meeting by a code
     /// (`meeting::talk::Met::secret`): it was never written down.
     pub fn shared(app: &str, pin: [u8; 32], secret: Zeroizing<[u8; 32]>) -> Result<Self> {
-        ensure!(origin(app), "not an https origin");
+        ensure!(origin(app) || over_the_link(app), "not an https origin");
         Ok(Self {
             app: app.into(),
             pin,

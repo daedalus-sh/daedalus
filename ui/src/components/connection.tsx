@@ -30,6 +30,11 @@ function troubleWords(trouble: Trouble | null): Words {
         title: 'Your home cannot be reached from here',
         doing: 'Daedalus keeps trying the way home.',
       }
+    case 'wifi':
+      return {
+        title: 'Your home cannot be reached from here',
+        doing: 'It answers on its own Wi-Fi, while its computer is awake. Daedalus keeps trying.',
+      }
     case 'removed':
       return {
         title: `${thisDevice()} was removed`,

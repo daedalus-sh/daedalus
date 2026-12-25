@@ -192,8 +192,11 @@ impl Visits {
     }
 
     /// A phone's request, to its end: found, checked and answered here, as a
-    /// computer's own front does.
-    pub fn phone(&self, visitor: Sock, line: &HomeLine, registry: &Registry) {
+    /// computer's own front does. One that `joins` finds its way in alone.
+    pub fn phone(&self, visitor: Sock, joins: bool, line: &HomeLine, registry: &Registry) {
+        if joins {
+            return self.front.joining(visitor);
+        }
         let away = |app: &Elsewhere| {
             let ask = Ask {
                 app: app.id.clone(),

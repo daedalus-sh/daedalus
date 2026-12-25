@@ -342,7 +342,7 @@ async fn a_device_asks_at_the_pages_door_and_its_level_decides() -> Result<()> {
     use super::super::tests::{self as page, HOST, REQUEST_ID};
     use sha2::{Digest, Sha256};
     let Some(f) = fixture()? else { return Ok(()) };
-    let mut at = page::fixture("device", ORIGIN);
+    let mut at = page::fixture("device", "https://controller.invalid");
     Arc::get_mut(&mut at.web).unwrap().access = f.gate.clone();
     let mut tokens = Vec::new();
     for (level, letter) in [("look", "l"), ("act", "a")] {

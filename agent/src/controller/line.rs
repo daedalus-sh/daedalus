@@ -378,11 +378,11 @@ impl HomeLine {
     }
 
     /// A request from a phone (link/accept.rs), to its end.
-    pub fn phone(&self, visitor: Sock) {
+    pub fn phone(&self, visitor: Sock, joins: bool) {
         let Some(registry) = self.place.registry.upgrade() else {
             return;
         };
-        self.place.visits.phone(visitor, self, &registry);
+        self.place.visits.phone(visitor, joins, self, &registry);
     }
 
     /// Where the computer with this key said it is reached.

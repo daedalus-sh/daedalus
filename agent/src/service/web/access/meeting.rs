@@ -191,12 +191,14 @@ impl Gate {
             level,
         };
         let (origin, first) = (origin, enrollment.clone());
+        let (theirs, over) = (registry.clone(), registry.clone());
         let ticket = Arc::new(Mutex::new(None));
         let made = ticket.clone();
         Ok(Yes {
             before: Box::new(move |card, secret| {
                 let id = first.expect_met(&origin, session, whom, card.key.0, secret)?;
                 *made.lock().unwrap() = Some(id);
+                theirs.expect_phone(card.key.0, true);
                 Ok(())
             }),
             after: Box::new(move |card, heard| {
@@ -204,6 +206,7 @@ impl Gate {
                     tracing::warn!(name = %card.name, person = %user, "a phone joined by a code");
                 } else if let Some(id) = ticket.lock().unwrap().take() {
                     enrollment.decline(&session, &id);
+                    over.expect_phone(card.key.0, false);
                 }
                 Ok(())
             }),

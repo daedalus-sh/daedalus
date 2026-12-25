@@ -128,6 +128,7 @@ final class Box: PageBox {
         guard let handle = step.handle, let app = step.app else {
             throw BoxError.server("That code could not be read.")
         }
+        // A home without a domain is joined by now, and there is nothing left to send.
         defer { NodeCore.cancelJoin(handle) }
         while let send = step.send {
             let request = try Joining.request(app: app, path: send.path, body: send.body)
@@ -139,7 +140,8 @@ final class Box: PageBox {
             throw BoxError.server(step.declined == true
                 ? "The owner declined it." : "Your home did not finish. Show a new code and scan it.")
         }
-        let profile = Pairing(app: app, boxName: URL(string: app)?.host() ?? link.host, nodeID: done.identity.nodeID, token: done.token,
+        let name = step.home ?? URL(string: app)?.host() ?? link.host
+        let profile = Pairing(app: app, boxName: name, nodeID: done.identity.nodeID, token: done.token,
                               wireguard: done.wireguard, controller: .init(pin: done.pin, address: done.address),
                               site: done.site)
         guard Keychain.save(done.identity, account: Keychain.device), Keychain.save(profile, account: Keychain.pairing)
@@ -344,10 +346,10 @@ final class Box: PageBox {
         } catch BoxError.unreachable(let why) {
             guard !suspended else { throw BoxError.closed }
             unreachable = why
-            let trouble = Trouble.of(online: online, handshakeAgo: await NodeCore.status()?.tunnel?.handshakeAgoSecs,
+            let trouble = Trouble.of(online: online, tunnelled: pairing.wireguard != nil, handshakeAgo: await NodeCore.status()?.tunnel?.handshakeAgoSecs,
                                      networkAge: Date.now.timeIntervalSince(networkSince))
             // A tunnel that leads nowhere is made again for the next question.
-            if trouble == .tunnel, used === session { await close() }
+            if trouble == .tunnel || trouble == .wifi, used === session { await close() }
             throw BoxError.away(trouble)
         }
     }
@@ -402,9 +404,8 @@ final class Box: PageBox {
             hello: .init(hostname: facts.name, os: facts.os, arch: facts.arch, agentVersion: facts.version,
                          model: facts.model, osName: facts.os == "ipados" ? "iPadOS" : "iOS",
                          osVersion: facts.osVersion))
-        guard let tunnel = pairing.wireguard else { throw BoxError.notPaired }
         let started = try await NodeCore.start(
-            CoreConfig(wireguard: tunnel, proxyPort: app.port ?? 443, node: node))
+            CoreConfig(wireguard: pairing.wireguard, proxyPort: app.port ?? (app.scheme == "http" ? 80 : 443), node: node))
         apps = started.apps
         return try Self.session(through: started.proxy)
     }
