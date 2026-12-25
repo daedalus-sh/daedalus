@@ -175,19 +175,21 @@ let
   # What starts a service, and what starts at a sign-in: by the whole name, as
   # it may be called otherwise than the service. The timer NixOS writes for a
   # service's `startAt` is as much whose the service is: left out.
-  hasOwn =
-    kind: name: kind != "timer" || (config.systemd.services.${name}.startAt or [ ]) == [ ];
-  starters = lib.concatMapAttrs (
-    kind: option:
-    lib.mapAttrs' (name: lib.nameValuePair "${name}.${kind}") (
-      lib.filterAttrs (name: _: hasOwn kind name) (owners (_: true) option)
-    )
-  ) {
-    socket = options.systemd.sockets or { };
-    timer = options.systemd.timers or { };
-    path = options.systemd.paths or { };
-    service = options.systemd.user.services or { };
-  };
+  hasOwn = kind: name: kind != "timer" || (config.systemd.services.${name}.startAt or [ ]) == [ ];
+  starters =
+    lib.concatMapAttrs
+      (
+        kind: option:
+        lib.mapAttrs' (name: lib.nameValuePair "${name}.${kind}") (
+          lib.filterAttrs (name: _: hasOwn kind name) (owners (_: true) option)
+        )
+      )
+      {
+        socket = options.systemd.sockets or { };
+        timer = options.systemd.timers or { };
+        path = options.systemd.paths or { };
+        service = options.systemd.user.services or { };
+      };
   # An operating-system service one module switches on is that module's.
   switchedOn =
     name:
