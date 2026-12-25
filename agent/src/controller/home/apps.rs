@@ -38,8 +38,10 @@ const MANIFESTS: [&str; 3] = [
     include_str!("../../../../nix/modules/myspeed/module.json"),
 ];
 
-/// After something went wrong, it is tried again by itself this often.
+/// After something went wrong it is tried again by itself: soon, and each time
+/// later, since a try may download the app anew.
 const AGAIN: Duration = Duration::from_secs(60);
+const SELDOM: Duration = Duration::from_secs(15 * 60);
 const LOOK: Duration = Duration::from_secs(1);
 /// What a reading of the computer is good for, while a page asks every second.
 const FRESH: Duration = Duration::from_secs(10);
@@ -71,6 +73,8 @@ pub struct OwnHome {
     /// This computer, by name.
     pub computer: String,
     pub mac: bool,
+    /// NixOS makes it: its apps open on the computers and phones of the home.
+    pub server: bool,
     /// Why no app can run here, and what to do.
     pub stops: Option<String>,
     /// What it does right now, for the apps that are coming.
@@ -233,6 +237,29 @@ fn plan(timezone: String, ids: &BTreeSet<String>) -> Result<Plan> {
 
 // ── bringing them ─────────────────────────────────────────────────────────
 
+/// When the next try is due.
+pub struct Tries {
+    next: Instant,
+    wait: Duration,
+}
+impl Tries {
+    /// Now.
+    pub fn due() -> Self {
+        Self {
+            next: Instant::now(),
+            wait: AGAIN,
+        }
+    }
+    pub fn is_due(&self) -> bool {
+        Instant::now() >= self.next
+    }
+    /// One was made.
+    pub fn made(&mut self) {
+        self.next = Instant::now() + self.wait;
+        self.wait = (self.wait * 2).min(SELDOM);
+    }
+}
+
 /// What the thread knows beside what is on the disk.
 #[derive(Default)]
 struct Bringing {
@@ -255,19 +282,18 @@ pub fn keep(shared: &Arc<Shared>, stop: &Shutdown) -> Result<()> {
     std::thread::Builder::new()
         .name("first-apps".into())
         .spawn(move || {
-            let mut next = Instant::now();
+            let mut tries = Tries::due();
             while !stop.wait(LOOK) {
                 let mut b = BRINGING.lock_ok();
                 if std::mem::take(&mut b.now) {
-                    next = Instant::now();
+                    tries = Tries::due();
                 }
-                let due = Instant::now() >= next;
-                match step(&shared, &mut b, due) {
-                    Ok(true) => next = Instant::now() + AGAIN,
+                match step(&shared, &mut b, tries.is_due()) {
+                    Ok(true) => tries.made(),
                     Ok(false) => {}
                     Err(why) => {
                         b.problem = Some(format!("{why:#}"));
-                        next = Instant::now() + AGAIN;
+                        tries.made();
                     }
                 }
             }
@@ -356,38 +382,81 @@ fn unfit(s: &Starter, name: &str, here: &Here, download: u64, kept: u64) -> Opti
 
 /// The home, for its page.
 pub fn own(shared: &Shared) -> Result<OwnHome> {
-    let here = this_computer();
     let wanted = picked(&site())?;
     let report = shared.containers.get().unwrap_or_default();
     let opens = shared.front.report().apps;
-    let problem = {
-        let b = BRINGING.lock_ok();
-        b.problem.clone().or_else(|| report.problem.clone())
-    };
-    let kept = wanted.iter().filter_map(|id| known(id));
+    let problem = BRINGING.lock_ok().problem.clone();
+    let runs = report
+        .apps
+        .iter()
+        .filter(|a| a.runs.iter().all(|r| r.running) && a.addresses.iter().all(|x| x.answers));
+    let runs: BTreeSet<_> = runs.map(|a| a.id.clone()).collect();
+    Ok(page(Stand {
+        wanted,
+        runs,
+        doing: report.doing,
+        problem: problem.or(report.problem),
+        stops: checks::stops(Entry::Apps),
+        server: false,
+        address: &|id| {
+            let found = opens.iter().find(|o| o.id == id && o.computer.is_none());
+            found.and_then(|o| o.address.clone())
+        },
+    }))
+}
+
+/// How the apps of a server without a domain stand (service/web/own_home/).
+pub struct Server {
+    pub wanted: BTreeSet<String>,
+    pub runs: BTreeSet<String>,
+    pub doing: Option<String>,
+    pub problem: Option<String>,
+}
+/// The same page, for a server that NixOS makes.
+pub fn on_server(of: Server) -> OwnHome {
+    page(Stand {
+        wanted: of.wanted,
+        runs: of.runs,
+        doing: of.doing,
+        problem: of.problem,
+        stops: None,
+        server: true,
+        address: &|id| Some(format!("http://{id}.localhost")),
+    })
+}
+
+/// Every app this offers first, by ID.
+pub fn ids() -> Vec<&'static str> {
+    starters().iter().map(|(s, _)| s.id.as_str()).collect()
+}
+
+struct Stand<'a> {
+    wanted: BTreeSet<String>,
+    runs: BTreeSet<String>,
+    doing: Option<String>,
+    problem: Option<String>,
+    stops: Option<String>,
+    server: bool,
+    address: &'a dyn Fn(&str) -> Option<String>,
+}
+fn page(of: Stand<'_>) -> OwnHome {
+    let here = this_computer();
+    let kept = of.wanted.iter().filter_map(|id| known(id));
     let kept: u64 = kept.map(|s| s.memory_mb * MB).sum();
     let architecture = architecture(&here);
     let apps = starters().iter().map(|(s, m)| {
         let name = m["name"].as_str().unwrap_or(&s.id).to_owned();
         let download = s.download.get(architecture).copied().unwrap_or_default();
-        let runs = report.apps.iter().any(|a| {
-            a.id == s.id
-                && a.runs.iter().all(|r| r.running)
-                && a.addresses.iter().all(|x| x.answers)
-        });
-        let stands = match (runs, wanted.contains(&s.id)) {
+        let stands = match (of.runs.contains(&s.id), of.wanted.contains(&s.id)) {
             (true, _) => Stands::Runs,
             (false, true) => Stands::Coming,
             (false, false) => Stands::Offered,
         };
-        let address = opens.iter().find(|o| o.id == s.id && o.computer.is_none());
         HomeApp {
-            address: address
-                .filter(|_| stands == Stands::Runs)
-                .and_then(|o| o.address.clone()),
+            address: (of.address)(&s.id).filter(|_| stands == Stands::Runs),
             problem: match stands {
                 Stands::Offered => unfit(s, &name, &here, download, kept),
-                Stands::Coming => problem.clone(),
+                Stands::Coming => of.problem.clone(),
                 Stands::Runs => None,
             },
             id: s.id.clone(),
@@ -398,13 +467,14 @@ pub fn own(shared: &Shared) -> Result<OwnHome> {
             stands,
         }
     });
-    Ok(OwnHome {
+    OwnHome {
         apps: apps.collect(),
-        doing: report.doing.clone(),
+        doing: of.doing,
         computer: hostname(),
         mac: cfg!(target_os = "macos"),
-        stops: checks::stops(Entry::Apps),
-    })
+        server: of.server,
+        stops: of.stops,
+    }
 }
 
 #[cfg(test)]

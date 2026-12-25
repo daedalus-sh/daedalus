@@ -87,7 +87,7 @@ const REFUSED: usize = 16;
 /// Where a phone joins, below the home's name (daedalus_core::joining).
 const JOIN: &str = "/api/device/pair/";
 /// What comes before a path in `App::at`, for one that answers on a socket.
-const SOCKET: &str = "unix:";
+pub const SOCKET: &str = "unix:";
 /// The ports of apps on the home network.
 const NETWORK: std::ops::Range<u16> = 8501..8600;
 

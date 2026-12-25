@@ -117,6 +117,29 @@ pub(super) enum Names {
     /// another computer of the home it may be `<name>--<computer>`. The front
     /// checked both; every such name is this computer to a browser.
     Local(String),
+    /// A server without a domain has both: a name of its own behind its proxy,
+    /// which only a computer that was told of it finds, and the one that every
+    /// computer and phone of the home has.
+    Both(Box<Names>, String),
+}
+/// How a request came.
+enum Way<'a> {
+    /// By the one name: its whole origin.
+    Named(&'a str),
+    /// By the front.
+    Front,
+}
+fn asked(headers: &HeaderMap) -> Option<&str> {
+    headers.get(header::HOST).and_then(|h| h.to_str().ok())
+}
+/// Whether the Host `asked` is `<own>.localhost` or `<own>--<computer>.localhost`.
+fn is_local(own: &str, asked: &str) -> bool {
+    let (name, port) = asked.split_once(':').unwrap_or((asked, "80"));
+    port.parse::<u16>().is_ok()
+        && local(name).is_some_and(|name| {
+            let rest = name.strip_prefix(own);
+            rest.is_some_and(|r| r.is_empty() || r.starts_with("--"))
+        })
 }
 impl Names {
     pub(super) fn new(scheme: &str, host: &str) -> Self {
@@ -128,20 +151,24 @@ impl Names {
             },
         }
     }
+    /// With the name that every computer of the home has for it as well.
+    pub(super) fn and_local(self, own: &str) -> Self {
+        Self::Both(Box::new(self), own.into())
+    }
     pub(super) fn host(&self, asked: Option<&HeaderValue>) -> bool {
-        let Some(asked) = asked.and_then(|h| h.to_str().ok()) else {
-            return false;
-        };
+        let said = asked.and_then(|h| h.to_str().ok());
+        said.is_some_and(|said| match self {
+            Self::One { host, .. } => host == said,
+            Self::Local(own) => is_local(own, said),
+            Self::Both(one, own) => is_local(own, said) || one.host(asked),
+        })
+    }
+    fn way(&self, headers: &HeaderMap) -> Way<'_> {
         match self {
-            Self::One { host, .. } => host == asked,
-            Self::Local(own) => {
-                let (name, port) = asked.split_once(':').unwrap_or((asked, "80"));
-                port.parse::<u16>().is_ok()
-                    && local(name).is_some_and(|name| {
-                        let rest = name.strip_prefix(own.as_str());
-                        rest.is_some_and(|r| r.is_empty() || r.starts_with("--"))
-                    })
-            }
+            Self::One { origin, .. } => Way::Named(origin),
+            Self::Local(_) => Way::Front,
+            Self::Both(_, own) if asked(headers).is_some_and(|h| is_local(own, h)) => Way::Front,
+            Self::Both(one, _) => one.way(headers),
         }
     }
     /// Whether the request says, once, that a page of this home sent it.
@@ -154,16 +181,25 @@ impl Names {
     }
     /// The origin of the page behind this request, whose Host was checked.
     pub(super) fn of(&self, headers: &HeaderMap) -> String {
-        match self {
-            Self::One { origin, .. } => origin.clone(),
-            Self::Local(_) => {
-                let host = headers.get(header::HOST).and_then(|h| h.to_str().ok());
-                format!("http://{}", host.unwrap_or_default())
-            }
+        match self.way(headers) {
+            Way::Named(origin) => origin.into(),
+            Way::Front => format!("http://{}", asked(headers).unwrap_or_default()),
         }
     }
-    fn secure(&self) -> bool {
+    /// Where a phone finds the pages, for one that joins from the page behind
+    /// this request.
+    pub(super) fn for_phones(&self, headers: &HeaderMap) -> String {
+        match self {
+            Self::Both(_, own) => format!("http://{own}.localhost"),
+            _ => self.of(headers),
+        }
+    }
+    /// Whether a phone finds the pages by their address alone.
+    fn found(&self) -> bool {
         matches!(self, Self::One { origin, .. } if origin.starts_with("https://"))
+    }
+    fn secure(&self, headers: &HeaderMap) -> bool {
+        matches!(self.way(headers), Way::Named(origin) if origin.starts_with("https://"))
     }
 }
 /// As a test says it: the whole origin.
@@ -181,7 +217,6 @@ pub(super) struct Gate {
     /// tries again, and answers 503 until it does.
     people: OnceCell<Arc<People>>,
     file: PathBuf,
-    secure: bool,
     names: Names,
     /// argon2 is memory-hard on purpose: two at a time.
     hashing: Semaphore,
@@ -305,7 +340,6 @@ impl Gate {
             people: OnceCell::new_with(people),
             file: PathBuf::new(),
             enrollment: None,
-            secure: names.secure(),
             names,
             hashing: Semaphore::new(2),
             failures: Mutex::default(),
@@ -313,8 +347,8 @@ impl Gate {
             registry: None,
         }
     }
-    fn cookie_name(&self) -> &'static str {
-        if self.secure {
+    fn cookie_name(&self, headers: &HeaderMap) -> &'static str {
+        if self.names.secure(headers) {
             COOKIE_SECURE
         } else {
             COOKIE_PLAIN
@@ -324,7 +358,7 @@ impl Gate {
     /// This request's token: exactly one cookie of our name, of our shape.
     /// Two (a cookie tossed in beside ours) is none.
     fn token(&self, headers: &HeaderMap) -> Option<Token> {
-        let name = self.cookie_name();
+        let name = self.cookie_name(headers);
         let mut found = None;
         for value in headers.get_all(header::COOKIE) {
             for pair in value.to_str().ok()?.split(';') {
@@ -458,9 +492,9 @@ impl Gate {
                 return Ok(super::refuse(StatusCode::NOT_FOUND));
             };
             // Without https only what came by the front, which let nobody else in.
-            if !(self.secure || matches!(self.names, Names::Local(_)))
-                || self.people().await.is_err()
-            {
+            let headers = &parts.headers;
+            let front = matches!(self.names.way(headers), Way::Front);
+            if !(self.names.secure(headers) || front) || self.people().await.is_err() {
                 return Ok(unavailable());
             }
             return Ok(enrollment.handle(parts, body).await);
@@ -529,7 +563,7 @@ impl Gate {
                     let done = blocking(move || people.sign_in_with_passkey(&answer, &page, now()))
                         .await?;
                     return match done {
-                        Ok((token, me)) => self.signed_in(&token, &me),
+                        Ok((token, me)) => self.signed_in(&parts.headers, &token, &me),
                         Err(refusal) => Ok(refused(&refusal)),
                     };
                 }
@@ -539,7 +573,7 @@ impl Gate {
                     .guess(&user, |_| true, move || people.sign_in(&name, &pass, now()))
                     .await?;
                 match outcome {
-                    Ok(Ok((token, me))) => self.signed_in(&token, &me),
+                    Ok(Ok((token, me))) => self.signed_in(&parts.headers, &token, &me),
                     Ok(Err(refusal)) => Ok(refused(&refusal)),
                     Err(res) => Ok(res),
                 }
@@ -567,7 +601,7 @@ impl Gate {
                 })
                 .await?;
                 match outcome {
-                    Ok((token, me)) => self.signed_in(&token, &me),
+                    Ok((token, me)) => self.signed_in(&parts.headers, &token, &me),
                     Err(refusal) => Ok(refused(&refusal)),
                 }
             }
@@ -580,7 +614,7 @@ impl Gate {
                 }
                 let mut res = reply(StatusCode::OK, &session(None, true));
                 res.headers_mut()
-                    .insert(header::SET_COOKIE, self.cookie(None)?);
+                    .insert(header::SET_COOKIE, self.cookie(&parts.headers, None)?);
                 Ok(res)
             }
             ("people/pocket-id" | "people/pocket-id/unlink", _, true) => {
@@ -842,15 +876,19 @@ impl Gate {
         *entry = (entry.0.saturating_add(1), now());
     }
 
-    fn cookie(&self, token: Option<&Token>) -> Result<HeaderValue> {
+    fn cookie(&self, headers: &HeaderMap, token: Option<&Token>) -> Result<HeaderValue> {
         let (value, age) = match token {
             Some(t) => (t.as_str(), TIMING.max),
             None => ("", 0),
         };
-        let secure = if self.secure { "; Secure" } else { "" };
+        let secure = if self.names.secure(headers) {
+            "; Secure"
+        } else {
+            ""
+        };
         Ok(HeaderValue::from_str(&format!(
             "{}={value}; Path=/; Max-Age={age}; HttpOnly{secure}; SameSite=Strict",
-            self.cookie_name()
+            self.cookie_name(headers)
         ))?)
     }
     /// The panel's "Sign out" (its rail menu, Profile and the palette link
@@ -870,13 +908,18 @@ impl Gate {
             .header(header::CACHE_CONTROL, "no-store")
             .body(full(""))?;
         res.headers_mut()
-            .insert(header::SET_COOKIE, self.cookie(None)?);
+            .insert(header::SET_COOKIE, self.cookie(headers, None)?);
         Ok(res)
     }
-    fn signed_in(&self, token: &Token, me: &Principal) -> Result<Response<Body>> {
+    fn signed_in(
+        &self,
+        headers: &HeaderMap,
+        token: &Token,
+        me: &Principal,
+    ) -> Result<Response<Body>> {
         let mut res = reply(StatusCode::OK, &session(Some(me), true));
         res.headers_mut()
-            .insert(header::SET_COOKIE, self.cookie(Some(token))?);
+            .insert(header::SET_COOKIE, self.cookie(headers, Some(token))?);
         Ok(res)
     }
 }

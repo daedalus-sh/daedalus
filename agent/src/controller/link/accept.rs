@@ -389,9 +389,11 @@ fn serve_connection(
             }
             // Where the home's pages are. Those of a home without a domain open
             // on each computer among its apps, under a name of its own there.
+            let own =
+                |h: &String| !h.ends_with(".localhost") && !crate::controller::home::no_domain();
             welcome.app_url = std::env::var("DAEDALUS_WEB_HOST")
                 .ok()
-                .filter(|h| !h.ends_with(".localhost"))
+                .filter(own)
                 .map(|h| format!("https://{h}"));
             let ours = keys.served(&served.fingerprint);
             if let (true, Some(ours)) = (grant.waits(), ours) {

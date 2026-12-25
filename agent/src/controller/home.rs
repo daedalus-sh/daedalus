@@ -66,6 +66,13 @@ pub fn host() -> String {
     format!("{}.localhost", daedalus_names::HOME)
 }
 
+/// Whether this is a server whose site has no domain yet, as nix says
+/// (controller.nix). Its pages have the name that every home without one has on
+/// each of its computers and phones, beside the one behind its proxy.
+pub fn no_domain() -> bool {
+    std::env::var_os("DAEDALUS_NO_DOMAIN").is_some()
+}
+
 /// Tells the controller where its things are, as nix tells it on a server.
 /// Called before the process has a second thread.
 pub fn settle() {

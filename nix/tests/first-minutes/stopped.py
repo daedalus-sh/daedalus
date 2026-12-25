@@ -1,6 +1,6 @@
 # The first ten minutes, with something going wrong at every step, and with
 # somebody else on the same network who wants to be first.
-APP = "myspeed"
+APP = "metube"
 HOME_FILES = f"/var/lib/{AGENT}/home"
 CODE = "0000-0000"
 
@@ -154,19 +154,19 @@ with subtest("the service killed and the power cut on the way: it goes on where 
 
 with subtest("not enough disk: said before anything is downloaded"):
     full(150)
-    says = look()["apps"]["metube"]["says"]
+    says = look()["apps"]["stirling-pdf"]["says"]
     print("NO ROOM", says)
     assert "disk" in says.lower(), says
     desk.succeed("rm /var/filler")
-    retry(lambda _: "disk" not in look()["apps"]["metube"]["says"].lower(), timeout_seconds=60)
+    retry(lambda _: "disk" not in look()["apps"]["stirling-pdf"]["says"].lower(), timeout_seconds=60)
 
 with subtest("two windows pick the same app at once: it comes once"):
     desk.succeed("cp -r /home/ana/browser /home/ana/browser3 && chown -R ana /home/ana/browser3")
-    desk.succeed(ana("(browser pick metube &) ; PROFILE=/home/ana/browser3 WITHIN=60 browser pick metube || true"), timeout=120)
-    stands("metube", "runs")
+    desk.succeed(ana("(browser pick stirling-pdf &) ; PROFILE=/home/ana/browser3 WITHIN=60 browser pick stirling-pdf || true"), timeout=120)
+    stands("stirling-pdf", "runs")
     again()
     door()
-    assert stands("metube", "runs")["stands"] == "runs"
+    assert stands("stirling-pdf", "runs")["stands"] == "runs"
     stands(APP, "runs")
 
 with subtest("a phone, and one that nobody let in"):

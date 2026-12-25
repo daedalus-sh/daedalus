@@ -676,3 +676,43 @@ mod tests {
         assert_eq!(js_trim("\u{feff} Pics \n"), "Pics");
     }
 }
+
+/// Some modules, as the first page of a server without a domain needs them.
+#[derive(Default)]
+pub(in crate::service::web) struct FirstApps {
+    /// On in what runs.
+    pub runs: BTreeSet<String>,
+    /// Switched on, whether that is applied or not.
+    pub wanted: BTreeSet<String>,
+    /// Of those, the ones no Apply has written yet.
+    pub waiting: BTreeSet<String>,
+    /// Whether an Apply would carry anything else.
+    pub others: bool,
+}
+pub(in crate::service::web) async fn first_apps(
+    ctx: &Context,
+    ids: &[&str],
+) -> Result<FirstApps, OpError> {
+    let r = read(ctx).await?;
+    let written = |id: &str| r.moved.0["modules"][id]["enabled"] == true;
+    let mut found = FirstApps {
+        others: !r.edit.changes.is_empty(),
+        ..FirstApps::default()
+    };
+    for m in r.all() {
+        if !ids.contains(&m.id.as_str()) {
+            found.others |= m.switched && m.desired != written(&m.id);
+            continue;
+        }
+        if m.running {
+            found.runs.insert(m.id.clone());
+        }
+        if m.desired && !written(&m.id) {
+            found.waiting.insert(m.id.clone());
+        }
+        if m.desired || written(&m.id) {
+            found.wanted.insert(m.id);
+        }
+    }
+    Ok(found)
+}

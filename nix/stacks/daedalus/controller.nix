@@ -1642,7 +1642,8 @@ in
           "DAEDALUS_WEB_ASSETS=${assets}"
           "DAEDALUS_WEB_HOST=${currentWeb.hostname}"
           (builtins.toJSON "DAEDALUS_WEB_CSP=${csp}")
-        ];
+        ]
+        ++ lib.optional config.fleet.noDomain "DAEDALUS_NO_DOMAIN=1";
         ExecStart = "${lib.getExe agent} run";
         Restart = "always";
         RestartSec = "5s";

@@ -71,12 +71,18 @@ pub(super) fn refused(r: &RecoveryRefusal) -> Response<Body> {
 }
 
 impl Gate {
-    fn recovered(&self, token: &Token, me: &Principal, next: &str) -> Result<Response<Body>> {
+    fn recovered(
+        &self,
+        headers: &HeaderMap,
+        token: &Token,
+        me: &Principal,
+        next: &str,
+    ) -> Result<Response<Body>> {
         let mut answer = session(Some(me), true);
         answer["recoveryKey"] = next.into();
         let mut res = reply(StatusCode::OK, &answer);
         res.headers_mut()
-            .insert(header::SET_COOKIE, self.cookie(Some(token))?);
+            .insert(header::SET_COOKIE, self.cookie(headers, Some(token))?);
         Ok(res)
     }
 
@@ -172,7 +178,7 @@ impl Gate {
                             by = if by_key { "recovery key" } else { "console code" },
                             "owner recovered: every earlier session of theirs ended"
                         );
-                        self.recovered(&token, &principal, &next_key)
+                        self.recovered(&parts.headers, &token, &principal, &next_key)
                     }
                     Err(r) => Ok(refused(&r)),
                 }

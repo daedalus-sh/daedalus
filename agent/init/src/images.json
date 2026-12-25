@@ -1,0 +1,25 @@
+{
+  "about": "What the modules of `nixos::MODULES` run in, for a machine that has no list of its own yet. From its first day on the machine moves its own.",
+  "images": {
+    "app-db-exporter": {
+      "digest": "sha256:a88794758ad461c75f3825b51cde4bde730bdff04b3b24d00efe14217e41f615",
+      "repository": "quay.io/prometheuscommunity/postgres-exporter",
+      "tag": "v0.21.1"
+    },
+    "pocket-id": {
+      "digest": "sha256:1245337d448f53626d7dad60babd8971360ffc1feef7950a49664b6ba69d7002",
+      "repository": "ghcr.io/pocket-id/pocket-id",
+      "tag": "v3.0.0"
+    },
+    "traefik": {
+      "digest": "sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09",
+      "repository": "docker.io/library/traefik",
+      "tag": "v3.8.3"
+    },
+    "zot": {
+      "digest": "sha256:d8e106547699efc16c0267d7ff29efd7b17d93ecfc8c3b4d76437c2a690d9030",
+      "repository": "ghcr.io/project-zot/zot",
+      "tag": "v2.1.24"
+    }
+  }
+}

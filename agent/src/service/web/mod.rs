@@ -127,7 +127,10 @@ impl Server {
         let host = env::var("DAEDALUS_WEB_HOST")?;
         let csp = env::var("DAEDALUS_WEB_CSP")?;
         let scheme = access::scheme(&host, env::var("DAEDALUS_WEB_SCHEME").ok().as_deref())?;
-        let names = access::Names::new(scheme, &host);
+        let mut names = access::Names::new(scheme, &host);
+        if crate::controller::home::no_domain() {
+            names = names.and_local(daedalus_names::HOME);
+        }
         let web = Arc::new(Web {
             access: access::Gate::configured(names.clone())?,
             names,

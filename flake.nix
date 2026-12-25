@@ -70,6 +70,7 @@
         "ddclient/ddclient.nix"
         "export.nix"
         "front/front.nix"
+        "front/no-domain.nix"
         "git/git.nix"
         "hc-ping/hc-ping.nix"
         "homes.nix"

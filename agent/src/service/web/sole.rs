@@ -61,6 +61,9 @@ pub(super) async fn bootstrap(
     if super::own_home::here() {
         value["ownHome"] = true.into();
     }
+    if let Some(begins) = super::own_home::begins(&web.handlers).await {
+        value["begins"] = begins.into();
+    }
     if !by_reader {
         value["signedIn"] = (!matches!(caller, Caller::Stranger)).into();
     }

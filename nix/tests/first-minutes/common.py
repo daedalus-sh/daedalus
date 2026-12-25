@@ -53,7 +53,7 @@ def phone(name="Ana's phone"):
     )
     desk.wait_until_succeeds("test -s /tmp/code", timeout=60)
     code = desk.succeed("cat /tmp/code").strip()
-    other.succeed("systemctl stop phone; rm -f /tmp/phone; true")
+    other.succeed("systemctl stop phone 2>/dev/null || true; rm -f /tmp/phone")
     other.succeed(
         "systemd-run --unit=phone --collect --property=StandardInputText= "
         "--property=StandardOutput=file:/tmp/phone sh -c "

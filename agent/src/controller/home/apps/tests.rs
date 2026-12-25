@@ -62,3 +62,44 @@ fn a_size_is_known_for_both_processors() {
         assert!(!s.does.contains('—') && s.does.ends_with('.'), "{}", s.id);
     }
 }
+
+#[test]
+fn what_fails_is_tried_later_each_time_and_never_given_up() {
+    let mut tries = Tries::due();
+    assert!(tries.is_due());
+    let waits: Vec<_> = (0..6)
+        .map(|_| {
+            tries.made();
+            assert!(!tries.is_due());
+            (tries.next - Instant::now()).as_secs_f64().round() as u64 / 60
+        })
+        .collect();
+    assert_eq!(waits, [1, 2, 4, 8, 15, 15]);
+}
+
+#[test]
+fn a_server_says_the_same_of_its_apps() {
+    let set = |ids: &[&str]| ids.iter().map(|i| i.to_string()).collect::<BTreeSet<_>>();
+    let home = on_server(Server {
+        wanted: set(&["metube", "myspeed"]),
+        runs: set(&["metube"]),
+        doing: None,
+        problem: Some("It did not work".into()),
+    });
+    assert!(home.server && home.stops.is_none());
+    let said: Vec<_> = home
+        .apps
+        .iter()
+        .map(|a| (a.id.as_str(), a.stands, a.address.as_deref()))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            ("stirling-pdf", Stands::Offered, None),
+            ("metube", Stands::Runs, Some("http://metube.localhost")),
+            ("myspeed", Stands::Coming, None),
+        ]
+    );
+    assert_eq!(home.apps[2].problem.as_deref(), Some("It did not work"));
+    assert_eq!(home.apps[1].problem, None);
+}

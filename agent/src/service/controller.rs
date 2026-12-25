@@ -3,6 +3,7 @@
 //! state; then the machines' listener, the metrics page and the web UI.
 
 use std::net::SocketAddr;
+use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
@@ -80,10 +81,13 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
             keys: Arc::clone(&parts.keys),
             who: Arc::clone(&parts.who),
             name: crate::core::facts::hostname(),
-            origin: format!(
-                "{}://{host}",
-                std::env::var("DAEDALUS_WEB_SCHEME").unwrap_or_else(|_| "https".into())
-            ),
+            origin: match crate::controller::home::no_domain() {
+                true => format!("http://{}", crate::controller::home::host()),
+                false => format!(
+                    "{}://{host}",
+                    std::env::var("DAEDALUS_WEB_SCHEME").unwrap_or_else(|_| "https".into())
+                ),
+            },
             at,
             number: paths::data_dir().join(crate::meeting::number::FILE),
         };
@@ -170,7 +174,15 @@ fn lines(cfg: &Config, shared: &Shared, listener: Option<&link::Listener>) -> Op
             &paths::data_dir(),
             match shared.role.works {
                 true => Arc::clone(&shared.front),
-                false => crate::controller::visits::moved(cfg.controller.front.clone()),
+                false => {
+                    let front = crate::controller::visits::moved(cfg.controller.front.clone());
+                    let pages = std::env::var_os("DAEDALUS_WEB_SOCKET");
+                    if let (true, Some(socket)) = (crate::controller::home::no_domain(), pages) {
+                        let (id, name) = (daedalus_names::HOME, daedalus_names::PRODUCT);
+                        front.home(id, name, Path::new(&socket));
+                    }
+                    front
+                }
             },
         )),
     });
@@ -289,6 +301,8 @@ impl ControllerDoors {
                 .home(daedalus_names::HOME, daedalus_names::PRODUCT, &socket);
             super::web::own_home::provide(shared);
             crate::controller::home::apps::keep(shared, &shared.stop)?;
+        } else if crate::controller::home::no_domain() {
+            super::web::own_home::server::keep(cfg.controller.front.clone(), &shared.stop)?;
         }
         // A healthy page alone cannot acknowledge a new controller.
         // Invocation identity prevents reusing an earlier process's receipt.

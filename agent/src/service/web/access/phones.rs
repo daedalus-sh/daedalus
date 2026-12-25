@@ -108,7 +108,7 @@ impl Gate {
         };
         let id = field(&form, "id");
         match path {
-            "phones/add" if !self.secure => Ok(fail(
+            "phones/add" if !self.names.found() => Ok(fail(
                 StatusCode::CONFLICT,
                 "code",
                 "Scan your home's code with the phone.",

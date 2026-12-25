@@ -116,7 +116,7 @@ impl Gate {
                     if let Some(res) = self.password_again(&people, &asker.me, password).await? {
                         return Ok(res);
                     }
-                    let origin = self.names.of(&parts.headers);
+                    let origin = self.names.for_phones(&parts.headers);
                     match self.yes(&registry, &meetings, &asker, &form, origin) {
                         Ok(yes) => Some(yes),
                         Err(res) => return Ok(res),

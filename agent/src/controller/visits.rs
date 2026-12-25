@@ -21,6 +21,7 @@
 use std::any::Any;
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
+use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -37,7 +38,7 @@ use crate::ipc::door::Allowed;
 use crate::line::talk;
 use crate::link::wire::{NodeKind, NodeState};
 use crate::net::Sock;
-use crate::node::front::{one_line, App, Ask, Elsewhere, Front, Said, Ways, Why};
+use crate::node::front::{one_line, App, Ask, Elsewhere, Front, Said, Ways, Why, SOCKET};
 use crate::util::{write_atomic, Access, LockExt};
 
 pub const FILE: &str = "home-apps.json";
@@ -77,9 +78,13 @@ pub fn moved(moved: Vec<MovedApp>) -> Arc<Front> {
         // Nobody comes in here but over the line.
         caller: Box::new(|_, _| None),
         allowed: Box::new(|| Allowed { peers: vec![] }),
-        app: Box::new(|at| {
-            let at = at.parse().map_err(|_| ErrorKind::InvalidInput)?;
-            std::net::TcpStream::connect_timeout(&at, Duration::from_secs(5)).map(Sock::Tcp)
+        app: Box::new(|at| match at.strip_prefix(SOCKET) {
+            #[cfg(unix)]
+            Some(path) => std::os::unix::net::UnixStream::connect(path).map(Sock::Unix),
+            _ => {
+                let at = at.parse().map_err(|_| ErrorKind::InvalidInput)?;
+                TcpStream::connect_timeout(&at, Duration::from_secs(5)).map(Sock::Tcp)
+            }
         }),
         away: Box::new(|app| Err(Why::NoApp(app.id.clone()))),
         computer: crate::core::facts::hostname(),
