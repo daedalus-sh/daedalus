@@ -155,7 +155,8 @@
       };
       firstMinutes = import ./nix/tests/first-minutes {
         inherit pkgs;
-        inherit (self.packages.${system}) meet phone;
+        inherit (self.packages.${system}) meet phone init;
+        minimal = mkTestHost ./nix/tests/daedalus-minimal;
         agent = self.packages.${system}.daedalus-agent-with-pages;
       };
     in
@@ -201,6 +202,7 @@
         # Somebody's first ten minutes with one computer, whole and stopped.
         vmtest-first-minutes = firstMinutes.whole;
         vmtest-first-minutes-stopped = firstMinutes.stopped;
+        vmtest-first-minutes-nixos = firstMinutes.nixos;
         vmtest-first-start = import ./nix/tests/first-start-vm.nix {
           inherit pkgs;
           host = mkTestHost ./nix/tests/example-host;

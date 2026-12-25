@@ -16,6 +16,8 @@ const within = Number(process.env.WITHIN ?? 60) * 1000
 mkdirSync(at, { recursive: true })
 const context = await chromium.launchPersistentContext(at, {
   executablePath: process.env.CHROMIUM,
+  // A server without a domain has a certificate that nobody knows.
+  ignoreHTTPSErrors: HOME.startsWith('https:'),
   viewport: { width: 1280, height: 900 },
   proxy: process.env.PROXY ? JSON.parse(process.env.PROXY) : undefined,
 })
@@ -75,6 +77,11 @@ const STEPS = {
     const page = await open(HOME)
     await row(page, app).getByRole('button', { name: 'Get' }).click()
     await page.locator(`[data-app="${app}"]:not([data-stands="offered"])`).waitFor()
+  },
+  /** Waits until it runs, where it does not open. */
+  async runs(app) {
+    const page = await open(HOME)
+    await page.locator(`[data-app="${app}"][data-stands="runs"]`).waitFor()
   },
   /** Waits for Open, presses it, and says what the app shows. */
   async open(app) {

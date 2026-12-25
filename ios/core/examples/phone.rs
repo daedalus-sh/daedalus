@@ -1,6 +1,6 @@
 //! A phone without its app: it comes by a scanned code and stays, through the C
 //! interface and nothing else. The test of a home's first ten minutes runs it
-//! (nix/tests/first-minutes-vm.nix).
+//! (nix/tests/first-minutes/).
 //!
 //!     phone <what the code says> <its name>
 //!     phone --knock <address of a home> <its host> [a setup code]

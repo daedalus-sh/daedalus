@@ -12,9 +12,9 @@ def ana(words, on=None):
     return f"su - ana -c {shlex.quote(words)}"
 
 
-def browse(step, *args, within=60, machine=None, profile=None):
+def browse(step, *args, within=60, machine=None, profile=None, home=None):
     """One window, opened, used and closed."""
-    env = f"WITHIN={within} " + (f"PROFILE=/home/ana/{profile} " if profile else "")
+    env = f"WITHIN={within} " + (f"PROFILE=/home/ana/{profile} " if profile else "") + (f"HOME_PAGE={home} " if home else "")
     words = " ".join(shlex.quote(str(a)) for a in args)
     out = (machine or desk).succeed(ana(f"{env}browser {step} {words}"), timeout=within + 60)
     return json.loads(out.strip().split("\n")[-1])
@@ -44,19 +44,21 @@ def fresh():
     desk.wait_until_succeeds(ana(f"{AGENT} status"), timeout=60)
 
 
-def phone(name="Ana's phone"):
+def phone(name="Ana's phone", machine=None, home=None):
     """A phone comes by the code on the page; what it was given is the answer."""
+    desk = machine or globals()["desk"]
     desk.succeed("rm -f /tmp/code; systemctl reset-failed; true")
     desk.succeed(
         "systemd-run --unit=code --property=User=ana --setenv=HOME=/home/ana --setenv=WITHIN=90 "
+        f"--setenv=HOME_PAGE={home or PAGE} "
         "--collect --setenv=PATH=/run/current-system/sw/bin browser phone /tmp/code"
     )
     desk.wait_until_succeeds("test -s /tmp/code", timeout=60)
     code = desk.succeed("cat /tmp/code").strip()
     other.succeed("systemctl stop phone 2>/dev/null || true; rm -f /tmp/phone")
     other.succeed(
-        "systemd-run --unit=phone --collect --property=StandardInputText= "
-        "--property=StandardOutput=file:/tmp/phone sh -c "
+        "systemd-run --unit=phone --collect --setenv=PATH=/run/current-system/sw/bin "
+        "--property=StandardOutput=file:/tmp/phone --property=StandardError=journal sh -c "
         + shlex.quote(f"tail -f /dev/null | phone {shlex.quote(code)} {shlex.quote(name)}")
     )
     other.wait_until_succeeds("test -s /tmp/phone", timeout=90)

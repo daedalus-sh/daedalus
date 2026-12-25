@@ -3,12 +3,13 @@ import { useState } from 'react'
 import type { HomeApp, OwnHome } from '../../host/controller/generated'
 import { addHomeAppFn, fetchOwnHomeFn } from '../../server/home'
 import { LINE, Meet, useMeeting } from '../device/manage/meet'
+import { HAS_SESSION } from '../in-browser'
 import { IconTile } from '../icon-tile'
 import { useLiveValue } from '../poll'
 import { ERROR_NOTE } from '../settings/shared'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
-import { sizeOf } from './words'
+import { opensAt, sizeOf } from './words'
 
 /** While something is on its way, and while nothing is. */
 const SOON_MS = 1_500
@@ -23,11 +24,17 @@ export function OwnHomePage({ first }: { first: OwnHome }) {
     () => true,
   )
   const { m, set } = useMeeting(true)
-  const here = home.mac ? 'this Mac' : 'this computer'
+  // A server is looked at from another computer.
+  const here = home.server ? home.computer : home.mac ? 'this Mac' : 'this computer'
+  const Page = home.server ? 'div' : 'main'
   const runs = home.apps.some((a) => a.stands === 'runs')
   return (
-    <main
-      className="mx-auto min-h-dvh w-full max-w-[42rem] bg-background px-6 py-14 text-foreground max-rail:px-5 max-rail:py-8"
+    <Page
+      className={
+        home.server
+          ? 'max-w-[42rem]'
+          : 'mx-auto min-h-dvh w-full max-w-[42rem] bg-background px-6 py-14 text-foreground max-rail:px-5 max-rail:py-8'
+      }
       data-place="start#Your home"
     >
       <header className="flex items-start gap-4">
@@ -38,9 +45,11 @@ export function OwnHomePage({ first }: { first: OwnHome }) {
             This lives only on {here}. If it breaks, what you keep here is gone.
           </p>
         </div>
-        <Button asChild variant="outline">
-          <a href="/access">You</a>
-        </Button>
+        {!home.server && (
+          <Button asChild variant="outline">
+            <a href="/access">You</a>
+          </Button>
+        )}
       </header>
 
       <Part title={runs ? 'Your apps' : 'Pick your first app'}>
@@ -52,19 +61,21 @@ export function OwnHomePage({ first }: { first: OwnHome }) {
         </ul>
       </Part>
 
-      <Part title="On your phone">
-        {m === null ? (
-          <p className={LINE}>One moment</p>
-        ) : m.on ? (
-          <Meet now={m.now} set={set} />
-        ) : (
-          <p className={LINE}>
-            A phone is added over the internet, and this computer does not reach it now. It is tried
-            again by itself.
-          </p>
-        )}
-      </Part>
-    </main>
+      {HAS_SESSION && (
+        <Part title="On your phone">  
+          {m === null ? (
+            <p className={LINE}>One moment</p>
+          ) : m.on ? (
+            <Meet now={m.now} set={set} />
+          ) : (
+            <p className={LINE}>
+              A phone is added over the internet, and this computer does not reach it now. It is tried
+              again by itself.
+            </p>
+          )}
+        </Part>
+      )}
+    </Page>
   )
 }
 
@@ -88,6 +99,7 @@ function AppRow({
   const add = () =>
     run(() => addHomeAppFn({ data: { id: app.id } }), { invalidate: false, onDone: onTold })
   const { stands, problem } = app
+  const address = opensAt(app.address, home.server, globalThis.location)
   // One try after another: what went wrong is said until the next one gets somewhere.
   const waits = stands === 'coming' && home.doing !== null
   return (
@@ -105,6 +117,11 @@ function AppRow({
             {sizeOf(app.download)} to download, up to {sizeOf(app.memory)} of memory
           </p>
         )}
+        {stands === 'runs' && address === null && (
+          <p className="m-0 mt-1 text-note">
+            It runs. Open it from Daedalus on your phone, or on a computer you added.
+          </p>
+        )}
         {stands === 'coming' && (problem === null || waits) && (
           <p className="m-0 mt-1 text-note" role="status">
             {home.doing ?? 'Starting'}
@@ -119,9 +136,9 @@ function AppRow({
         {error !== null && <p className={`${ERROR_NOTE} mt-2`}>{error}</p>}
       </div>
       {stands === 'runs' ? (
-        app.address !== null && (
+        address !== null && (
           <Button asChild>
-            <a href={app.address} target="_blank" rel="noreferrer">
+            <a href={address} target="_blank" rel="noreferrer">
               Open
             </a>
           </Button>

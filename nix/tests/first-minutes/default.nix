@@ -5,16 +5,20 @@
 # but for the images and the meeting server, which `net` plays.
 #
 #   whole     the path, ten times from an empty disk, each with its time;
+#   nixos     the same screens on a server that NixOS makes (./nixos.nix);
 #   stopped   the same with something going wrong at each step, and with
 #             somebody else on the network who wants the home first.
 #
 # Not flake checks (no VM builds in CI). Run them by hand:
-# `nix build --no-link .#vmtest-first-minutes .#vmtest-first-minutes-stopped -L`.
+# `nix build --no-link .#vmtest-first-minutes .#vmtest-first-minutes-stopped
+# .#vmtest-first-minutes-nixos -L`.
 {
   pkgs,
   agent,
   meet,
   phone,
+  init,
+  minimal,
 }:
 let
   inherit (pkgs) lib;
@@ -31,12 +35,15 @@ let
     { id, image, ... }:
     {
       name = lib.concatStringsSep "/" (lib.tail (lib.splitString "/" image.repository));
-      dir = pkgs.runCommand "${id}-image" {
-        nativeBuildInputs = [ pkgs.skopeo ];
-        SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
-        outputHashMode = "recursive";
-        outputHash = hashes.${id};
-      } "skopeo copy --insecure-policy --all --preserve-digests --tmpdir $TMPDIR docker://${image.repository}@${image.digest} dir:$out";
+      dir =
+        pkgs.runCommand "${id}-image"
+          {
+            nativeBuildInputs = [ pkgs.skopeo ];
+            SSL_CERT_FILE = "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt";
+            outputHashMode = "recursive";
+            outputHash = hashes.${id};
+          }
+          "skopeo copy --insecure-policy --all --preserve-digests --tmpdir $TMPDIR docker://${image.repository}@${image.digest} dir:$out";
     }
   ) starters;
 
@@ -117,22 +124,10 @@ let
       networking.extraHosts = "${nodes.net.networking.primaryIPAddress} ${names.meeting}";
     };
 
-  # A Linux with podman and somebody's account, where Daedalus was just
-  # installed: the agent finds its tools where any Linux has them.
-  computer =
+  # An image of the internet comes from `net`.
+  images-from-net =
     { nodes, ... }:
     {
-      imports = [ common ];
-      environment.systemPackages = [
-        agent
-        pkgs.curl
-        pkgs.socat
-      ];
-      users.users.ana = {
-        isNormalUser = true;
-        uid = 1000;
-      };
-      users.users.bob.isNormalUser = true;
       virtualisation = {
         podman.enable = true;
         containers.registries.settings.registry =
@@ -147,6 +142,29 @@ let
               "ghcr.io"
             ];
       };
+    };
+
+  # A Linux with podman and somebody's account, where Daedalus was just
+  # installed: the agent finds its tools where any Linux has them.
+  computer =
+    { nodes, ... }:
+    {
+      imports = [
+        common
+        images-from-net
+      ];
+      environment.systemPackages = [
+        agent
+        pkgs.curl
+        pkgs.socat
+      ];
+      users.users.ana = {
+        isNormalUser = true;
+        uid = 1000;
+      };
+      users.users.bob.isNormalUser = true;
+      # The one port of a home. A plain desktop has no firewall that closes it.
+      networking.firewall.allowedTCPPorts = [ 7788 ];
       systemd.tmpfiles.rules =
         map (t: "L+ /usr/bin/${t} - - - - /run/current-system/sw/bin/${t}") [
           "bash"
@@ -194,8 +212,18 @@ let
     '';
   };
 
+  server = import ./nixos.nix {
+    inherit
+      pkgs
+      lib
+      minimal
+      init
+      ;
+    app = "metube";
+  };
+
   test =
-    name: script:
+    name: script: more: words:
     pkgs.testers.runNixOSTest {
       inherit name;
       skipTypeCheck = true;
@@ -217,15 +245,36 @@ let
           environment.systemPackages = [ phone ];
           virtualisation.memorySize = 1024;
         };
-      };
+      }
+      // more;
       testScript =
         "AGENT = ${builtins.toJSON names.service}\nHOME = ${builtins.toJSON names.home}\n"
         + "APPS = ${builtins.toJSON (map (a: a.id) starters)}\n"
+        + words
         + builtins.readFile ./common.py
         + builtins.readFile script;
     };
 in
 {
-  whole = test "first-minutes" ./whole.py;
-  stopped = test "first-minutes-stopped" ./stopped.py;
+  whole = test "first-minutes" ./whole.py { } "";
+  stopped = test "first-minutes-stopped" ./stopped.py { } "";
+  nixos =
+    test "first-minutes-nixos" ./nixos.py
+      {
+        server = {
+          imports = [
+            common
+            images-from-net
+            server.machine
+          ];
+          users.users.ana.isNormalUser = true;
+          environment.systemPackages = [ browser ];
+          virtualisation = {
+            memorySize = 6144;
+            diskSize = 10240;
+            cores = 4;
+          };
+        };
+      }
+      "USER = ${builtins.toJSON server.user}\nPAGES = ${builtins.toJSON server.pages}\nserver_ip = \"${server.address}\"\n";
 }

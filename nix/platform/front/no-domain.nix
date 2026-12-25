@@ -16,8 +16,7 @@
 }:
 let
   inherit (config) fleet;
-  starters =
-    (lib.importJSON ../../../agent/src/controller/home/starters.json).apps;
+  starters = (lib.importJSON ../../../agent/src/controller/home/starters.json).apps;
   # Its place in the list, so its port stays when another app comes or goes.
   first = lib.imap0 (n: app: app // { port = 18100 + n; }) starters;
   on = lib.filter (app: fleet.modules.${app.id}.enable) first;

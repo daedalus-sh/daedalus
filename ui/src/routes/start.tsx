@@ -1,14 +1,14 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
 import { OwnHomePage } from '../components/own-home/page'
-import { isOwnHome } from '../lib/operation'
+import { hasStart } from '../lib/operation'
 import { fetchOwnHomeFn } from '../server/home'
 
-// The one page of a home that a computer keeps by itself, without NixOS: its apps, a phone, and
-// where all of it lives. A server's home has the whole interface instead.
+// Where a home without a domain begins: its first apps, a phone, and where all of it lives. Of a home
+// that a computer keeps by itself it is the only page; a server has it beside all the others.
 
 export const Route = createFileRoute('/start')({
   beforeLoad: () => {
-    if (!isOwnHome()) throw redirect({ to: '/', replace: true })
+    if (!hasStart()) throw redirect({ to: '/', replace: true })
   },
   loader: () => fetchOwnHomeFn(),
   component: () => <OwnHomePage first={Route.useLoaderData()} />,
