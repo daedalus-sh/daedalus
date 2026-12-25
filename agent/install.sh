@@ -11,8 +11,8 @@
 # Claude Code's remote control for the user who ran sudo, and updates itself.
 # Re-running on an installed machine replaces the binaries and keeps
 # config.toml.
-# `sudo daedalus-agent uninstall` removes what `install` registered (on a
-# Mac, `uninstall --app` — the menu bar's "Uninstall…" — the app as well).
+# `sudo daedalus-agent uninstall` takes all of it away again: it says first
+# what goes and what stays, and asks whether your data goes too.
 #
 #   macOS 13 or newer: Daedalus Agent.app, the same bundle the disk image
 #     carries (the website's "Download for Mac"), unpacked and checked here,
@@ -271,6 +271,11 @@ install_linux() {
   base="https://github.com/$REPO/releases/download/$tag"
   echo "installing $tag"
 
+  # What is not there yet, for `uninstall` to take away again if it is empty.
+  new=""
+  for d in /opt /usr/local/bin; do
+    [ -d "$d" ] || new="$new $d"
+  done
   mkdir -p "$BIN"
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
@@ -301,7 +306,7 @@ install_linux() {
   chmod 755 "$ROOT" "$BIN"
 
   # shellcheck disable=SC2086 # LINK_ARGS is flag/value pairs checked above
-  "$BIN/daedalus-agent" install $LINK_ARGS
+  DAEDALUS_AGENT_NEW_FOLDERS="$new" "$BIN/daedalus-agent" install $LINK_ARGS
   echo
   echo "installed $tag. Status: daedalus-agent status"
   echo "logs: /var/lib/daedalus-agent/logs (the service), ~/.local/state/daedalus-agent (the session and the app)"

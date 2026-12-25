@@ -5,12 +5,14 @@ import { type Asked, AskFirst } from '../settings/ask-first'
 import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
 import { Code, Details, Lines, Setting } from './kit'
+import { KeptData, RemoveApp } from './remove'
 import type { View } from './view'
 
 /** The apps this computer runs, each with who can open it and where; on the computer itself, also the
  * ones of the others that open here. */
 export function Apps({ v }: { v: View }) {
   const front = v.d.status?.front ?? null
+  const kept = v.d.status?.containers?.kept ?? []
   if (front === null) return null
   const others = v.here === null ? [] : front.apps.filter((a) => a.computer !== null)
   return (
@@ -32,6 +34,7 @@ export function Apps({ v }: { v: View }) {
           />
         </Details>
       )}
+      {v.here !== null && <KeptData here={v.here} kept={kept} />}
     </>
   )
 }
@@ -124,6 +127,7 @@ function App({ a, v, problem }: { a: Opens; v: View; problem: string | null }) {
           />
         )}
       </Setting>
+      {here !== null && v.d.status?.containers != null && <RemoveApp here={here} app={a} runs />}
       <AskFirst asked={asking} onClose={() => setAsking(null)} />
     </Details>
   )

@@ -12,7 +12,6 @@ use crate::remove::wipe::Why;
 use crate::remove::{list, System};
 use crate::{SERVICE_NAME, TRAY_EXE};
 
-#[derive(Default)]
 pub struct Leaving;
 
 impl System for Leaving {

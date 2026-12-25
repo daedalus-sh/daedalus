@@ -115,7 +115,7 @@ fn print_help() {
          code                 show your home's code, for another computer or a phone to join by\n  \
          pair --key FINGERPRINT [--at HOST:PORT]\n                       trust the home with that key (administrator), written\n                       to config.toml; the running service connects to it at once;\n                       --at where it is (else DNS). pair --check: exit 0 if paired\n                       it prints six digits: an owner compares and approves them\n  \
          tunnel               (macOS, Linux) once approved: a tunnel of its own to your home,\n                       to reach it away from home\n  \
-         uninstall [--app]    stop and remove the service and the tray (administrator);\n                       macOS --app: log out, and remove the app too (the data stays)\n  \
+         uninstall [keep-data | everything] [--sure]\n                       take Daedalus off this computer (administrator): first it says what\n                       goes, how big it is and what stays, and asks. It needs no running\n                       service, and goes on where an interrupted one stopped\n  \
          run                  service entry point; used by the Service Control Manager\n  \
          serve                run in the foreground, in this terminal\n  \
          status               print the running agent's status page\n  \
@@ -126,7 +126,8 @@ fn print_help() {
          containers check FILE | apply FILE | undo\n                       (Linux, macOS; root) a computer's plan: could it run, run it, go back\n  \
          containers place APP FOLDER [PATH]\n                       (Linux, macOS; root) where a folder of an app is kept, and on which disk;\n                       without PATH, with Daedalus again. Nothing is moved\n  \
          containers network APP on|off\n                       (Linux, macOS) whether anyone on your home network can open an app\n  \
-         containers remove\n                       (macOS, root) as off, and all the apps kept is gone too\n  \
+         containers remove APP [keep-data | everything]\n                       (Linux, macOS) an app leaves this computer; without a word, what would go\n  \
+         containers remove-all --sure\n                       (Linux, macOS; root) as off, and all the apps kept is gone too\n  \
          claude restart       ask the session to restart `claude remote-control`\n  \
          claude-holder …      (Windows) a resumed session's terminal; the tray starts it\n  \
          root-helper --table FILE\n                       (home computer) one connection to the root helper; systemd starts it\n  \
@@ -587,7 +588,7 @@ fn uninstall(args: &[String]) -> Result<()> {
         [word] => Some(Choice::parse(word).context(USAGE)?),
         _ => bail!(USAGE),
     };
-    let before = remove::preview();
+    let before = remove::preview(None);
     let choice = match (said, before.began) {
         (Some(c), _) if sure => c,
         // It was said twice then.
@@ -766,7 +767,7 @@ fn allow_cmd(args: &[String]) -> Result<()> {
 fn containers_cmd(args: &[String]) -> Result<()> {
     use daedalus_agent::core::status::StatusDocument;
     use daedalus_agent::ipc::local::{call, NetworkParams, PlanParams, SwitchParams};
-    use daedalus_agent::node::containers::{ContainersReport, PlaceAsk};
+    use daedalus_agent::node::containers::{ContainersReport, PlaceAsk, RemoveAsk};
     config::load_for_user()?;
     let look = || -> Result<ContainersReport> {
         let doc: StatusDocument = call(&LocalRequest::Status)?;
@@ -813,7 +814,16 @@ fn containers_cmd(args: &[String]) -> Result<()> {
             );
             return Ok(());
         }
-        ["remove"] => {
+        ["remove-all"] => bail!(
+            "this removes every app and all they kept, for good. If that is meant: containers remove-all --sure"
+        ),
+        ["remove", app] | ["remove", app, "keep-data" | "everything"] => {
+            call(&LocalRequest::ContainersApp(RemoveAsk {
+                app: app.into(),
+                data: words.get(2).map(|w| *w == "everything"),
+            }))?
+        }
+        ["remove-all", "--sure"] => {
             call::<serde_json::Value>(&LocalRequest::ContainersRemove)?;
             let r = wait(&|r| !r.on && r.doing.is_none())?;
             if let Some(why) = r.problem {
@@ -844,13 +854,18 @@ fn containers_cmd(args: &[String]) -> Result<()> {
             }))?
         }
         _ => bail!(
-            "usage: daedalus-agent containers on|off|status|check FILE|apply FILE|undo|remove|place APP FOLDER [PATH]|network APP on|off"
+            "usage: daedalus-agent containers on|off|status|check FILE|apply FILE|undo|remove APP [keep-data|everything]|remove-all --sure|place APP FOLDER [PATH]|network APP on|off"
         ),
     };
     let last = |r: &ContainersReport| r.last.clone().filter(|l| l.id == id);
     let r = wait(&|r| !r.on || (last(r).is_some() && r.doing.is_none()))?;
     match last(&r) {
-        Some(l) if l.ok => println!("{}", l.said),
+        Some(l) if l.ok => {
+            println!("{}", l.said);
+            if let ["remove", app] = words[..] {
+                println!("\nNothing was removed. To do it, keeping its data or not:\n  daedalus-agent containers remove {app} keep-data\n  daedalus-agent containers remove {app} everything");
+            }
+        }
         Some(l) => bail!("{}", l.said),
         None => bail!("it was switched off"),
     }

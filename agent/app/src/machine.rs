@@ -3,6 +3,7 @@
 use daedalus_agent::core::allow::Entry;
 use daedalus_agent::core::dashboard::DashboardParams;
 use daedalus_agent::core::logring;
+use daedalus_agent::core::status::StatusDocument;
 use daedalus_agent::ipc::local::{
     call, call_within, AllowParams, ApplyParams, LocalRequest, NetworkParams, SwitchParams,
     DEADLINE,
@@ -11,7 +12,9 @@ use daedalus_agent::meeting::{
     join::{is_code, AnswerParams, CodeParams, Stage, View as Meet},
     ShowParams,
 };
+use daedalus_agent::node::containers::RemoveAsk;
 use daedalus_agent::node::settings::{Key, View};
+use daedalus_agent::remove::Choice;
 use daedalus_agent::VERSION;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -65,6 +68,7 @@ pub fn read(app: &App, after: &After) -> Value {
         "dashboard": dashboard,
         "mayChange": may_change,
         "controller": app.is_controller(),
+        "removable": !daedalus_agent::remove::of_the_system(),
         "app": {
             "version": VERSION,
             "usage": daedalus_agent::core::usage::now(),
@@ -125,8 +129,12 @@ pub enum Asked {
     Tunnel,
     /// The machine leaves the box.
     LogOut,
-    /// The app and its service leave the machine (a Mac).
-    Uninstall,
+    /// Daedalus leaves this computer: its page showed what goes and asked twice.
+    Uninstall {
+        choice: Choice,
+    },
+    /// One of its apps leaves it, or only what that would do (`data` null).
+    AppRemove(RemoveAsk),
     /// The box's screens leave this app.
     ForgetDevice,
     /// The box's page that lets this app in, in the browser.
@@ -197,7 +205,8 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
                 "Not logged out",
             )
         }
-        Asked::Uninstall => return os::uninstall(),
+        Asked::Uninstall { choice } => return crate::elevate::uninstall(choice),
+        Asked::AppRemove(a) => return remove_app(a).map(Some),
         Asked::ForgetDevice => app.device.forget()?,
         Asked::LetIn { tunnel } => {
             app.device.expect(tunnel && cfg!(unix));
@@ -250,6 +259,31 @@ fn show_status() -> Result<(), String> {
 /// `show`, only whether there can be one. Matches `Shown` in computer.ts.
 pub fn code(show: bool) -> Result<Value, String> {
     call_within(&LocalRequest::Code(ShowParams { show }), DEADLINE).map_err(|e| e.to_string())
+}
+
+/// What removing Daedalus here would do. `Preview` in the generated types.
+pub fn removal(app: &App) -> Result<Value, String> {
+    if app.smoke {
+        return serde_json::to_value(daedalus_agent::remove::Preview::default())
+            .map_err(|e| e.to_string());
+    }
+    call_within(&LocalRequest::Removal, DEADLINE).map_err(|e| e.to_string())
+}
+
+/// Asked, then waited for: a lot of data takes its time.
+fn remove_app(a: RemoveAsk) -> Result<String, String> {
+    let id: u32 = call(&LocalRequest::ContainersApp(a)).map_err(|e| e.to_string())?;
+    loop {
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        let status: StatusDocument = call(&LocalRequest::Status).map_err(|e| e.to_string())?;
+        let apps = status.containers.ok_or("apps were switched off")?;
+        match apps.last.filter(|l| l.id == id && apps.doing.is_none()) {
+            Some(l) if l.ok => return Ok(l.said),
+            Some(l) => return Err(l.said),
+            None if !apps.on => return Err("apps were switched off".into()),
+            None => {}
+        }
+    }
 }
 
 /// What the meeting left: the home's key and address, as `pair` takes them.
@@ -313,6 +347,20 @@ mod tests {
             })
         ));
         assert!(matches!(read(r#"{"do":"log_out"}"#), Ok(Asked::LogOut)));
+        assert!(matches!(
+            read(r#"{"do":"uninstall","choice":"keep-data"}"#),
+            Ok(Asked::Uninstall {
+                choice: Choice::KeepData
+            })
+        ));
+        assert!(read(r#"{"do":"uninstall"}"#).is_err());
+        assert!(matches!(
+            read(r#"{"do":"app_remove","app":"photos","data":true}"#),
+            Ok(Asked::AppRemove(RemoveAsk {
+                data: Some(true),
+                ..
+            }))
+        ));
         assert!(matches!(
             read(r#"{"do":"answer","mine":true}"#),
             Ok(Asked::Answer { mine: true })

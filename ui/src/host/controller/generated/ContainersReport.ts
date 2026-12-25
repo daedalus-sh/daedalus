@@ -17,4 +17,8 @@ doing: string | null,
 /**
  * What to know of apps on this computer, a sentence each.
  */
-notes: Array<string>, apps: Array<ContainerApp>, can_undo: boolean, last: ContainersLast | null, };
+notes: Array<string>, apps: Array<ContainerApp>, 
+/**
+ * Apps that are gone, and whose data is still here.
+ */
+kept: Array<string>, can_undo: boolean, last: ContainersLast | null, };

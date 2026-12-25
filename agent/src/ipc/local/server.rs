@@ -124,6 +124,12 @@ pub(super) fn handle(
         R::ContainersPlan(p) => containers_plan(shared, peer, &p),
         R::ContainersUndo => containers_ask(shared, peer, crate::node::containers::Ask::Undo),
         R::ContainersRemove => containers_remove(shared, peer),
+        R::ContainersApp(p) => {
+            containers_here(shared)?;
+            changes(peer)?;
+            containers_say(shared, crate::node::containers::Ask::Remove(p))
+        }
+        R::Removal => removal(peer),
         R::ContainersPlace(p) => {
             containers_ask(shared, peer, crate::node::containers::Ask::Place(p))
         }
@@ -329,15 +335,22 @@ fn root_s(shared: &Shared, peer: Option<&Peer>) -> Result<(), ApiError> {
     }
 }
 
+/// `removal`: for the window of whoever may change this computer. It has
+/// fifteen seconds in all, so a very big folder is not counted to its end.
+fn removal(peer: Option<&Peer>) -> Result<Value, ApiError> {
+    changes(peer)?;
+    if crate::remove::of_the_system() {
+        return Err(ApiError::new(
+            ErrorCode::Unsupported,
+            "this computer's configuration installs Daedalus, so it is removed there",
+        ));
+    }
+    value(&crate::remove::preview(Some(Duration::from_secs(8))))
+}
+
 /// `containers.remove`: off, and nothing the apps kept stays.
 fn containers_remove(shared: &Shared, peer: Option<&Peer>) -> Result<Value, ApiError> {
     root_s(shared, peer)?;
-    if !cfg!(target_os = "macos") {
-        return Err(ApiError::new(
-            ErrorCode::Unsupported,
-            "this computer does not remove what its apps kept yet",
-        ));
-    }
     crate::node::containers::remove()
         .map_err(|e| ApiError::new(ErrorCode::Internal, format!("not written down: {e}")))?;
     let p = AllowParams {
@@ -356,6 +369,10 @@ fn containers_ask(
     ask: crate::node::containers::Ask,
 ) -> Result<Value, ApiError> {
     root_s(shared, peer)?;
+    containers_say(shared, ask)
+}
+
+fn containers_say(shared: &Shared, ask: crate::node::containers::Ask) -> Result<Value, ApiError> {
     let id = shared
         .containers
         .ask(ask)

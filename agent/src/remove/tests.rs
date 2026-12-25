@@ -369,7 +369,7 @@ fn a_power_cut(which: &str) {
                 }
                 // Until its own word goes, it is known what was chosen.
                 if d.w.config.join(MARKER).exists() {
-                    assert_eq!(look(&d.w, &d.things()).began, Some(choice));
+                    assert_eq!(look(&d.w, &d.things(), None).began, Some(choice));
                 }
                 let mut never = || "told twice".to_string();
                 let marked = marker(&d.w.config).is_some();
@@ -494,7 +494,7 @@ fn a_file_of_a_person_stays_and_is_said() {
     let cli = d.w.root.join("usr/local/bin/daedalus-agent");
     std::fs::remove_file(&cli).unwrap();
     std::os::unix::fs::symlink("/somewhere/else", &cli).unwrap();
-    let said = look(&d.w, &d.things()).stays.join("\n");
+    let said = look(&d.w, &d.things(), None).stays.join("\n");
     assert!(said.contains("my notes.txt"), "{said}");
     let out = d.go(Choice::Everything, &mut Fake::default()).unwrap();
     assert!(out.failed.is_empty());
@@ -511,7 +511,7 @@ fn before_it_begins_it_says_what_goes_and_what_stays() {
         &d.w.data.join("containers/places.json"),
         r#"{"films":{"library":{"at":"/mnt/films","disk":null}}}"#,
     );
-    let p = look(&d.w, &d.things());
+    let p = look(&d.w, &d.things(), None);
     assert_eq!(p.began, None);
     let what: Vec<&str> = p.goes.iter().map(|l| l.what.as_str()).collect();
     assert!(what.contains(&super::list::PROGRAM) && what.contains(&super::list::LOGS));
@@ -564,6 +564,7 @@ fn windows_is_told_only_a_path() {
     assert_eq!(super::windows_later(r"C:\%PATH%\x.exe"), None);
 }
 
+#[cfg(target_os = "linux")]
 #[test]
 fn what_is_mounted_inside_is_somebody_s() {
     let text = "21 1 8:2 / / rw - ext4 /dev/sda2 rw\n\

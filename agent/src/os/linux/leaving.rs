@@ -11,7 +11,6 @@ use super::systemd::{
 use crate::remove::wipe::Why;
 use crate::remove::{list, System};
 
-#[derive(Default)]
 pub struct Leaving;
 
 impl System for Leaving {

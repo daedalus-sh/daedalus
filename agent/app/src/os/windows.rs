@@ -80,8 +80,11 @@ pub fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     Menu::new(app)
 }
 
-pub fn uninstall() -> Result<Option<String>, String> {
-    Err("In an administrator PowerShell:\n  daedalus-agent uninstall".into())
+/// The agent's `uninstall` as an administrator, whose words cannot be read
+/// from here.
+pub fn uninstall(exe: &std::path::Path, args: &[String]) -> Result<Option<String>, String> {
+    let by_hand = "In an administrator PowerShell:\n  daedalus-agent uninstall";
+    run_elevated(exe, args, by_hand).map(|()| None)
 }
 
 /// Run `pair` as an administrator behind UAC: `ShellExecuteExW` with the

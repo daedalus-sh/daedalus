@@ -14,6 +14,7 @@ import { useAction } from '../use-action'
 import { Costly } from './costly'
 import { Fold, Group, type LineRow, Lines, PLACE, Setting } from './kit'
 import { State } from './overview'
+import { RemoveDaedalus } from './remove'
 import type { View } from './view'
 
 // What only the computer itself can do, its connection home, and how it leaves.
@@ -284,7 +285,8 @@ export function WhenWrong({ here }: { here: Here }) {
   )
 }
 
-export function Leave({ here: { c, ask, busy } }: { here: Here }) {
+export function Leave({ here }: { here: Here }) {
+  const { c, ask, busy } = here
   return (
     <Group title="Leave" place={PLACE('Leave')}>
       <Costly
@@ -307,24 +309,7 @@ export function Leave({ here: { c, ask, busy } }: { here: Here }) {
           onConfirm={() => ask({ do: 'log_out' })}
         />
       )}
-      {c.platform === 'macos' ? (
-        <Costly
-          name="Uninstall"
-          what="Daedalus and its settings leave this Mac."
-          label="Uninstall"
-          doing="Uninstalling"
-          cost="The app and its settings go, and Claude stops here. This cannot be undone."
-          busy={busy}
-          danger
-          onConfirm={() => ask({ do: 'uninstall' })}
-        />
-      ) : (
-        <Setting name="Uninstall" what="Daedalus and its settings leave this computer.">
-          <Button size="sm" variant="outline" onClick={() => ask({ do: 'uninstall' })}>
-            How to
-          </Button>
-        </Setting>
-      )}
+      <RemoveDaedalus here={here} />
     </Group>
   )
 }

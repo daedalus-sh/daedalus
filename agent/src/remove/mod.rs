@@ -24,13 +24,14 @@
 pub mod list;
 pub mod wipe;
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod made;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -42,7 +43,7 @@ use crate::util::{write_atomic, Access};
 use list::{Is, Thing, Where, MADE, MARKER};
 use wipe::Why;
 
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "RemovalChoice"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum Choice {
@@ -56,6 +57,13 @@ impl Choice {
             "keep-data" => Some(Self::KeepData),
             "everything" => Some(Self::Everything),
             _ => None,
+        }
+    }
+
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::KeepData => "keep-data",
+            Self::Everything => "everything",
         }
     }
 }
@@ -83,18 +91,20 @@ struct Marker {
 }
 
 /// One line of what goes, or stays.
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "RemovalPart"))]
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Part {
     pub what: String,
     /// The room it takes, in bytes.
     #[cfg_attr(test, ts(type = "number"))]
     pub bytes: u64,
+    /// There is more than that: it was not counted to the end.
+    pub more: bool,
     pub at: Vec<String>,
 }
 
 /// What a removal would do, before anything of it is done.
-#[cfg_attr(test, derive(ts_rs::TS))]
+#[cfg_attr(test, derive(ts_rs::TS), ts(rename = "RemovalPreview"))]
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Preview {
     /// To know before anything else, a sentence each.
@@ -267,15 +277,17 @@ fn made(data: &Path) -> Vec<PathBuf> {
 
 // ── before ────────────────────────────────────────────────────────────────
 
-/// What it would do here, for a person to read. Nothing is changed.
-pub fn preview() -> Preview {
+/// What it would do here, for a person to read. Nothing is changed. A window
+/// does not wait longer than `limit` for the sizes.
+pub fn preview(limit: Option<Duration>) -> Preview {
     let w = here();
-    let mut p = look(&w, &list::here(&w));
+    let until = limit.map(|l| Instant::now() + l);
+    let mut p = look(&w, &list::here(&w), until);
     p.first = first(&w);
     p
 }
 
-fn look(w: &Where, things: &[Thing]) -> Preview {
+fn look(w: &Where, things: &[Thing], until: Option<Instant>) -> Preview {
     let mut p = Preview {
         began: marker(&w.config).map(|m| m.choice),
         ..Default::default()
@@ -291,12 +303,15 @@ fn look(w: &Where, things: &[Thing]) -> Preview {
         if all.is_empty() {
             continue;
         }
-        let bytes = all.iter().map(|p| wipe::size(p)).sum();
+        let sizes: Vec<_> = all.iter().map(|p| wipe::size(p, until)).collect();
+        let bytes = sizes.iter().map(|s| s.0).sum();
+        let more = sizes.iter().any(|s| !s.1);
         let at = list::path(&t.is).unwrap_or(&all[0]).display().to_string();
         let to = if t.data { &mut p.data } else { &mut p.goes };
         match to.iter_mut().find(|l| l.what == t.what) {
             Some(l) => {
                 l.bytes += bytes;
+                l.more |= more;
                 if !l.at.contains(&at) {
                     l.at.push(at);
                 }
@@ -304,6 +319,7 @@ fn look(w: &Where, things: &[Thing]) -> Preview {
             None => to.push(Part {
                 what: t.what.into(),
                 bytes,
+                more,
                 at: vec![at],
             }),
         }
@@ -453,7 +469,7 @@ fn remove(things: &[Thing], keep: bool, system: &mut dyn System) -> Result<Outco
         if t.data && keep {
             continue;
         }
-        #[cfg(test)]
+        #[cfg(all(test, unix))]
         tests::cut();
         let Some(at) = list::path(&t.is) else {
             match system.gone(t.id, keep) {
@@ -548,7 +564,7 @@ fn expected(path: &Path, keep: bool, things: &[Thing]) -> bool {
 /// after one that was interrupted.
 pub fn run(choice: Choice) -> Result<Outcome> {
     let w = here();
-    let mut system = crate::os::svc::Leaving::default();
+    let mut system = crate::os::svc::Leaving;
     go(&w, &list::here(&w), choice, &mut system, &mut tell_home)
 }
 
@@ -632,8 +648,9 @@ pub fn words(p: &Preview) -> String {
     let mut out = String::new();
     let part = |l: &Part| {
         format!(
-            "  {} ({})\n      {}\n",
+            "  {} ({}{})\n      {}\n",
             l.what,
+            if l.more { "more than " } else { "" },
             room(l.bytes),
             l.at.join("\n      ")
         )

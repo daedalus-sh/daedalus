@@ -42,7 +42,7 @@ daedalus-agent inside              in the Linux: podman, folders, the clock
 ## Remove
 
 `containers off` removes all but the disk with what the apps kept, if they kept
-anything. `containers remove` (root) removes that too, with the secrets and the
+anything. `containers remove-all --sure` (root) removes that too, with the secrets and the
 places. `uninstall` does what `off` does.
 
 ## A new image

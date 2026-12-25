@@ -208,6 +208,7 @@ fn a_plan_is_root_s_to_give_and_only_where_apps_are_on() {
         "plan": {"version": 1, "machine": "desk", "homes": {}, "apps": {}}, "apply": true,
     });
     let network = serde_json::json!({"app": "metube", "on": true});
+    let goes = serde_json::json!({"app": "metube", "data": null});
     let place = serde_json::json!({"app": "metube", "folder": "downloads", "at": "/mnt/films"});
     for (peer, method, params) in [
         (None, "containers.switch", &on),
@@ -219,6 +220,10 @@ fn a_plan_is_root_s_to_give_and_only_where_apps_are_on() {
         (Some(&user), "containers.undo", &Value::Null),
         (None, "containers.remove", &Value::Null),
         (Some(&user), "containers.remove", &Value::Null),
+        (None, "containers.app", &goes),
+        (Some(&user), "containers.app", &goes),
+        (None, "removal", &Value::Null),
+        (Some(&user), "removal", &Value::Null),
         (None, "containers.place", &place),
         (Some(&user), "containers.place", &place),
     ] {

@@ -159,6 +159,12 @@
           "markdownDescription": "Enables the join command without any pre-configured scope."
         },
         {
+          "description": "Enables the removal command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-removal",
+          "markdownDescription": "Enables the removal command without any pre-configured scope."
+        },
+        {
           "description": "Enables the report command without any pre-configured scope.",
           "type": "string",
           "const": "allow-report",
@@ -199,6 +205,12 @@
           "type": "string",
           "const": "deny-join",
           "markdownDescription": "Denies the join command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the removal command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-removal",
+          "markdownDescription": "Denies the removal command without any pre-configured scope."
         },
         {
           "description": "Denies the report command without any pre-configured scope.",

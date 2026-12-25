@@ -8,7 +8,6 @@ use crate::jobs::{launchd_label, loaded_jobs};
 use crate::remove::wipe::{self, Why};
 use crate::remove::{list, System};
 
-#[derive(Default)]
 pub struct Leaving;
 
 impl System for Leaving {

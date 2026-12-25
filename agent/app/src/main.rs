@@ -129,6 +129,7 @@ fn run() -> Result<()> {
             ask_computer,
             join,
             code,
+            removal,
             report
         ])
         .register_asynchronous_uri_scheme_protocol("box", |ctx, req, answer| {
@@ -370,6 +371,11 @@ async fn ask_computer(app: AppHandle, what: machine::Asked) -> Result<Option<Str
 #[tauri::command]
 async fn join(app: AppHandle, text: String, tunnel: bool) -> Result<Option<String>, String> {
     apart(move || machine::join(&app.state(), &text, tunnel)).await
+}
+
+#[tauri::command]
+async fn removal(app: AppHandle) -> Result<Value, String> {
+    apart(move || machine::removal(&app.state())).await
 }
 
 #[tauri::command]

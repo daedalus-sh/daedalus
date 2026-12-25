@@ -95,8 +95,10 @@ pub fn app_menu(app: &AppHandle) -> tauri::Result<Menu<Wry>> {
     Menu::new(app)
 }
 
-pub fn uninstall() -> Result<Option<String>, String> {
-    Err("In a terminal:\n  sudo daedalus-agent uninstall".into())
+/// The agent's `uninstall` as root, and what it said.
+pub fn uninstall(exe: &std::path::Path, args: &[String]) -> Result<Option<String>, String> {
+    let by_hand = "In a terminal:\n  sudo daedalus-agent uninstall";
+    elevated(exe, args, by_hand).map(Some)
 }
 
 /// Run `pair` as root through polkit's `pkexec`, which asks for an
@@ -108,16 +110,25 @@ pub fn pair_elevated(
     args: &[String],
     p: &daedalus_agent::node::pair::Pairing,
 ) -> Result<String, String> {
-    let by_hand = || {
-        format!(
-            "In a terminal:\n  {}",
-            daedalus_agent::node::pair::command_line(&p.pin, p.controller.as_deref())
-        )
-    };
+    let by_hand = format!(
+        "In a terminal:\n  {}",
+        daedalus_agent::node::pair::command_line(&p.pin, p.controller.as_deref())
+    );
+    let said = elevated(exe, args, &by_hand)?;
+    Ok(if said.is_empty() {
+        format!("paired: this computer trusts {}", p.pin)
+    } else {
+        said
+    })
+}
+
+/// `exe args…` as root through pkexec: what it said. `by_hand` is how to do it
+/// without this window.
+fn elevated(exe: &std::path::Path, args: &[String], by_hand: &str) -> Result<String, String> {
     let Some(pkexec) = find_pkexec() else {
         return Err(format!(
             "this desktop has no pkexec to ask for an administrator. {}",
-            by_hand()
+            by_hand
         ));
     };
     let argv = crate::elevate::pkexec_argv(&pkexec, exe, args);
@@ -125,30 +136,23 @@ pub fn pair_elevated(
         .args(&argv[1..])
         .stdin(std::process::Stdio::null())
         .output()
-        .map_err(|e| format!("could not start pkexec: {e}. {}", by_hand()))?;
+        .map_err(|e| format!("could not start pkexec: {e}. {}", by_hand))?;
     match out.status.code() {
-        Some(0) => {
-            let said = String::from_utf8_lossy(&out.stdout).trim().to_string();
-            Ok(if said.is_empty() {
-                format!("paired: this computer trusts {}", p.pin)
-            } else {
-                said
-            })
-        }
+        Some(0) => Ok(String::from_utf8_lossy(&out.stdout).trim().to_string()),
         // pkexec's own: dismissed or not authorised (126), or no agent to
         // ask with (127).
         Some(126) => Err(format!(
             "the administrator prompt was dismissed. {}",
-            by_hand()
+            by_hand
         )),
         Some(127) => Err(format!(
             "polkit could not ask for an administrator here. {}",
-            by_hand()
+            by_hand
         )),
         _ => Err(format!(
             "{}\n{}",
             String::from_utf8_lossy(&out.stderr).trim(),
-            by_hand()
+            by_hand
         )),
     }
 }

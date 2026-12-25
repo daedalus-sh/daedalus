@@ -6,6 +6,7 @@
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 /// Why something stays, for a person.
 #[derive(Clone, Debug, PartialEq)]
@@ -187,18 +188,29 @@ pub fn empty(path: &Path) -> Result<Vec<String>, Why> {
     Ok(inside)
 }
 
-/// The room `path` takes on its disk, no link followed.
-pub fn size(path: &Path) -> u64 {
+/// The room `path` takes on its disk, no link followed, and whether all of it
+/// was counted: at `until` the count stops.
+pub fn size(path: &Path, until: Option<Instant>) -> (u64, bool) {
     let Ok(m) = std::fs::symlink_metadata(path) else {
-        return 0;
+        return (0, true);
     };
     #[cfg(unix)]
     let own = std::os::unix::fs::MetadataExt::blocks(&m) * 512;
     #[cfg(not(unix))]
     let own = m.len();
     if !m.is_dir() {
-        return own;
+        return (own, true);
     }
-    let all = std::fs::read_dir(path).into_iter().flatten().flatten();
-    own + all.map(|e| size(&e.path())).sum::<u64>()
+    let mut all = own;
+    for e in std::fs::read_dir(path).into_iter().flatten().flatten() {
+        if until.is_some_and(|t| Instant::now() >= t) {
+            return (all, false);
+        }
+        let (bytes, whole) = size(&e.path(), until);
+        all += bytes;
+        if !whole {
+            return (all, false);
+        }
+    }
+    (all, true)
 }
