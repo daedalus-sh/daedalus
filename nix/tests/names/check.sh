@@ -55,7 +55,8 @@ jq -r --slurpfile names "$work/names.json" '
   | [$file, gsub("\\$\\{(?<k>[A-Za-z0-9]+)\\}"; $n[.k] // error("no name \(.k)"))] | @tsv
 ' "$places" >"$work/lines"
 while IFS=$'\t' read -r file line; do
-  if ! sed 's/^[[:space:]]*//' "$file" | grep -qxF -- "$line"; then
+  # Not a pipe: grep stops at the line, and sed's broken pipe would read as "not there".
+  if ! grep -qxF -- "$line" < <(sed 's/^[[:space:]]*//' "$file"); then
     wrong "$file: has no line \`$line\` (agent/names/names.json)"
   fi
 done <"$work/lines"
