@@ -6,7 +6,9 @@
 # none), the app (agent/app/) opened in a smoke run on Linux and macOS, where
 # it is also packaged with its disk image and signed ad hoc. `pages` builds
 # the box's screens once (controller-web/build.mjs); every job that builds the
-# app puts them inside it. On an `agent-v*` tag, `build-windows`,
+# app puts them inside it. An `agent-v*` tag repeats none of the checks: they
+# are of the commit, and `guard` refuses a tag whose commit has not passed
+# this workflow on main. On a tag, `build-windows`,
 # `build-macos` (Daedalus Agent.app: zipped for the updater, in a disk image
 # for people; agent/macos/package.sh), `build-linux` (the static musl
 # service, x86_64 and aarch64, each on a runner of its own architecture so
@@ -122,6 +124,7 @@ jobs:
 
   check:
     name: Check (${{ matrix.os }})
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     needs: pages
     strategy:
       fail-fast: false
@@ -287,6 +290,7 @@ jobs:
   # release, and comes back by itself where it does not last.
   update:
     name: A released agent updates to this, and back
+    if: ${{ !startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -299,13 +303,17 @@ jobs:
   # The tag names the version; Cargo.toml must agree, or an agent would
   # install a release that reports a different version than its tag. And
   # the tagged commit must be on main: a tag on a stray branch ships to
-  # every machine otherwise. And the session host's interop test must pass
-  # against this version.
+  # every machine otherwise. And that commit must have passed `check` and
+  # `update` on main, which is why a tag does not run them again. And the
+  # session host's interop test must pass against this version.
   guard:
-    name: Tag matches Cargo.toml, commit on main
+    name: Tag matches Cargo.toml, commit checked on main
     if: startsWith(github.ref, 'refs/tags/agent-v')
-    needs: [check, update]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # What this workflow said of the commit on main.
+      actions: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -320,6 +328,20 @@ jobs:
           git fetch --no-tags origin main
           git merge-base --is-ancestor "$GITHUB_SHA" origin/main \
             || { echo "::error::$GITHUB_SHA is not on main; refusing to release it"; exit 1; }
+      # Pushes alone: a pull request from a fork can call its branch main.
+      - name: The commit passed its checks on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          passed="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/agent.yml/runs" \
+            -f branch=main -f event=push -f status=success -f head_sha="$GITHUB_SHA" \
+            --jq '.workflow_runs[0].html_url // empty')"
+          if [ -z "$passed" ]; then
+            echo "::error::the Agent workflow has not passed on main for $GITHUB_SHA. Let it finish there (or run it again if a newer push stopped it), then re-run this job."
+            exit 1
+          fi
+          echo "checked in $passed"
       # Two releases under one name are one release to whoever reads it.
       - name: A name no release had
         env:
@@ -352,7 +374,7 @@ jobs:
 
   build-windows:
     name: Build (windows)
-    needs: guard
+    needs: [pages, guard]
     runs-on: windows-latest
     defaults:
       run:
@@ -385,7 +407,7 @@ jobs:
 
   build-macos:
     name: Build (macos)
-    needs: guard
+    needs: [pages, guard]
     # The operator's own Mac, a self-hosted runner the box hands this job to
     # (agent README, "GitHub runners"): hosted macOS runners are often
     # unavailable. Tags only, so no outside code reaches it.
@@ -561,7 +583,7 @@ jobs:
   # no OpenSSL, no glibc, so it runs on any systemd distribution.
   build-linux:
     name: Build (linux ${{ matrix.arch }})
-    needs: guard
+    needs: [pages, guard]
     strategy:
       matrix:
         include:
@@ -617,7 +639,7 @@ jobs:
   # runner for the widest reach, and x86_64 only in this version.
   build-linux-tray:
     name: Build (linux app)
-    needs: guard
+    needs: [pages, guard]
     runs-on: ubuntu-22.04
     defaults:
       run:

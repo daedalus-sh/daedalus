@@ -1019,7 +1019,9 @@ no release had (`release` in `names/names.json`, and `MARKETING_VERSION` in
 `ios/Config/Shared.xcconfig`; the `names` check compares them), run `agent/gate.sh gen` (the app's
 generated `constants.ts` carries the version) and `agent/gate.sh`, which also
 moves `session-host/interop/Cargo.lock` to it; commit them all, tag
-`agent-v<version>` on a commit on `main`, push the tag.
+`agent-v<version>` on a commit on `main` whose Agent workflow is green, push
+the tag. The tag does not run the checks again: it asks GitHub whether that
+commit passed them on `main`, and refuses to release it otherwise.
 [`.github/workflows/agent.yml`](../.github/workflows/agent.yml) builds the
 Windows binaries, Daedalus Agent.app (universal; zipped for the updater,
 and the disk image), the static Linux service for x86_64 and aarch64 (musl,
