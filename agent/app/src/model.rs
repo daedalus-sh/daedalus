@@ -305,6 +305,7 @@ mod tests {
             pairing_code: None,
             address: Some("box.lan:7788".into()),
             found_via: None,
+            way: None,
             state: Some(LinkState::Approved),
             connected: true,
             since: Some("2026-09-30T09:12:00Z".into()),

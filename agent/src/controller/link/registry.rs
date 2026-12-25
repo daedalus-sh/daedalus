@@ -870,6 +870,17 @@ impl Registry {
         self.grants.speaks(key, approved)
     }
 
+    /// Where a computer's `sessions` talk goes: the session host, for one
+    /// that was told of it.
+    pub(crate) fn sessions_for(&self, key: &[u8; 32]) -> Option<String> {
+        let reg = self.lock();
+        let told = reg.desired.get(&node_id_of(key)).filter(|d| {
+            d.public_key == *key && d.state == DesiredState::Approved && d.policy.santree
+        });
+        told.and(reg.session_host.as_ref())
+            .map(|host| host.address.clone())
+    }
+
     pub(crate) fn answer_line(&self, line: &Arc<crate::controller::line::HomeLine>) {
         let _ = self.line.set(Arc::downgrade(line));
     }

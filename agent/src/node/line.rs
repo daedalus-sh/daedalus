@@ -37,6 +37,8 @@ const AGAIN_MAX: Duration = Duration::from_secs(60);
 /// The home is asked again this often: its note may be newer, and a pass
 /// runs a week.
 const ASK_EVERY: Duration = Duration::from_secs(600);
+/// The same while it never said: its line may have just come on.
+const ASK_FIRST: Duration = Duration::from_secs(60);
 /// How often this computer's own address is looked at.
 const LOOK: Duration = Duration::from_secs(2);
 /// A line that ended sooner than this waits before the next call, so that a
@@ -115,9 +117,11 @@ impl NodeLine {
                 return None;
             }
         };
+        let known = now.open.as_ref().is_some_and(|o| o.kept.home.is_some());
+        let every = if known { ASK_EVERY } else { ASK_FIRST };
         let due = match &now.asked {
             None => true,
-            Some((at, with)) => at.elapsed() >= ASK_EVERY || *with != note,
+            Some((at, with)) => at.elapsed() >= every || *with != note,
         };
         if !due {
             return None;
@@ -232,10 +236,17 @@ impl NodeLine {
             if digest(&home.key.0) != *pin {
                 return None;
             }
-            let to = Address::open(&home.note, &home.key.0).ok()?;
+            let mut to = Address::open(&home.note, &home.key.0).ok()?;
+            if home.relay().is_none() {
+                // The relay lets nobody in without a pass.
+                to.reach.relays.clear();
+                if to.reach.direct.is_empty() {
+                    return None;
+                }
+            }
             let line = match &now.line {
-                Some(line) => line.clone(),
-                None => match now.start() {
+                Some(line) if !line.old_pass() => line.clone(),
+                _ => match now.start() {
                     Ok(line) => line,
                     Err(e) => {
                         tracing::warn!(error = format!("{e:#}"), "line: not started");
@@ -277,6 +288,11 @@ impl NodeLine {
                 self.call(&pin);
             }
         }
+    }
+
+    #[cfg(test)]
+    pub fn running(&self) -> Option<Arc<Line>> {
+        self.now.lock_ok().line.clone()
     }
 
     pub fn close(&self) {
@@ -348,6 +364,9 @@ impl Now {
     }
 
     fn start(&mut self) -> Result<Arc<Line>> {
+        if let Some(old) = self.line.take() {
+            old.close();
+        }
         let open = self.open.as_ref().context("not started")?;
         let relay = open.kept.home.as_ref().and_then(Known::relay);
         let line = Arc::new(Line::start(

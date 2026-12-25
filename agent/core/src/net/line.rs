@@ -39,7 +39,7 @@ use iroh::{
     },
     tls::CaTlsConfig,
     Endpoint, EndpointAddr, EndpointId, RelayConfig, RelayMap, RelayMode, RelayProtocolVersion,
-    RelayUrl, SecretKey, TransportAddr,
+    RelayUrl, SecretKey, TransportAddr, Watcher,
 };
 use serde::{Deserialize, Serialize};
 use tokio::{
@@ -151,6 +151,10 @@ struct Proof {
 pub struct Line {
     endpoint: Endpoint,
     id: Identity,
+    /// The relays it was given, with the pass of now, whether it is at them
+    /// this minute or not.
+    relays: Mutex<Vec<Relay>>,
+    old_pass: AtomicBool,
 }
 
 impl Line {
@@ -166,8 +170,31 @@ impl Line {
             }
             bound => bound?,
         };
-        let id = id.clone();
-        Ok(Self { endpoint, id })
+        let line = Self {
+            endpoint,
+            id: id.clone(),
+            relays: Mutex::default(),
+            old_pass: AtomicBool::new(false),
+        };
+        for relay in &setup.relays {
+            line.keep(relay.url.parse()?, &relay.pass);
+        }
+        Ok(line)
+    }
+    fn keep(&self, url: RelayUrl, pass: &Option<String>) {
+        let new = Relay {
+            url: url.to_string(),
+            pass: pass.clone(),
+        };
+        let mut relays = self.relays.lock_ok();
+        match relays.iter_mut().find(|known| known.url == new.url) {
+            Some(known) if known.pass != new.pass => {
+                *known = new;
+                self.old_pass.store(true, Ordering::Relaxed);
+            }
+            Some(_) => {}
+            None => relays.push(new),
+        }
     }
 
     /// What a pass to a relay names (`pass::For::Line`).
@@ -181,31 +208,46 @@ impl Line {
         runtime().is_ok_and(|r| r.block_on(online).is_ok())
     }
 
-    /// Where it is reached now, for `Address::sign`.
+    /// Where it is reached, for `Address::sign`: its relays, and its own
+    /// addresses of now.
     pub fn reach(&self) -> Reach {
         let at = self.endpoint.addr();
-        let mut reach = Reach {
+        let direct = at.addrs.iter().filter_map(|one| match one {
+            TransportAddr::Ip(ip) => Some(ip.to_string()),
+            _ => None,
+        });
+        Reach {
             kind: KIND.into(),
             address: at.id.to_string(),
-            relays: vec![],
-            direct: vec![],
-        };
-        for one in at.addrs {
-            match one {
-                TransportAddr::Relay(url) => reach.relays.push(url.to_string()),
-                TransportAddr::Ip(ip) => reach.direct.push(ip.to_string()),
-                _ => {}
-            }
+            relays: self
+                .relays
+                .lock_ok()
+                .iter()
+                .map(|r| r.url.clone())
+                .collect(),
+            direct: direct.take(DIRECT).collect(),
         }
-        reach.direct.truncate(DIRECT);
-        reach
     }
 
-    /// Adds a relay, or a newer pass to one.
+    /// Adds a relay, or a newer pass to one (`old_pass`).
     pub fn set_relay(&self, relay: &Relay) -> Result<()> {
         let config = Arc::new(relay.config()?);
+        self.keep(config.url.clone(), &relay.pass);
         runtime()?.block_on(self.endpoint.insert_relay(config.url.clone(), config));
         Ok(())
+    }
+
+    /// Whether a pass it was given later may not be the one it shows: iroh
+    /// comes back to a relay with the pass it first went there with, for as
+    /// long as it runs. Only a new start takes the new one.
+    pub fn old_pass(&self) -> bool {
+        self.old_pass.load(Ordering::Relaxed)
+    }
+
+    /// Whether the relay turned this computer away.
+    pub fn refused(&self) -> bool {
+        let now = self.endpoint.home_relay_status().get();
+        now.iter().any(|relay| relay.auth_denied_reason().is_some())
     }
 
     /// Calls the computer that signed `to`.

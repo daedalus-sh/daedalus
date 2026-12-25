@@ -37,8 +37,9 @@ pub const FILE: &str = "home-line.json";
 /// How often the meeting server is asked whether it is there, until it was
 /// once.
 const HEALTH: Duration = Duration::from_secs(60);
-/// A pass runs a week; it is made anew after a day.
-const PASS_FRESH: Duration = Duration::from_secs(24 * 3600);
+/// A pass runs a week; it is made anew after a day, in seconds of the clock,
+/// which goes on while a computer sleeps.
+const PASS_FRESH: i64 = 24 * 3600;
 const SESSION_DIAL: Duration = Duration::from_secs(10);
 
 pub struct Place {
@@ -67,7 +68,7 @@ struct On {
     line: Arc<Line>,
     id: Identity,
     note: Option<(Reach, String)>,
-    passes: HashMap<String, (String, Instant)>,
+    passes: HashMap<String, (String, i64)>,
 }
 
 pub struct HomeLine {
@@ -148,7 +149,9 @@ impl HomeLine {
                 .map(|on| (on.line.clone(), on.id.public_key() == id.public_key()))
         };
         let line = match held {
-            Some((line, true)) => line,
+            // One that the relay turned away for a pass that ended starts
+            // again with the new one.
+            Some((line, true)) if !(line.old_pass() && line.refused()) => line,
             old => {
                 if old.is_some() {
                     self.off();
@@ -252,7 +255,7 @@ impl HomeLine {
                 .spawn(move || match what.as_str() {
                     talk::LINK => super::link::serve_line(talk, &registry, &keys, &stop),
                     talk::SESSIONS => {
-                        let address = registry.session_host().map(|h| h.address);
+                        let address = registry.sessions_for(&peer);
                         if let Err(e) = sessions(talk, address) {
                             tracing::info!(%node, error = format!("{e:#}"), "line: the session host");
                         }
@@ -267,12 +270,12 @@ impl HomeLine {
         tracing::info!(%node, "line: a computer left its line");
     }
 
-    /// The link's `line`, asked by an approved computer over its link.
+    /// The link's `line`, asked by an approved computer over its link. An
+    /// error while there is no line yet: the computer keeps what it knows and
+    /// asks again. A home that has none at all says so (`Told::default`).
     pub fn tell(&self, key: &[u8; 32], ask: &Ask) -> Result<Told> {
         let mut now = self.now.lock_ok();
-        let Some(on) = now.on.as_mut() else {
-            return Ok(Told::default());
-        };
+        let on = now.on.as_mut().context("no line yet")?;
         let reach = on.line.reach();
         if on.note.as_ref().is_none_or(|(said, _)| *said != reach) {
             let number = number::next(&self.place.dir.join(number::FILE))?;
@@ -314,14 +317,15 @@ impl HomeLine {
 impl On {
     /// The home's word to the relay for this address, a day old at most.
     fn pass(&mut self, server: &Server, address: &str) -> Result<String> {
-        self.passes.retain(|_, (_, at)| at.elapsed() < PASS_FRESH);
+        let now = unix();
+        self.passes
+            .retain(|_, (_, at)| (0..PASS_FRESH).contains(&(now - *at)));
         if let Some((pass, _)) = self.passes.get(address) {
             return Ok(pass.clone());
         }
         let line = For::Line(address.into());
-        let pass = Pass::sign(&self.id, &server.name, line, unix())?;
-        let fresh = (pass.clone(), Instant::now());
-        self.passes.insert(address.into(), fresh);
+        let pass = Pass::sign(&self.id, &server.name, line, now)?;
+        self.passes.insert(address.into(), (pass.clone(), now));
         Ok(pass)
     }
 }
@@ -329,7 +333,7 @@ impl On {
 /// Passes a talk on to the session host, which proves itself to the caller
 /// and checks the caller's key: nothing here is read.
 fn sessions(talk: Stream, address: Option<String>) -> Result<()> {
-    let address = address.context("this home runs no session host")?;
+    let address = address.context("not for this computer, or none runs here")?;
     let host = Dialer::Direct.connect(&address, SESSION_DIAL);
     let host = host.map_err(anyhow::Error::msg)?;
     host.set_nodelay()?;

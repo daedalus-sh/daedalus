@@ -74,7 +74,10 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
                 id: node_id_of(&key),
                 public_key: key,
                 state: DesiredState::Approved,
-                policy: Default::default(),
+                policy: crate::link::wire::Policy {
+                    santree: true,
+                    ..Default::default()
+                },
                 kind: crate::link::wire::NodeKind::Agent,
                 name: None,
                 offer_lemonade: false,
@@ -110,6 +113,8 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
                 .collect::<Vec<_>>();
             let held = held.iter().filter(|h| !h.ended()).count();
             say("lines", &held.to_string());
+            let on = open.0.now.lock_ok().on.is_some();
+            say("answers", if on { "yes" } else { "no" });
             std::thread::sleep(Duration::from_millis(100));
         });
         for line in std::io::stdin().lines() {
@@ -349,16 +354,15 @@ impl World {
         Side::start(command)
     }
     fn home(&self) -> Side {
-        self.process("home", "home", &self.home, &self.at(), &[])
+        self.home_with(&[])
     }
     fn home_by_relay(&self) -> Side {
-        self.process(
-            "home",
-            "home",
-            &self.home,
-            &self.at(),
-            &[("ONLY_RELAY", "1")],
-        )
+        self.home_with(&[("ONLY_RELAY", "1")])
+    }
+    fn home_with(&self, more: &[(&str, &str)]) -> Side {
+        let home = self.process("home", "home", &self.home, &self.at(), more);
+        home.wait("answers", "yes", 30);
+        home
     }
     fn node(&self, dir: &str, id: &Identity, at: &str) -> Side {
         self.process("node", dir, id, at, &[])
@@ -713,6 +717,70 @@ fn the_home_believes_only_its_computers_own_note() {
     // Before the computer has a line it asks without a note: no pass yet.
     let told = open.0.tell(&key, &Ask::default()).unwrap();
     assert!(told.note.is_some() && told.pass.is_none());
+}
+
+/// Up for longer than a pass runs: a relay that turns an end away for its old
+/// one lets it in with the new one, the home's and a computer's alike.
+#[test]
+fn a_pass_that_ended_is_followed_by_the_new_one() {
+    let world = World::new("pass");
+    let home = HomeLine {
+        place: Place {
+            keys: Arc::new(Keys::fixed(&world.home).unwrap()),
+            registry: Weak::new(),
+            server: Server::at(&world.url),
+            dir: world.dir.clone(),
+            port: Some(0),
+        },
+        now: Mutex::default(),
+        stop: Shutdown::new(),
+    };
+    let home = Arc::new(home);
+    let pass = |address: &str, at: i64| {
+        let line = For::Line(address.into());
+        Pass::sign(&world.home, &home.place.server.name, line, at).unwrap()
+    };
+    let ended = unix() - 8 * PASS_FRESH;
+    let kept = Kept::load(&world.dir.join("none"));
+    let line = home.start(&kept, world.home.clone()).unwrap();
+    line.set_relay(&Relay {
+        url: world.url.clone(),
+        pass: Some(pass(&line.address(), ended)),
+    })
+    .unwrap();
+    until("the home is turned away", 20, || line.refused());
+    until("the home is at the relay", 30, || {
+        home.keep_up(&kept).unwrap();
+        let line = home.now.lock_ok().on.as_ref().unwrap().line.clone();
+        line.online(Duration::from_secs(1))
+    });
+
+    // A computer that knows the home by its relay alone.
+    let key = world.home.public_key().to_bytes();
+    let mut reach = home.now.lock_ok().on.as_ref().unwrap().line.reach();
+    reach.direct.clear();
+    let told = |pass: Option<String>| Told {
+        note: Some(Address::sign(&world.home, 1, reach.clone()).unwrap()),
+        relay: Some(world.url.clone()),
+        pass,
+    };
+    let node = crate::node::line::NodeLine::default();
+    node.open(world.dir.join("node"), one());
+    std::fs::create_dir_all(world.dir.join("node")).unwrap();
+    node.told(&key, told(None));
+    assert!(node.link(&digest(&key)).is_none(), "called without a pass");
+    let line = node.running().unwrap();
+    let mine = line.address();
+    node.told(&key, told(Some(pass(&mine, ended))));
+    until("the computer is turned away", 20, || line.refused());
+    node.told(&key, told(Some(pass(&mine, unix()))));
+    // Nobody answers it here, the home knows no computer: what counts is that
+    // the call was made with the new pass.
+    assert!(node.link(&digest(&key)).is_none());
+    let line = node.running().unwrap();
+    assert!(line.online(Duration::from_secs(10)) && !line.old_pass());
+    node.close();
+    home.off();
 }
 
 // ---- what must hold -------------------------------------------------------
