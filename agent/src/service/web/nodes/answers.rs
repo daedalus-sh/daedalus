@@ -205,7 +205,9 @@ impl Home {
         let key = node.as_ref().and_then(key_of);
         let live = Live {
             belongs: key.is_some_and(|k| self.registry.may_speak(&k))
-                && node.as_ref().is_some_and(|n| n.state == NodeState::Approved),
+                && node
+                    .as_ref()
+                    .is_some_and(|n| n.state == NodeState::Approved),
             connected: node.as_ref().is_some_and(|n| n.connected),
             allows: node
                 .as_ref()
@@ -322,9 +324,10 @@ impl World for Home {
     fn wake(&self, machine: &str) -> Result<(), String> {
         let (_, node) = self.live(machine);
         let mac = node.and_then(|n| n.mac);
-        let call = mac.as_deref().and_then(call).ok_or(
-            "cannot be woken, because the address of its network card is not known",
-        )?;
+        let call = mac
+            .as_deref()
+            .and_then(call)
+            .ok_or("cannot be woken, because the address of its network card is not known")?;
         let sent = UdpSocket::bind("0.0.0.0:0").and_then(|s| {
             s.set_broadcast(true)?;
             s.send_to(&call, "255.255.255.255:9")
@@ -333,8 +336,13 @@ impl World for Home {
             .map_err(|_| "could not be called on your network".into())
     }
 
-    fn outside(&self, model: &str, ask: &str, kind: &str, body: Vec<u8>)
-        -> Result<Outside, String> {
+    fn outside(
+        &self,
+        model: &str,
+        ask: &str,
+        kind: &str,
+        body: Vec<u8>,
+    ) -> Result<Outside, String> {
         if !is_outside(model) {
             return Err("is not one your home uses any more".into());
         }
@@ -407,22 +415,32 @@ mod tests {
 
     #[test]
     fn what_is_known_decides() {
-        let ask = |r: &Read, live, model| able(Some(r), None, (model, "chat"), live, Some(1e6), 1e6);
+        let ask =
+            |r: &Read, live, model| able(Some(r), None, (model, "chat"), live, Some(1e6), 1e6);
         let up = read(true, true, &[]);
         assert_eq!(ask(&up, HERE, "m"), Ok(Memory::Free));
         assert_eq!(ask(&up, HERE, "far"), Err(Not::NoModel));
         assert_eq!(ask(&up, HERE, "gone"), Err(Not::NoModel));
         assert_eq!(ask(&read(true, true, &["m"]), HERE, "m"), Ok(Memory::Ready));
-        assert_eq!(ask(&read(true, true, &["n"]), HERE, "m"), Ok(Memory::Others));
+        assert_eq!(
+            ask(&read(true, true, &["n"]), HERE, "m"),
+            Ok(Memory::Others)
+        );
         // Another kind of model is not in its way.
-        assert_eq!(ask(&read(true, true, &["ears"]), HERE, "m"), Ok(Memory::Free));
+        assert_eq!(
+            ask(&read(true, true, &["ears"]), HERE, "m"),
+            Ok(Memory::Free)
+        );
         assert_eq!(ask(&read(false, true, &[]), HERE, "m"), Err(Not::Off));
         let left = Live {
             belongs: false,
             ..HERE
         };
         assert_eq!(ask(&up, left, "m"), Err(Not::Left));
-        assert_eq!(able(None, None, ("m", "chat"), HERE, None, 1e6), Err(Not::Left));
+        assert_eq!(
+            able(None, None, ("m", "chat"), HERE, None, 1e6),
+            Err(Not::Left)
+        );
         let refuses = Live {
             allows: false,
             connected: false,
@@ -449,7 +467,10 @@ mod tests {
         assert_eq!(&all[..8], [0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 2, 0]);
         assert_eq!(call("02-00-5E-10-00-FF"), Some(all));
         assert_eq!(call("nothing"), None);
-        assert_eq!(address("http://studio.lan:13305/"), Some("studio.lan:13305"));
+        assert_eq!(
+            address("http://studio.lan:13305/"),
+            Some("studio.lan:13305")
+        );
     }
 
     #[test]

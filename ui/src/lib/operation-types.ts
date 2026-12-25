@@ -385,6 +385,29 @@ export type AliasView = {
   active: { target: Target | null; upstream: string } | null
   conflict: string | null
   offers: Offer[]
+  /** The computers that may answer, the first one first. */
+  computers: Answerer[]
+  /** How the last request went; null: none since the home started. */
+  last: LastAnswer | null
+}
+
+export type Answerer = Target & {
+  /** Why it cannot answer now; null when it can. */
+  not: string | null
+  /** How its wake-up call goes, if it was called. */
+  waking: string | null
+}
+
+export type LastAnswer = {
+  at: string
+  /** null: an outside service, or nobody. */
+  machine: string | null
+  by: string | null
+  model: string | null
+  why: string
+  /** Those that could not answer. */
+  others: { machine: string; name: string; why: string }[]
+  end: 'answering' | 'whole' | 'cut' | 'left' | 'nobody'
 }
 
 export type GatewaySync = {
@@ -406,7 +429,11 @@ export type Placement = {
     configured: boolean
     error: string | null
     lastSync: GatewaySync | null
+    /** A name can have several computers, and the two switches. */
+    chooses: boolean
   }
+  /** The outside models a name can fall back to. */
+  outside: string[]
   aliases: AliasView[]
   /** What the box holds of each integration, on or off. */
   kept: { id: string; name: string; rows: number }[]

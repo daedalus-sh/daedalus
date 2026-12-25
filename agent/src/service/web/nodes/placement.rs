@@ -36,8 +36,8 @@ use super::super::feeds::snapshot;
 use super::super::machine_writes::{write_box_subgen, write_model_policy, Grant, GRANT};
 use super::super::machines::{api, call, with_reader};
 use super::super::operations::{ignored, input, output, Context, OpError, Reply};
-use super::box_providers::value_of;
 use super::answers;
+use super::box_providers::value_of;
 use super::gateway::{inputs, site_dir, stored_bindings, with_store, Http, Inputs};
 use super::{light, rows};
 use crate::api::wire::{ApiRequest, NodesBind, NodesTableRow, NodesWriteFile};
@@ -657,7 +657,11 @@ fn aliases(seen: &Seen) -> Vec<AliasOut> {
             let live = seen.live.get(&alias);
             let mut computers = vec![];
             if let Some(b) = &binding {
-                computers = b.computers().into_iter().map(|c| now(c.into(), live)).collect();
+                computers = b
+                    .computers()
+                    .into_iter()
+                    .map(|c| now(c.into(), live))
+                    .collect();
                 let target = computers.first().map(|c| c.target.clone());
                 for o in &mut mine {
                     o.offer &= computers.iter().any(|c| c.target == o.target());
@@ -900,7 +904,11 @@ fn assign_plan(
         return Err("LiteLLM is not connected to this yet: a name can have one computer.");
     }
     let mut places = BTreeSet::new();
-    if !a.computers.iter().all(|c| places.insert((&c.machine, &c.kind))) || places.len() > COMPUTERS
+    if !a
+        .computers
+        .iter()
+        .all(|c| places.insert((&c.machine, &c.kind)))
+        || places.len() > COMPUTERS
     {
         return Err("Each computer can be there once, and there can be 16 of them.");
     }
@@ -1348,7 +1356,10 @@ mod tests {
     #[test]
     fn several_computers_and_the_two_switches() {
         const N: &str = "nomic-embed";
-        let mut reads = vec![read("a", true, &[M, N, "other"]), read("c", true, &[M, N, "other"])];
+        let mut reads = vec![
+            read("a", true, &[M, N, "other"]),
+            read("c", true, &[M, N, "other"]),
+        ];
         for r in &mut reads {
             r.reading.models[1].mode = "embedding".into();
             r.reading.models[2].mode = "embedding".into();
@@ -1383,7 +1394,9 @@ mod tests {
         seen.read.reads[1].reading.models[1].mode = "embedding".into();
         seen.read.reads[1].reading.models[2].mode = "embedding".into();
         let mixed = give(vec![on("a", N), on("c", M)], 1);
-        assert!(plan(&seen, &mixed, true).unwrap_err().contains("different things"));
+        assert!(plan(&seen, &mixed, true)
+            .unwrap_err()
+            .contains("different things"));
         let apart = give(vec![on("a", N), on("c", "other")], 1);
         assert!(plan(&seen, &apart, true).unwrap_err().contains("compared"));
         let mut same = give(vec![on("a", N), on("c", N)], 1);
@@ -1530,7 +1543,10 @@ mod tests {
         // assigns nothing.
         let ask = |revision| give(vec![on("a", M)], revision);
         seen.bindings = Some(Bindings::from([("qwen3-8b".to_owned(), stored)]));
-        assert_eq!(assign_plan(&seen, &ask(3), "qwen3-8b", true).unwrap_err(), STALE);
+        assert_eq!(
+            assign_plan(&seen, &ask(3), "qwen3-8b", true).unwrap_err(),
+            STALE
+        );
         assert!(assign_plan(&seen, &ask(4), "qwen3-8b", true).is_ok());
         seen.bindings = None;
         assert!(assign_plan(&seen, &ask(4), "qwen3-8b", true).is_err());

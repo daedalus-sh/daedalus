@@ -66,7 +66,9 @@ fn served(
         Ok(())
     })?;
     let body: serde_json::Value = serde_json::from_slice(&body).unwrap();
-    asked.lock_ok().push(format!("{} {}", head.first[1], body["model"]));
+    asked
+        .lock_ok()
+        .push(format!("{} {}", head.first[1], body["model"]));
     if does == Does::Waits {
         let _ = went.lock_ok().recv_timeout(Duration::from_secs(20));
     }
@@ -261,7 +263,8 @@ impl Test {
 }
 
 fn read(mut from: TcpStream) -> String {
-    from.set_read_timeout(Some(Duration::from_secs(20))).unwrap();
+    from.set_read_timeout(Some(Duration::from_secs(20)))
+        .unwrap();
     let mut all = String::new();
     from.read_to_string(&mut all).unwrap();
     all
@@ -383,7 +386,10 @@ fn one_taken_out_or_asleep_while_it_answers_is_cut() {
     let a = stand("a");
     let t = test(vec![computer("Studio", READY, Some(&a))]);
     *a.does.lock_ok() = Does::Waits;
-    for (n, not) in [Not::Left, Not::Refused, Not::Asleep].into_iter().enumerate() {
+    for (n, not) in [Not::Left, Not::Refused, Not::Asleep]
+        .into_iter()
+        .enumerate()
+    {
         t.home(|h| h.all[0].still = Ok(()));
         let app = t.start(false);
         until(|| a.asked.lock_ok().len() == n + 1);

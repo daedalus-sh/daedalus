@@ -72,7 +72,10 @@ mod tests {
         let body = br#"{"messages":[{"role":"user","content":"model \u00e9"}],"model":"chat","seed":12345678901234567890}"#;
         let made = for_model("application/json", body, "Big-GGUF").unwrap();
         let made = String::from_utf8(made).unwrap();
-        assert_eq!(made, String::from_utf8_lossy(body).replace("\"chat\"", "\"Big-GGUF\""));
+        assert_eq!(
+            made,
+            String::from_utf8_lossy(body).replace("\"chat\"", "\"Big-GGUF\"")
+        );
         assert_eq!(for_model("application/json", b"[1]", "m"), None);
     }
 
@@ -87,7 +90,10 @@ mod tests {
             v
         };
         let kind = "multipart/form-data; boundary=\"xx\"";
-        assert_eq!(for_model(kind, &form("stt"), "whisper-1"), Some(form("whisper-1")));
+        assert_eq!(
+            for_model(kind, &form("stt"), "whisper-1"),
+            Some(form("whisper-1"))
+        );
         assert_eq!(for_model(kind, b"--xx\r\nhalf", "m"), None);
         assert_eq!(for_model("multipart/form-data", b"", "m"), None);
     }

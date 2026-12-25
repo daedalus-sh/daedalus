@@ -52,9 +52,15 @@ mod tests {
         for status in [200, 429] {
             let got = std::thread::scope(|s| {
                 s.spawn(|| {
-                    let asked = server.recv_timeout(Duration::from_secs(3)).unwrap().unwrap();
+                    let asked = server
+                        .recv_timeout(Duration::from_secs(3))
+                        .unwrap()
+                        .unwrap();
                     assert_eq!(asked.url(), "/v1/chat/completions");
-                    let word = asked.headers().iter().find(|h| h.field.equiv("Authorization"));
+                    let word = asked
+                        .headers()
+                        .iter()
+                        .find(|h| h.field.equiv("Authorization"));
                     assert_eq!(word.unwrap().value.as_str(), "Bearer word");
                     asked
                         .respond(Response::from_string("said").with_status_code(status))

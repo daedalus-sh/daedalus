@@ -253,7 +253,7 @@ export function Roles({
       <Group
         title="Who answers for the models"
         place="computers/roles#Models"
-        note="A name stays where you put it. When that computer sleeps, the name waits for it."
+        note="A name is answered by the computers you give it to, and by no other. When none of them is awake, whoever asks is told so."
       >
         {placement.gateway.error !== null && (
           <Wrong>What is served now could not be read: {placement.gateway.error}</Wrong>

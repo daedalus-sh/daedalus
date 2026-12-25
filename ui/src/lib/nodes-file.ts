@@ -36,6 +36,12 @@ export type NodesBinding = {
   kind: string
   model: string
   revision: number
+  /** The other computers that may answer, in order. */
+  also?: { machine: string; kind: string; model: string }[]
+  /** Wake one of them when none is awake. */
+  wake?: boolean
+  /** The outside model that answers, and costs, when none of them can. */
+  outside?: string
 }
 
 /**

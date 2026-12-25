@@ -552,8 +552,14 @@ fn a_name_of_two_computers_goes_by_the_router() {
     // is asked for that.
     gw.refuses = Some("down".into());
     assert!(why(&b.sync(&mut gw)).contains("this server did not answer"));
-    assert_eq!((gw.serving("chat"), gw.took()), ("a".into(), "probe router".into()));
-    assert_eq!(gw.rows[0]["litellm_params"]["api_base"], "http://a.lan:8000/api/v1");
+    assert_eq!(
+        (gw.serving("chat"), gw.took()),
+        ("a".into(), "probe router".into())
+    );
+    assert_eq!(
+        gw.rows[0]["litellm_params"]["api_base"],
+        "http://a.lan:8000/api/v1"
+    );
     gw.refuses = None;
     assert_eq!(b.sync(&mut gw).updated, ["chat"]);
     assert_eq!(gw.took(), "probe router add a remove a");
@@ -591,5 +597,8 @@ fn without_the_router_a_name_goes_back_to_its_first_computer() {
     b.router = None;
     assert_eq!(b.sync(&mut gw).updated, ["chat"]);
     assert_eq!(gw.took(), "probe a add a remove a");
-    assert_eq!(gw.rows[0]["litellm_params"]["api_base"], "http://a.lan:8000/api/v1");
+    assert_eq!(
+        gw.rows[0]["litellm_params"]["api_base"],
+        "http://a.lan:8000/api/v1"
+    );
 }

@@ -211,7 +211,9 @@ impl Source {
         }
         let every = self.models.iter().filter(|_| self.every);
         let every = every.map(|m| self.called(&m.id));
-        every.chain(self.chosen.iter().map(|c| c.name.clone())).collect()
+        every
+            .chain(self.chosen.iter().map(|c| c.name.clone()))
+            .collect()
     }
 
     /// Whether an app that asks for `name` is answered by this source.

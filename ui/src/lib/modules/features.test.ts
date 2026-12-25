@@ -1,7 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { ModuleSwitch } from '../module-switch'
 import type { AliasView, FeatureDef, FeatureMachine, Placement } from '../operation-types'
-import { aliasState, assignable, featurePatch, servingOffer, whyNot } from './features'
+import {
+  aliasState,
+  assignable,
+  awayWords,
+  computersOf,
+  featurePatch,
+  servingOffer,
+  whyNot,
+  withComputer,
+} from './features'
 
 const feature = (id: string, key: string, dflt: boolean): FeatureDef => ({
   id,
@@ -46,6 +55,8 @@ const view = (over: Partial<AliasView>): AliasView => ({
   active: null,
   conflict: null,
   offers: [offer('a'), offer('b')],
+  computers: [],
+  last: null,
   ...over,
 })
 const gateway = (enabled: boolean): Placement['gateway'] => ({
@@ -54,6 +65,7 @@ const gateway = (enabled: boolean): Placement['gateway'] => ({
   configured: enabled,
   error: null,
   lastSync: null,
+  chooses: true,
 })
 const litellm = (desired: boolean): ModuleSwitch => ({
   id: 'litellm',
@@ -160,9 +172,38 @@ describe('an alias row', () => {
         offer('d'),
       ],
     })
-    expect(assignable(v).map((o) => o.machine)).toEqual(['d'])
+    // The one that answers by itself can be named too: only a named one can be joined by others.
+    expect(assignable(v).map((o) => o.machine)).toEqual(['a', 'd'])
+    const given = { machine: 'a', kind: 'lemonade', model: 'Qwen3-8B-GGUF', revision: 1 }
+    expect(assignable({ ...v, binding: given }).map((o) => o.machine)).toEqual(['d'])
+    const computers = [{ ...target('d'), not: null, waking: null }]
+    expect(assignable({ ...v, binding: given, computers }).map((o) => o.machine)).toEqual(['a'])
     expect(whyNot(nth(v, 1))).toBe('refused there')
     expect(whyNot(nth(v, 2))).toBe('models are off there')
     expect(whyNot(nth(v, 3))).toBeNull()
+  })
+
+  it('adds a computer once, with one model', () => {
+    const v = view({ computers: [{ ...target('a'), not: null, waking: null }] })
+    const all = withComputer(computersOf(v), target('b'))
+    expect(all).toEqual([target('a'), target('b')])
+    const other = { ...target('a'), model: 'other' }
+    expect(withComputer(all, other)).toEqual([other, target('b')])
+  })
+
+  it('says what happens while none can answer', () => {
+    const none = (not: string, more: object = {}) =>
+      view({
+        binding: { ...target('a'), revision: 1, ...more },
+        computers: [{ ...target('a'), not, waking: null }],
+      })
+    expect(awayWords(view({}))).toBe('Its computer is away')
+    expect(awayWords(none('is asleep or away'))).toBe('No computer is awake')
+    expect(awayWords(none('does not have the model'))).toBe('No computer can answer')
+    expect(awayWords(none('is asleep or away', { wake: true }))).toMatch(/wakes one/)
+    expect(awayWords(none('does not have the model', { wake: true }))).toBe(
+      'No computer can answer',
+    )
+    expect(awayWords(none('is asleep or away', { outside: 'large' }))).toMatch(/paid/)
   })
 })

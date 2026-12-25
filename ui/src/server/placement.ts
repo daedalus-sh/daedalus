@@ -6,7 +6,7 @@ import type {
 } from '../lib/operation-types'
 
 export const assignPlacementFn = operation<
-  { alias: string; machine: string; kind: string; model: string; revision: number },
+  { alias: string; revision: number; computers: { machine: string; kind: string; model: string }[]; wake: boolean; outside: string | null },
   PlacementAnswer
 >('placement.assign', 'W')
 

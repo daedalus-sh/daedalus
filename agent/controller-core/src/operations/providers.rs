@@ -9,9 +9,10 @@ pub(super) const ACTIONS: &[Action] = &[
     read("accounts.list", Owner)
         .answers("Accounts | null")
         .browser("infrastructure", "fetchAccounts"),
-    // Serve `alias` from one machine's model: the only way an alias moves.
+    // The computers that may answer for `alias`, the first one first, and its two
+    // switches: the only way an alias moves.
     write("placement.assign", Owner)
-        .takes("{ alias: string; machine: string; kind: string; model: string; revision: number }")
+        .takes("{ alias: string; revision: number; computers: { machine: string; kind: string; model: string }[]; wake: boolean; outside: string | null }")
         .answers("PlacementAnswer")
         .browser("placement", "assignPlacementFn"),
     read("placement.get", Owner)

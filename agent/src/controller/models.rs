@@ -339,13 +339,23 @@ impl Router {
             format!("Bearer {}", self.key).as_bytes(),
         );
         if !bool::from(known) {
-            return refuse(app.sock, 401, "unauthorized", "Not a caller this server knows.");
+            return refuse(
+                app.sock,
+                401,
+                "unauthorized",
+                "Not a caller this server knows.",
+            );
         }
         let path = head.first[1].split('?').next().unwrap_or_default();
         let asked = path.strip_prefix('/').and_then(|p| p.split_once("/v1/"));
         let asked = asked.filter(|(_, what)| head.first[0] == "POST" && ASKS.contains(what));
         let Some((name, what)) = asked else {
-            return refuse(app.sock, 404, "not_found", "Models do not answer this here.");
+            return refuse(
+                app.sock,
+                404,
+                "not_found",
+                "Models do not answer this here.",
+            );
         };
         let mut held = Vec::new();
         let read = app.each(body, &mut |part| match held.len() + part.len() > LARGEST {
@@ -637,7 +647,12 @@ impl Router {
     ) -> io::Result<()> {
         let c = &picked.by;
         let Some(body) = body::for_model(&ask.kind, &ask.body, &c.model) else {
-            return refuse(app.try_clone()?, 400, "bad_request", "The request cannot be read.");
+            return refuse(
+                app.try_clone()?,
+                400,
+                "bad_request",
+                "The request cannot be read.",
+            );
         };
         let why = picked.why.to_string();
         let turn = self.keep(ask.name, Some(c), None, why, &picked.all, End::Answering);
@@ -655,7 +670,9 @@ impl Router {
             Ok(()) => End::Whole,
             Err(_) if under.left.load(Ordering::Acquire) || to.broken => End::Left,
             Err(_) => {
-                let why = not.map(|n| format!(" It {}.", n.words())).unwrap_or_default();
+                let why = not
+                    .map(|n| format!(" It {}.", n.words()))
+                    .unwrap_or_default();
                 let words = format!(
                     "{} stopped before the end of the answer, so what came is not whole.{why} \
                      It was not asked again.",
@@ -874,7 +891,9 @@ impl<'a> Answering<'a> {
             }
             How::Held => {
                 let json = self.kind.starts_with("application/json");
-                if !sure && json && serde_json::from_slice::<&serde_json::value::RawValue>(&self.held).is_err()
+                if !sure
+                    && json
+                    && serde_json::from_slice::<&serde_json::value::RawValue>(&self.held).is_err()
                 {
                     return Err(io::ErrorKind::UnexpectedEof.into());
                 }

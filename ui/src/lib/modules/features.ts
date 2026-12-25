@@ -107,11 +107,33 @@ export function servingOffer(view: AliasView) {
   return t === null ? null : (view.offers.find((o) => sameTarget(o, t)) ?? null)
 }
 
-/** The offers the operator may assign the alias to: reported, hosted, not refused. */
+/** The offers that may be given the name: reported, hosted, not refused, and not there already. */
 export function assignable(view: AliasView) {
-  return view.offers.filter(
-    (o) => o.downloaded && o.offered && !o.refused && !sameTarget(o, view.chosen),
-  )
+  const has = (o: Target) =>
+    view.computers.length === 0
+      ? view.binding !== null && sameTarget(o, view.chosen)
+      : view.computers.some((c) => sameTarget(c, o))
+  return view.offers.filter((o) => o.downloaded && o.offered && !o.refused && !has(o))
+}
+
+/** The computers of a name as an assignment names them. */
+export function computersOf(view: AliasView): Target[] {
+  return view.computers.map(({ machine, kind, model }) => ({ machine, kind, model }))
+}
+
+/** With `t` too, or with it in place of another model of the same computer. */
+export function withComputer(all: Target[], t: Target): Target[] {
+  const at = all.findIndex((c) => c.machine === t.machine && c.kind === t.kind)
+  return at < 0 ? [...all, t] : all.with(at, t)
+}
+
+/** What happens to a request while none of its computers can answer. */
+export function awayWords(view: AliasView): string {
+  if (view.computers.length === 0) return 'Its computer is away'
+  const asleep = view.computers.some((c) => c.not?.includes('asleep'))
+  if (view.binding?.wake === true && asleep) return 'All asleep: a request wakes one'
+  if (view.binding?.outside !== undefined) return 'A paid service answers'
+  return asleep ? 'No computer is awake' : 'No computer can answer'
 }
 
 /** Why an offer cannot take the alias, if it cannot. */
