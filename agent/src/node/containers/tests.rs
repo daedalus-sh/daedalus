@@ -24,6 +24,8 @@ struct Held {
 #[derive(Default)]
 struct World {
     boxes: BTreeMap<String, Held>,
+    /// Containers podman was making when the power went: a taken name.
+    half_made: BTreeSet<String>,
     networks: BTreeMap<String, BTreeMap<String, String>>,
     images: BTreeSet<String>,
     folders: BTreeMap<String, String>,
@@ -53,6 +55,8 @@ struct World {
     /// Images for another processor.
     foreign: BTreeSet<String>,
     controllers: Vec<String>,
+    /// The container the step now begun makes.
+    making: Option<String>,
     /// The step the power goes at, and whether that step is done first.
     cut: Option<(usize, bool)>,
     step: usize,
@@ -78,6 +82,10 @@ impl Fake {
             w.cut.filter(|(n, _)| *n == w.step).map(|(_, after)| after)
         };
         if at == Some(false) {
+            let mut w = self.0.borrow_mut();
+            let making = std::mem::take(&mut w.making);
+            w.half_made.extend(making);
+            drop(w);
             std::panic::resume_unwind(Box::new(Cut));
         }
         let out = act(&mut self.0.borrow_mut());
@@ -117,6 +125,8 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
     let no = |what: &str| Err(format!("exit 125: Error: {what}"));
     match a[..] {
         ["ps", ..] => {
+            let half = w.half_made.iter().filter(|_| a.contains(&"--external"));
+            let half = half.map(|n| json!({"Names": [n], "State": "storage", "Id": "x"}));
             let all: Vec<Value> = w
                 .boxes
                 .iter()
@@ -124,6 +134,7 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
                     let state = if b.running { "running" } else { "exited" };
                     json!({"Names": [n], "Labels": b.labels, "State": state, "Id": "x"})
                 })
+                .chain(half)
                 .collect();
             Ok(Value::from(all).to_string())
         }
@@ -222,6 +233,7 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
             Ok(String::new())
         }
         ["rm", "--force", ..] => {
+            w.half_made.remove(&last);
             w.boxes.remove(&last);
             Ok(String::new())
         }
@@ -242,6 +254,9 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
             let image = image.to_string();
             if w.no_init && a.contains(&"--init") {
                 return no("container-init binary not found on the host");
+            }
+            if w.half_made.contains(&name) {
+                return no("that name is already in use by an external entity");
             }
             if w.boxes.contains_key(&name) || !w.images.contains(&image) {
                 return no("the name is taken, or there is no image");
@@ -287,7 +302,12 @@ impl Machine for Fake {
         env: Option<&str>,
         _: Duration,
     ) -> Result<String, String> {
-        self.step(|w| podman(w, args, env))
+        let made = args.iter().filter(|_| args[0] == "run");
+        let made = made.filter_map(|a| a.strip_prefix("--name=")).next();
+        self.0.borrow_mut().making = made.map(String::from);
+        let out = self.step(|w| podman(w, args, env));
+        self.0.borrow_mut().making = None;
+        out
     }
     fn root(&self) -> String {
         "/d".into()
@@ -1153,6 +1173,7 @@ fn holds_only(f: &Fake, p: &Plan, at: &str) {
     assert_eq!(have, want, "{at}");
     let w = f.0.borrow();
     assert_eq!(w.boxes.len(), want.len(), "{at}");
+    assert!(w.half_made.is_empty(), "{at}: {:?}", w.half_made);
     let networks: Vec<String> = p.apps.keys().map(|id| render::network(id)).collect();
     let there: Vec<String> = w.networks.keys().cloned().collect();
     assert_eq!(there, networks, "{at}");

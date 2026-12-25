@@ -1,5 +1,5 @@
 # What parts-vm.nix asks of the app of three parts, whichever way it runs.
-# `podman(words)` is a command for the user whose containers they are, `NAMES`
+# `podman(words, tool)` is a command for the user whose containers they are, `NAMES`
 # the containers of its page, cache and database, in that order.
 import time
 
@@ -69,6 +69,18 @@ def nobody_else(stranger, net):
     for name in ["board-cache", "board-database"]:
         inside(NAMES[0], f"nslookup -type=a {name}")
         machine.fail(podman(f"exec {stranger} nslookup -type=a {name}"))
+
+
+def half_made(name, off, on):
+    """The power went while podman made this one: its name is taken, and podman
+    does not know it. buildah makes one just so."""
+    image = ask("container inspect --format '{{.Image}}' " + name)
+    machine.succeed(off)
+    machine.execute(podman(f"rm --force --time=0 {name}"))
+    machine.succeed(podman(f"from --pull=never --name {name} {image}", "buildah"))
+    machine.fail(podman(f"container exists {name}"))
+    machine.succeed(on)
+    retry(lambda _: pid(name) is not None, timeout_seconds=120)
 
 
 def cut():

@@ -7,9 +7,9 @@ ZONE = "Europe/Lisbon"
 WHO = "daedalus-apps"
 
 
-def podman(words):
+def podman(words, tool="podman"):
     return (f"cd / && setpriv --reuid={WHO} --regid={WHO} --clear-groups env HOME={HOME} "
-            f"XDG_RUNTIME_DIR=/run/user/$(id -u {WHO}) podman {words}")
+            f"XDG_RUNTIME_DIR=/run/user/$(id -u {WHO}) {tool} {words}")
 
 
 def contain(words):
@@ -37,7 +37,7 @@ def settled():
 
 with subtest("the parts start in order, each once it is ready"):
     machine.wait_for_unit("images-are-here.service")
-    machine.wait_until_succeeds(contain("on"), timeout=120)
+    machine.wait_until_succeeds(contain("on"), timeout=30)
     print(machine.succeed(contain(f"apply {BOTH}")))
     rows = whole()
     as_it_says()
@@ -53,6 +53,9 @@ with subtest("a part that dies comes back alone"):
 with subtest("a part stops in its own time"):
     in_its_own_time(podman(f"stop {NAMES[1]}"))
     retry(lambda _: pid(NAMES[1]) is not None, timeout_seconds=120)
+
+with subtest("the power went while podman made a part"):
+    half_made(NAMES[1], "systemctl stop agent", "systemctl start agent")
 
 with subtest("the power goes, and all of it starts again in order"):
     cut()

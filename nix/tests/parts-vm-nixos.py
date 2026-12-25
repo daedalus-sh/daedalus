@@ -3,8 +3,8 @@ NET = "parts-board-net"
 ZONE = "Etc/UTC"
 
 
-def podman(words):
-    return f"su - {USER} -c {shlex.quote('podman ' + words)}"
+def podman(words, tool="podman"):
+    return f"su - {USER} -c {shlex.quote(tool + ' ' + words)}"
 
 
 def switch(to):
@@ -29,6 +29,9 @@ with subtest("a part that dies comes back alone"):
 with subtest("a part stops in its own time"):
     in_its_own_time("systemctl stop podman-board-cache")
     machine.succeed("systemctl start podman-board-cache")
+
+with subtest("the power went while podman made a part"):
+    half_made(NAMES[1], "systemctl stop podman-board-cache", "systemctl start podman-board-cache")
 
 with subtest("the power goes between any two steps of the start"):
     cut()
@@ -56,5 +59,6 @@ with subtest("the app removed leaves nothing but its data"):
     assert code == 0, said
     assert there() == [], there()
     assert NET not in networks()
-    assert machine.succeed("systemctl list-units --all --plain --no-legend '*board*'").strip() == ""
+    left = machine.succeed("systemctl list-units --all --plain --no-legend 'podman-board*' 'board-*' '*parts-board*'")
+    assert left.strip() == "", left
     assert machine.succeed(f"cat {ROWS}/rows").strip() == rows

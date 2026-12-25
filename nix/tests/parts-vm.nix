@@ -196,15 +196,21 @@ in
       environment.systemPackages = [ agent ];
       # The agent finds its tools where a plain Linux has them, and so does
       # what it starts for the apps' user.
-      systemd.tmpfiles.rules = map (t: "L+ /usr/bin/${t} - - - - /run/current-system/sw/bin/${t}") [
-        "bash"
-        "chown"
-        "mkdir"
-        "nsenter"
-        "setpriv"
-        "test"
-        "timeout"
-      ];
+      systemd.tmpfiles.rules =
+        map (t: "L+ /usr/bin/${t} - - - - /run/current-system/sw/bin/${t}") [
+          "bash"
+          "chown"
+          "mkdir"
+          "nsenter"
+          "setpriv"
+          "test"
+          "timeout"
+        ]
+        # The file its installer writes; empty is every default.
+        ++ [
+          "d /var/lib/daedalus-agent 0755 root root -"
+          "f /var/lib/daedalus-agent/config.toml 0600 root root -"
+        ];
       systemd.services.agent = {
         wantedBy = [ "multi-user.target" ];
         path = [

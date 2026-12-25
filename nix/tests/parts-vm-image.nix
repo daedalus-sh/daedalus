@@ -45,7 +45,10 @@ in
   # On a machine with a registry of its own that is called example.org.
   machine = {
     services.dockerRegistry.enable = true;
-    environment.systemPackages = [ pkgs.skopeo ];
+    environment.systemPackages = [
+      pkgs.skopeo
+      pkgs.buildah
+    ];
     virtualisation = {
       memorySize = 3072;
       diskSize = 6144;

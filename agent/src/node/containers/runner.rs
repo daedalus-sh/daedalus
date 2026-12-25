@@ -237,7 +237,9 @@ impl<M: Machine> Containers<M> {
     }
 
     fn containers(&mut self, machine: &str) -> Result<BTreeMap<String, Have>, String> {
-        let text = self.podman(&["ps", "--all", "--format=json"])?;
+        // `--external`: one that podman was still making when the power went.
+        // It holds its name, and nothing else lists it.
+        let text = self.podman(&["ps", "--all", "--external", "--format=json"])?;
         let all: Option<Vec<Listed>> =
             serde_json::from_str(&text).map_err(|e| format!("podman ps answered: {e}"))?;
         Ok(all
@@ -245,10 +247,12 @@ impl<M: Machine> Containers<M> {
             .into_iter()
             .filter_map(|c| {
                 let labels = c.labels.unwrap_or_default();
+                let name = c.names.into_iter().next()?;
+                let half_made = c.state == "storage" && name.starts_with("daedalus-");
                 Some((
-                    c.names.into_iter().next()?,
+                    name,
                     Have {
-                        ours: labels.get(MACHINE).is_some_and(|m| m == machine),
+                        ours: half_made || labels.get(MACHINE).is_some_and(|m| m == machine),
                         revision: labels.get(REVISION).cloned().unwrap_or_default(),
                         running: c.state == "running",
                     },
