@@ -139,6 +139,10 @@ let
       port = 8080;
       health = "/";
     };
+    route = {
+      address = "web";
+      name = "board.localhost";
+    };
   };
   other = {
     name = "Other";

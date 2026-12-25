@@ -29,6 +29,7 @@
           ]
         }
       },
+      "route": { "address": "web", "name": "web.localhost" },
       "addresses": {
         "web": {
           "run": "web",
@@ -112,6 +113,7 @@
           ]
         }
       },
+      "route": { "address": "web", "name": "notes.localhost" },
       "addresses": {
         "web": {
           "run": "web",
@@ -141,6 +143,7 @@
           ]
         }
       },
+      "route": { "address": "web", "name": "files.localhost" },
       "addresses": {
         "web": {
           "run": "files",

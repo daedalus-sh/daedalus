@@ -16,7 +16,8 @@
           "mounts": [{ "file": "page", "target": "/usr/share/nginx/html/index.html" }]
         }
       },
-      "addresses": { "web": { "run": "web", "port": 80, "health": "/" } }
+      "addresses": { "web": { "run": "web", "port": 80, "health": "/" } },
+      "route": { "address": "web", "name": "web.localhost" }
     },
     "notes": {
       "name": "Notes",
@@ -54,7 +55,8 @@
           "secrets": ["database"]
         }
       },
-      "addresses": { "web": { "run": "web", "port": 3000, "health": "/notes?limit=1" } }
+      "addresses": { "web": { "run": "web", "port": 3000, "health": "/notes?limit=1" } },
+      "route": { "address": "web", "name": "notes.localhost" }
     }
   }
 }
