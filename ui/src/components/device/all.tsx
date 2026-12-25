@@ -117,7 +117,7 @@ export function Devices({
       <PlaceHead
         page="/computers"
         aside={
-          <Button asChild variant="outline">
+          <Button asChild variant="outline" className="max-rail:hidden">
             <Link to="/computers/manage">
               <Plus />
               Add

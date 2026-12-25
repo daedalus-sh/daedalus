@@ -347,7 +347,7 @@ function WhatItDoes() {
         <Line
           to={page('ai', 'providers')}
           icon={Sparkles}
-          name="AI"
+          name="Models"
           what={
             ai === null ? unread(noAi) : `${num(ai.callers.filter((c) => c.live).length)} ask it`
           }

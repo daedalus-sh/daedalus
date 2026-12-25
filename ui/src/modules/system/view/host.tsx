@@ -233,7 +233,8 @@ function Daedalus({ c }: { c: Host['controller'] }) {
                     : 'Does not answer',
           },
           { k: 'What it reports', v: word(c.telemetry) },
-          { k: 'Runs as', v: `${word(c.mode)}, API ${String(c.api)}` },
+          { k: 'It keeps', v: c.mode === 'controller' ? 'Your home' : word(c.mode) },
+          { k: 'API', v: String(c.api) },
         ]}
       />
       {c.capabilities.length > 0 && (
