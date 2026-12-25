@@ -26,11 +26,25 @@ pub use imp::{
 #[cfg(not(target_os = "macos"))]
 const WINDOW_ARG: &str = "--window";
 
-/// An https address in the browser, and nothing else.
+/// In the browser: an https address, or an app of the home by its name
+/// (node/front), and nothing else.
 pub fn open_web(url: &str) {
-    if url.starts_with("https://") {
+    if url.starts_with("https://") || is_app(url) {
         open(url);
     }
+}
+
+/// `http://photos.localhost`, its first page only.
+fn is_app(url: &str) -> bool {
+    let Ok(url) = tauri::Url::parse(url) else {
+        return false;
+    };
+    let app = url.host_str().and_then(|h| h.strip_suffix(".localhost"));
+    url.scheme() == "http"
+        && app.is_some_and(|a| !a.contains('.') && a != "tauri")
+        && url.username().is_empty()
+        && url.password().is_none()
+        && (url.path(), url.query(), url.fragment()) == ("/", None, None)
 }
 
 /// Why the app could not run, where a program without a terminal is read.
@@ -42,4 +56,28 @@ pub fn write_failure(e: &anyhow::Error) {
         format!("{e:#}\n").as_bytes(),
         Access::Inherit,
     );
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn only_an_app_of_the_home_opens_without_tls() {
+        for yes in [
+            "http://photos.localhost/",
+            "http://photos--desk.localhost:8480/",
+        ] {
+            assert!(super::is_app(yes), "{yes}");
+        }
+        for no in [
+            "http://example.org/",
+            "http://localhost/",
+            "http://tauri.localhost/",
+            "http://photos.localhost/remove?all=1",
+            "http://me@photos.localhost/",
+            "http://photos.localhost.example.org/",
+            "file:///etc/passwd",
+        ] {
+            assert!(!super::is_app(no), "{no}");
+        }
+    }
 }

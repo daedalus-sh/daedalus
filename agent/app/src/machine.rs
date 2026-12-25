@@ -4,7 +4,8 @@ use daedalus_agent::core::allow::Entry;
 use daedalus_agent::core::dashboard::DashboardParams;
 use daedalus_agent::core::logring;
 use daedalus_agent::ipc::local::{
-    call, call_within, AllowParams, ApplyParams, LocalRequest, SwitchParams, DEADLINE,
+    call, call_within, AllowParams, ApplyParams, LocalRequest, NetworkParams, SwitchParams,
+    DEADLINE,
 };
 use daedalus_agent::meeting::{
     join::{is_code, AnswerParams, CodeParams, Stage, View as Meet},
@@ -98,6 +99,8 @@ pub enum Asked {
         entry: Entry,
         on: bool,
     },
+    /// One of its apps is open to the home network, or not.
+    AppNetwork(NetworkParams),
     UpdateClaude,
     RestartClaude,
     Prefs {
@@ -167,6 +170,7 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
             }
             return switch(&LocalRequest::AllowSet(AllowParams { entry, on }));
         }
+        Asked::AppNetwork(p) => return switch(&LocalRequest::FrontNetwork(p)),
         Asked::UpdateClaude => app.ask(Ask::UpdateClaude),
         Asked::RestartClaude => app.ask(Ask::RestartClaude),
         Asked::Prefs { change } => crate::set_prefs(handle, app, &change)?,

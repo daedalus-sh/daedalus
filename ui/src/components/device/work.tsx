@@ -13,6 +13,7 @@ import { deviceTo } from '../shell/open'
 import { CLAUDE, plain } from '../this-computer/words'
 import { Button } from '../ui/button'
 import { Chip, type DotState } from '../viz'
+import { Apps } from './apps'
 import { Games } from './games'
 import { Runners } from './jobs'
 import { Code, Details, type LineRow, Lines, Nothing, Wrong } from './kit'
@@ -29,11 +30,12 @@ const RESTARTS = {
 
 const RosterBoard = later(() => import('../claude/roster/board'), 'RosterBoard')
 
-/** What runs on this computer: Claude, jobs from GitHub, games, models. */
+/** What runs on this computer: Claude, apps, jobs from GitHub, games, models. */
 export function Work({ v }: { v: View }) {
   return (
     <>
       <Claude v={v} />
+      <Apps v={v} />
       <Runners v={v} />
       <Games v={v} />
       <Models v={v} />

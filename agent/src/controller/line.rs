@@ -37,6 +37,7 @@ use crate::identity::{node_id_of, Identity};
 use crate::line::{talk, Ask, Kept, Told};
 use crate::meeting::{number, Server};
 use crate::net::{Dialer, Sock};
+use crate::node::front::{self, FrontReport};
 use crate::util::{LockExt, Shutdown};
 
 pub const FILE: &str = "home-line.json";
@@ -366,6 +367,14 @@ impl HomeLine {
     pub fn held(&self, key: &[u8; 32]) -> Option<Held> {
         let held = self.now.lock_ok().held.get(key).cloned();
         held.filter(|held| !held.ended())
+    }
+
+    /// The addresses the apps of this computer have on every other one.
+    pub fn addresses(&self, id: &str, report: &mut FrontReport) {
+        if let Some(registry) = self.place.registry.upgrade() {
+            let there = self.place.visits.all(&registry, "");
+            front::addresses(&there, id, report);
+        }
     }
 
     /// A request from a phone (link/accept.rs), to its end.

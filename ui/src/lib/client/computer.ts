@@ -53,6 +53,8 @@ export type Ask =
   | { do: 'auto_update'; on: boolean }
   /** One switch of what the server may use here, by the name its service gave it. */
   | { do: 'allow'; entry: string; on: boolean }
+  /** One of its apps is open to the home network, or not. */
+  | { do: 'app_network'; app: string; on: boolean }
   | { do: 'open_url'; url: string }
   /** The server's page that lets this app in, in the browser, which sends its link back. */
   | { do: 'let_in'; tunnel: boolean }

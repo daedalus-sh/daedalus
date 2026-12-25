@@ -555,6 +555,18 @@ impl Kept {
 }
 
 /// An app's address in a browser on the computer whose front has `port`.
+/// The addresses a computer's own apps have on every other computer of the
+/// home, in place of the ones it has for them itself.
+pub fn addresses(there: &[Elsewhere], computer: &str, report: &mut FrontReport) {
+    for (label, found) in names::all(&[], there) {
+        let Found::There(a) = found else { continue };
+        let own = report.apps.iter_mut().filter(|o| o.computer.is_none());
+        for o in own.filter(|o| a.computer == computer && o.id == a.id) {
+            o.address = Some(address(&label, 80));
+        }
+    }
+}
+
 fn address(label: &str, port: u16) -> String {
     match port {
         80 => format!("http://{label}.localhost"),

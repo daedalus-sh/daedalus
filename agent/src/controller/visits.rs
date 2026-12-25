@@ -116,7 +116,7 @@ impl Visits {
 
     /// The apps that open at `asker`: those of every other computer of the
     /// home.
-    fn all(&self, registry: &Registry, asker: &str) -> Vec<Elsewhere> {
+    pub(super) fn all(&self, registry: &Registry, asker: &str) -> Vec<Elsewhere> {
         let computers = registry.list().into_iter().filter(|c| {
             matches!(c.state, NodeState::Approved) && matches!(c.kind, NodeKind::Agent)
         });

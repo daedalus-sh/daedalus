@@ -237,3 +237,50 @@ pub fn get(port: u16, name: &str, path: &str, more: &str) -> Got {
         &format!("GET {path} HTTP/1.1\r\nHost: {name}.localhost:{port}\r\n{more}\r\n"),
     )
 }
+
+/// The home says an app's address as every other computer finds it: its own
+/// name while only one has it, else with the computer in it.
+#[test]
+fn an_address_leads_to_the_app_it_stands_beside() {
+    let there = |id: &str, computer: &str| Elsewhere {
+        id: id.into(),
+        name: id.into(),
+        computer: computer.into(),
+        computer_name: format!("The {computer}"),
+    };
+    let all = [
+        there("photos", "desk"),
+        there("photos", "attic"),
+        there("notes", "desk"),
+    ];
+    let opens = |id: &str, computer: Option<&str>| Opens {
+        id: id.into(),
+        name: id.into(),
+        computer: computer.map(Into::into),
+        address: Some(format!("http://{id}.localhost:8480")),
+        network: None,
+        network_address: None,
+    };
+    let mut report = FrontReport {
+        apps: vec![
+            opens("photos", None),
+            opens("notes", None),
+            opens("notes", Some("attic")),
+        ],
+        problem: None,
+    };
+    addresses(&all, "desk", &mut report);
+    let said: Vec<_> = report
+        .apps
+        .iter()
+        .filter_map(|a| a.address.as_deref())
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "http://photos--the-desk.localhost",
+            "http://notes.localhost",
+            "http://notes.localhost:8480"
+        ]
+    );
+}

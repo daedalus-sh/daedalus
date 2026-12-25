@@ -511,7 +511,17 @@ impl Api {
                     .collect::<Result<_, _>>()?;
                 to_value(&wire::MachineRows { rows })
             }
-            R::NodesGet(p) => to_value(&self.nodes()?.get(checked_id(&p.id)?, p.full)?),
+            R::NodesGet(p) => {
+                let nodes = self.nodes()?;
+                let mut node = nodes.get(checked_id(&p.id)?, p.full)?;
+                let status = node.node.status.as_mut();
+                if let (Some(front), Some(line)) =
+                    (status.and_then(|s| s.front.as_mut()), nodes.line())
+                {
+                    line.addresses(&p.id, front);
+                }
+                to_value(&node)
+            }
             R::NodesProviders(p) => to_value(&self.nodes()?.providers(checked_id(&p.id)?)?),
             R::NodesClaude(p) => to_value(&self.nodes()?.claude(checked_id(&p.id)?)?),
             R::NodesClaudeRoster(p) => to_value(&self.nodes()?.claude_roster(checked_id(&p.id)?)?),
