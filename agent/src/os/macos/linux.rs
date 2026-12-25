@@ -50,7 +50,7 @@ const FREE_AGAIN: u64 = 2 * GB;
 /// How long a Linux has to answer once it is started.
 const UP: Duration = Duration::from_secs(90);
 /// A clean stop: helper.swift's own limit and more.
-const DOWN: Duration = Duration::from_secs(75);
+const DOWN: Duration = Duration::from_secs(180);
 const QUICK: Duration = Duration::from_secs(20);
 /// Its apps' user up and its podman asked.
 const SETUP: Duration = Duration::from_secs(60);

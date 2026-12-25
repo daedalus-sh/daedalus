@@ -30,8 +30,9 @@ let callsPort: UInt32 = 1024
 let doorPort: UInt32 = 1026
 /// Places for shared folders: they cannot be added while Linux runs.
 let folderPlaces = 16
-/// How long Linux has to stop before it is switched off.
-let stopLimit = 45.0
+/// How long Linux has to stop before it is switched off: more than the two
+/// minutes an app may take to finish (os/linux/inside.rs `stop`).
+let stopLimit = 150.0
 
 struct Wanted: Codable {
     var label: String

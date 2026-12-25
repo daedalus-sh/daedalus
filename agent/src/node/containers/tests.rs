@@ -45,6 +45,11 @@ struct World {
     starts: usize,
     /// Images that start and stop.
     broken: BTreeSet<String>,
+    /// Images that run and never answer.
+    mute: BTreeSet<String>,
+    /// Images that start an init process themselves, and a podman without one.
+    inits: BTreeSet<String>,
+    no_init: bool,
     /// Images for another processor.
     foreign: BTreeSet<String>,
     controllers: Vec<String>,
@@ -149,6 +154,12 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
         }
         ["image", "exists", image] if w.images.contains(image) => Ok(String::new()),
         ["image", "exists", _] => no(""),
+        ["image", "inspect", what, image] if what.contains(".Config.") => {
+            Ok(match w.inits.contains(image) {
+                true => r#"[["/usr/bin/tini","--"],["serve"]]"#.into(),
+                false => r#"[null,["serve"]]"#.into(),
+            })
+        }
         ["image", "inspect", _, image] if w.foreign.contains(image) => Ok("linux/riscv64\n".into()),
         ["image", "inspect", ..] => Ok("linux/amd64\n".into()),
         ["image", "rm", image] => {
@@ -179,7 +190,21 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
             }
             Ok(String::new())
         }
-        ["stop", _, name] => {
+        ["unshare", "nsenter", net, "timeout", "5", "bash", "-c", script, "answers", at, port, _path] =>
+        {
+            assert!(script.contains("/dev/tcp/$1/$2") && at == "10.89.0.2");
+            assert!(port.parse::<u16>().is_ok());
+            let born: usize = net
+                .strip_prefix("--net=/proc/")
+                .and_then(|n| n.strip_suffix("/ns/net")?.parse().ok())
+                .unwrap();
+            let there = w.boxes.values().find(|b| b.running && b.born == born);
+            match there.is_some_and(|b| !w.mute.contains(&b.image)) {
+                true => Ok(String::new()),
+                false => no("exit 1"),
+            }
+        }
+        ["stop", name] => {
             w.boxes.get_mut(name).unwrap().running = false;
             Ok(String::new())
         }
@@ -201,17 +226,24 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
             Ok(String::new())
         }
         ["container", "inspect", _, name] => {
-            let b = &w.boxes[name];
+            let Some(b) = w.boxes.get(name) else {
+                return no("no such container");
+            };
             Ok(if w.broken.contains(&b.image) {
-                "false 7\n".into()
+                "false 7 0 \n".into()
             } else {
-                format!("{} 0\n", b.running)
+                format!("{} 0 {} 10.89.0.2 \n", b.running, b.born)
             })
         }
         ["run", ..] => {
             let of = |k: &str| args.iter().find_map(|a| a.strip_prefix(k));
             let name = of("--name=").unwrap().to_string();
-            if w.boxes.contains_key(&name) || !w.images.contains(&last) {
+            let image = a[1..].iter().find(|a| !a.starts_with("--")).unwrap();
+            let image = image.to_string();
+            if w.no_init && a.contains(&"--init") {
+                return no("container-init binary not found on the host");
+            }
+            if w.boxes.contains_key(&name) || !w.images.contains(&image) {
                 return no("the name is taken, or there is no image");
             }
             if !w.networks.contains_key(of("--network=").unwrap()) {
@@ -229,7 +261,7 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
             w.starts += 1;
             let new = Held {
                 labels: labels(args),
-                image: last,
+                image,
                 args: args.to_vec(),
                 env: env.map(String::from),
                 running: true,
@@ -1320,4 +1352,235 @@ fn removing_leaves_no_record_and_says_so_last() {
     std::fs::write(dir.join("remove"), "").unwrap();
     forget_all(&dir).unwrap();
     assert!(!dir.exists());
+}
+
+/// An app of three parts, each image a letter: the page starts after the
+/// other two are ready.
+fn parts(page: char, cache: char, database: char) -> Value {
+    let mut a = app("a", page);
+    a["runs"] = json!({
+        "a": {
+            "image": image(page), "environment": {}, "mounts": [],
+            "dependsOn": ["cache", "database"],
+        },
+        "cache": {
+            "image": image(cache), "environment": {}, "mounts": [],
+            "arguments": ["quick", "--save", "a b"],
+            "ready": {"port": 6379, "path": "/ready"}, "stopSeconds": 5,
+        },
+        "database": {
+            "image": image(database), "environment": {"TZ": "Etc/UTC"},
+            "mounts": [{"folder": "data", "target": "/data"}],
+            "ready": {"port": 5432}, "stopSeconds": 60,
+        },
+    });
+    a["addresses"]["web"]["run"] = json!("a");
+    a
+}
+
+fn parts_plan(apps: &[(&str, Value)]) -> Plan {
+    let mut p = plan(apps);
+    p.timezone = Some("Europe/Lisbon".into());
+    p
+}
+
+const PARTS: [&str; 3] = ["daedalus-a.a", "daedalus-a.cache", "daedalus-a.database"];
+
+#[test]
+fn the_parts_of_an_app_start_in_order_and_each_once_it_is_ready() {
+    let f = Fake::new();
+    f.0.borrow_mut().inits.insert(image('d'));
+    run(&f, &parts_plan(&[("a", parts('1', 'c', 'd'))])).unwrap();
+    let [page, cache, database] = PARTS.map(|n| f.0.borrow().boxes[n].clone());
+    assert!(page.born > cache.born && page.born > database.born);
+    let has = |b: &Held, all: &[&str]| {
+        for one in all {
+            assert!(b.args.iter().any(|a| a == one), "{one} in {:?}", b.args);
+        }
+    };
+    for (b, name, seconds) in [
+        (&page, "a", 30),
+        (&cache, "a-cache", 5),
+        (&database, "a-database", 60),
+    ] {
+        has(
+            b,
+            &[
+                "--network=daedalus-a",
+                &format!("--network-alias={name}"),
+                &format!("--stop-timeout={seconds}"),
+                "--shm-size=1g",
+                "--security-opt=no-new-privileges",
+            ],
+        );
+    }
+    has(&page, &["--init", "--env=TZ=Europe/Lisbon"]);
+    has(&database, &["--env=TZ=Etc/UTC"]);
+    // Its own init has to be the first process there.
+    assert!(!database.args.contains(&"--init".into()));
+    let words = [&image('c'), "quick", "--save", "a b"];
+    assert!(cache.args.ends_with(&words.map(String::from)));
+    // Only what the plan gives an address has a door.
+    let doors = |b: &Held| b.args.iter().filter(|a| a.starts_with("--publish")).count();
+    assert_eq!([&page, &cache, &database].map(doors), [1, 0, 0]);
+    // The network is made so that no other one has a way in.
+    assert!(f
+        .0
+        .borrow()
+        .did
+        .iter()
+        .any(|c| c.starts_with("network create --opt=isolate=true")));
+}
+
+#[test]
+fn a_podman_without_an_init_still_runs_the_app() {
+    let f = Fake::new();
+    f.0.borrow_mut().no_init = true;
+    let p = plan(&[("a", app("a", 'a'))]);
+    run(&f, &p).unwrap();
+    holds_only(&f, &p, "no init");
+    assert!(!f.running()["daedalus-a.web"].1.contains(&"--init".into()));
+}
+
+#[test]
+fn a_part_that_dies_starts_again_and_the_others_do_not_notice() {
+    let f = Fake::new();
+    let p = parts_plan(&[("a", parts('1', 'c', 'd'))]);
+    run(&f, &p).unwrap();
+    for (gone, by_hand) in PARTS.iter().flat_map(|n| [(n, false), (n, true)]) {
+        let was = PARTS.map(|n| f.born(n));
+        if by_hand {
+            f.0.borrow_mut().boxes.remove(*gone);
+        } else {
+            f.0.borrow_mut().boxes.get_mut(*gone).unwrap().running = false;
+        }
+        f.runner().keep().unwrap();
+        holds_only(&f, &p, gone);
+        for (n, was) in PARTS.iter().zip(was) {
+            assert_eq!(f.born(n) != was, n == gone, "{gone}: {n}");
+        }
+    }
+}
+
+#[test]
+fn a_part_that_is_never_ready_starts_nothing_after_it_and_goes_back_whole() {
+    let f = Fake::new();
+    f.0.borrow_mut().mute.insert(image('2'));
+    f.0.borrow_mut().broken.insert(image('4'));
+    let never = parts_plan(&[("a", parts('1', 'c', '2'))]);
+    let why = run(&f, &never).unwrap_err();
+    assert!(
+        why.contains("apps.a: its part \"a\" waits for \"database\", which does not answer on port 5432, and did not in three minutes"),
+        "{why}"
+    );
+    let started = |f: &Fake| {
+        f.0.borrow()
+            .did
+            .iter()
+            .any(|c| c.contains("--name=daedalus-a.a "))
+    };
+    assert!(!started(&f) && f.running().is_empty() && f.0.borrow().networks.is_empty());
+
+    // An update of one part: what ran is whole again, and its data is there.
+    let good = parts_plan(&[("a", parts('1', 'c', 'd')), ("b", app("b", 'b'))]);
+    run(&f, &good).unwrap();
+    let ran = f.running();
+    let (b, page) = (f.born("daedalus-b.web"), f.born("daedalus-a.a"));
+    for (bad, says) in [
+        (
+            parts('1', '2', 'd'),
+            "apps.a.runs.cache does not answer at /ready on port 6379",
+        ),
+        (
+            parts('3', 'c', '4'),
+            "apps.a.runs.database stops as soon as it starts",
+        ),
+        (
+            parts('1', 'c', '4'),
+            "apps.a.runs.database stops as soon as it starts",
+        ),
+        (
+            parts('4', 'c', 'd'),
+            "apps.a.runs.a stops as soon as it starts",
+        ),
+    ] {
+        let why = run(&f, &parts_plan(&[("a", bad), ("b", app("b", 'b'))])).unwrap_err();
+        assert!(
+            why.contains(says) && why.ends_with("What ran before runs again."),
+            "{why}"
+        );
+        assert_eq!(f.running(), ran);
+        assert_eq!(f.born("daedalus-b.web"), b);
+        assert_eq!(f.0.borrow().folders["/d/apps/a/data"], "70:70");
+    }
+    assert_ne!(f.born("daedalus-a.a"), page);
+
+    // After a boot, a part that no longer answers holds up its own app alone.
+    f.0.borrow_mut().mute.insert(image('d'));
+    boot(&f);
+    let mut r = f.runner();
+    r.keep().unwrap();
+    assert!(
+        r.waiting["a"].starts_with("Not all of it runs yet: its part \"a\" waits for \"database\"")
+    );
+    let up: Vec<String> = f.running().into_keys().collect();
+    assert_eq!(
+        up,
+        ["daedalus-a.cache", "daedalus-a.database", "daedalus-b.web"]
+    );
+    f.0.borrow_mut().mute.clear();
+    r.keep().unwrap();
+    assert!(r.waiting.is_empty());
+    holds_only(&f, &good, "ready at last");
+}
+
+#[test]
+fn a_power_cut_between_any_two_parts_leaves_a_whole_app() {
+    let old = parts_plan(&[("a", parts('1', 'c', 'd'))]);
+    let new = parts_plan(&[("a", parts('1', 'e', 'f'))]);
+    let ran_old = || {
+        let f = Fake::new();
+        run(&f, &old).unwrap();
+        f
+    };
+    for (before, p) in [(&Fake::new as &dyn Fn() -> Fake, &old), (&ran_old, &new)] {
+        cut_everywhere(before, &|f| run(f, p).unwrap(), &|f, at| {
+            let current = f.0.borrow().disk.current.clone();
+            holds_only(f, &current.unwrap_or_else(|| nothing("desk")), at);
+            run(f, p).unwrap();
+            holds_only(f, p, at);
+            let of = PARTS.map(|n| f.born(n));
+            assert!(
+                f.0.borrow().folders.contains_key("/d/apps/a/data") && of[0] > 0,
+                "{at}"
+            );
+        });
+    }
+    // On its way back from a part that never answers.
+    let bad = || {
+        let f = ran_old();
+        f.0.borrow_mut().mute.insert(image('f'));
+        f
+    };
+    let fails = |f: &Fake| drop(run(f, &new).unwrap_err());
+    cut_everywhere(&bad, &fails, &|f, at| holds_only(f, &old, at));
+    // Removed: nothing is left but the folder with the data.
+    let none = plan(&[]);
+    cut_everywhere(&ran_old, &|f| run(f, &none).unwrap(), &|f, at| {
+        run(f, &none).unwrap();
+        holds_only(f, &none, at);
+        assert_eq!(f.0.borrow().folders["/d/apps/a/data"], "70:70", "{at}");
+    });
+}
+
+#[test]
+fn a_boot_starts_the_parts_in_order_again() {
+    let f = Fake::new();
+    let p = parts_plan(&[("a", parts('1', 'c', 'd'))]);
+    run(&f, &p).unwrap();
+    boot(&f);
+    f.runner().keep().unwrap();
+    holds_only(&f, &p, "after a boot");
+    let [page, cache, database] = PARTS.map(|n| f.born(n));
+    assert!(page > cache && page > database);
 }

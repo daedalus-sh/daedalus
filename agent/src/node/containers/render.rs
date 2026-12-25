@@ -5,6 +5,7 @@
 use super::state::State;
 use daedalus_plan::document::{App, Fact, Filled, Folder, Piece, Plan, Run};
 use daedalus_plan::names;
+use daedalus_plan::parts::{self, part_name};
 use daedalus_plan::places::{self, Places};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -218,6 +219,12 @@ pub fn refusals(plan: &Plan, root: &str, places: &Places) -> Vec<String> {
                     r.image
                 ));
             }
+            if r.arguments.iter().any(|a| a.contains('\0')) {
+                no.push(format!("{at}.arguments: they cannot be passed on"));
+            }
+            if (r.ready.iter().filter_map(|w| w.path.as_deref())).any(|p| !parts::path(p)) {
+                no.push(format!("{at}.ready.path: not a path"));
+            }
             for (k, v) in &r.environment {
                 let name = !k.is_empty()
                     && !k.starts_with(|c: char| c.is_ascii_digit())
@@ -266,8 +273,11 @@ pub struct Rendered {
     pub name: String,
     /// Changes when anything about the run does; on the container as a label.
     pub revision: String,
-    /// `run …`, without the secrets.
+    /// `run …`, without the secrets and what is below.
     pub args: Vec<String>,
+    pub image: String,
+    /// The words for the image's own program.
+    pub arguments: Vec<String>,
     /// The secrets, a line each, later ones winning.
     pub env: Option<String>,
     /// The files it mounts that had pieces, by path, filled in.
@@ -277,6 +287,8 @@ pub struct Rendered {
 /// What a run needs that is not in the plan.
 pub struct Here<'a> {
     pub machine: &'a str,
+    /// The home's time, for a run that sets none.
+    pub timezone: Option<&'a str>,
     pub files: &'a str,
     pub private: &'a str,
     /// Where a visit comes from: the range of the app's own network.
@@ -321,6 +333,10 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
         // Its own file, which rolls over: the apps' user has no journal.
         "--log-driver=k8s-file",
         "--log-opt=max-size=10mb",
+        // As on NixOS (nix/lib/plan/nixos.nix). The memory is a ceiling: what
+        // is not used is not taken.
+        "--security-opt=no-new-privileges",
+        "--shm-size=1g",
     ]
     .map(String::from)
     .to_vec();
@@ -328,8 +344,12 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
     let mut put = |k: &str, v: String| args.push(format!("--{k}={v}"));
     put("name", own.clone());
     put("network", network(app));
-    // The app's other runs reach it by its name in the plan.
-    put("network-alias", name.into());
+    // What the app's other parts call it, here as on NixOS.
+    put("network-alias", part_name(app, name));
+    put("stop-timeout", r.stops_in().to_string());
+    if let Some(zone) = here.timezone.filter(|_| !r.environment.contains_key("TZ")) {
+        put("env", format!("TZ={zone}"));
+    }
     // Never an argument, which anybody on this machine can read.
     let mut named = Vec::new();
     for (k, v) in &r.environment {
@@ -421,8 +441,10 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
         env.push('\n');
     }
     let image = image(&r.image).ok_or_else(|| format!("{at}.image: no digest"))?;
+    let words = serde_json::to_string(&r.arguments).unwrap_or_default();
     let mut parts: Vec<&str> = args.iter().map(String::as_str).collect();
     parts.push(&image);
+    parts.push(&words);
     parts.extend(r.secrets.iter().map(String::as_str));
     parts.extend(watched);
     parts.extend(named.iter().map(String::as_str));
@@ -430,11 +452,12 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
     let revision = digest(&parts);
     args.push(format!("--label={MACHINE}={}", here.machine));
     args.push(format!("--label={REVISION}={revision}"));
-    args.push(image);
     Ok(Rendered {
         name: own,
         revision,
         args,
+        image,
+        arguments: r.arguments.clone(),
         env: (!env.is_empty()).then_some(env),
         files,
     })

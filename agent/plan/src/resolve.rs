@@ -1703,9 +1703,10 @@ mod tests {
     /// The site, with the app of three parts, changed at these paths.
     fn with_board(changes: &[(&str, Value)]) -> Result<Plan, Vec<String>> {
         let mut s = site();
-        let mut board: Value =
-            serde_json::from_str(include_str!("../../../nix/tests/parts/modules/board/module.json"))
-                .unwrap();
+        let mut board: Value = serde_json::from_str(include_str!(
+            "../../../nix/tests/parts/modules/board/module.json"
+        ))
+        .unwrap();
         for (path, value) in changes {
             let (parent, field) = path.rsplit_once('/').unwrap();
             board.pointer_mut(parent).unwrap()[field] = value.clone();

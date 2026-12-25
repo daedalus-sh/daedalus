@@ -40,6 +40,7 @@ let
         (crate + "/core/src")
         (crate + "/plan/src")
         ../lib/manifest/schema.json
+        ../lib/plan/assets
         (crate + "/controller-core")
         (crate + "/queries")
         (crate + "/names")

@@ -87,7 +87,7 @@ mmdebstrap --mode=root --variant=minbase --architectures=arm64 --format=director
   --dpkgopt='path-exclude=/usr/share/doc/*' --dpkgopt='path-include=/usr/share/doc/*/copyright' \
   --dpkgopt='path-exclude=/usr/share/man/*' --dpkgopt='path-exclude=/usr/share/locale/*' \
   --dpkgopt='path-exclude=/usr/share/info/*' \
-  --include=linux-image-cloud-arm64,initramfs-tools,systemd-sysv,systemd-resolved,udev,dbus-user-session,libpam-systemd,e2fsprogs,nftables,ca-certificates,podman,crun,uidmap,passt,slirp4netns,netavark,aardvark-dns \
+  --include=linux-image-cloud-arm64,initramfs-tools,systemd-sysv,systemd-resolved,udev,dbus-user-session,libpam-systemd,e2fsprogs,nftables,ca-certificates,podman,crun,catatonit,uidmap,passt,slirp4netns,netavark,aardvark-dns \
   --essential-hook="cp -r --no-preserve=ownership '$over/.' \"\$1/\"" \
   --customize-hook="install -m 755 '$agent' \"\$1/usr/local/bin/$service\"" \
   `# The same numbers in every image: the apps' disk is written in them.` \

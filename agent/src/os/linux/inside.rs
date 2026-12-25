@@ -201,8 +201,10 @@ fn set_time(ms: i64) -> Result<Value, String> {
 
 /// The apps first, each with its time to finish; then the Linux.
 fn stop(p: &mut Podman) -> Result<Value, String> {
-    let apps = ["stop", "--all", "--time=20"].map(String::from);
-    if let Err(e) = p.podman(&apps, None, Duration::from_secs(30)) {
+    let apps = ["stop", "--all"].map(String::from);
+    // More than the most an app may take, and less than the Mac waits
+    // (helper.swift `stopLimit`).
+    if let Err(e) = p.podman(&apps, None, Duration::from_secs(130)) {
         eprintln!("inside: the apps were not stopped one by one: {e}");
     }
     tool("systemctl", &["poweroff"]).and_then(value)

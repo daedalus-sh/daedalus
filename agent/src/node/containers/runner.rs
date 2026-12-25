@@ -13,6 +13,10 @@
 //! A container, network or folder that is there and was not made here is a
 //! refusal, never something to take over.
 //!
+//! **The parts of an app** share its network and start in order: one that
+//! names another in `dependsOn` starts when that one is ready. A part that
+//! dies later starts again by itself, and the others keep running.
+//!
 //! **A folder kept elsewhere is only looked at** (plan/src/places.rs): never
 //! made, never handed over, never removed. While the disk recorded for it is
 //! not the one there, its app waits, stopped, and the other apps run.
@@ -20,7 +24,7 @@
 use super::render::{self, Here, Rendered, MACHINE, REVISION};
 use super::state::{nothing, Made, State};
 use daedalus_plan::document::{
-    App, Checked, Filled, Folder, Need, Observed, Plan, Probe, Runner, Source,
+    App, Checked, Filled, Folder, Need, Observed, Plan, Probe, Run, Runner, Source,
 };
 use daedalus_plan::places::{self, Found, Place, Places};
 use serde::{Deserialize, Serialize};
@@ -29,11 +33,16 @@ use std::time::Duration;
 
 /// A `podman` that only reads or starts something.
 const QUICK: Duration = Duration::from_secs(120);
+/// More than the most a run may take to stop (two minutes).
+const STOP: Duration = Duration::from_secs(180);
 /// One image over a slow line.
 const PULL: Duration = Duration::from_secs(45 * 60);
 /// How long what just started has to answer.
 pub const SETTLE: Duration = Duration::from_secs(180);
 const LOOK: Duration = Duration::from_secs(3);
+/// Shared with NixOS, so a part is ready by the same rule there.
+const ANSWERS: &str = include_str!("../../../../nix/lib/plan/assets/answers.sh");
+const OWN_INITS: &str = include_str!("../../../../nix/lib/plan/assets/own-inits");
 /// Restarted this often while it is waited for, it is not going to stay up.
 const RESTARTS: u32 = 3;
 
@@ -166,6 +175,33 @@ fn run_name(app: &str, run: &str) -> String {
     format!("{app}/{run}")
 }
 
+/// An app's runs, each after those it starts after.
+fn in_order(app: &App) -> Vec<(&String, &Run)> {
+    let mut left: Vec<_> = app.runs.iter().collect();
+    let mut all: Vec<(&String, &Run)> = Vec::new();
+    while !left.is_empty() {
+        let (now, later): (Vec<_>, Vec<_>) = left.into_iter().partition(|(_, r)| {
+            (r.depends_on.iter()).all(|on| all.iter().any(|(name, _)| *name == on))
+        });
+        if now.is_empty() {
+            // A circle, which no plan that was read has.
+            all.extend(later);
+            break;
+        }
+        all.extend(now);
+        left = later;
+    }
+    all
+}
+
+/// Whether a run is up, and is what its app's other parts wait for.
+struct Seen {
+    /// What it does not do yet, if anything.
+    not: Option<String>,
+    /// It stops as soon as it starts.
+    dies: bool,
+}
+
 impl<M: Machine> Containers<M> {
     pub fn new(m: M, state: State) -> Self {
         Self {
@@ -264,6 +300,7 @@ impl<M: Machine> Containers<M> {
         let (files, private, root) = (self.m.files(), self.m.private(), self.m.root());
         let here = Here {
             machine: &plan.machine,
+            timezone: plan.timezone.as_deref(),
             files: &files,
             private: &private,
             proxy: proxy.as_deref(),
@@ -272,8 +309,8 @@ impl<M: Machine> Containers<M> {
             places,
             secrets: &secrets,
         };
-        app.runs
-            .iter()
+        in_order(app)
+            .into_iter()
             .map(|(name, r)| Ok((name.clone(), render::run(id, app, name, r, &here)?)))
             .collect()
     }
@@ -584,10 +621,123 @@ impl<M: Machine> Containers<M> {
             .map_err(|e| format!("{reference} was not pulled: {e}"))
     }
 
+    /// The image starts a small init process itself, which has to be the first
+    /// one there: such a run gets none.
+    fn own_init(&mut self, r: &Rendered) -> Result<bool, String> {
+        type Words = Option<Vec<String>>;
+        let text = self.podman(&[
+            "image",
+            "inspect",
+            "--format=[{{json .Config.Entrypoint}},{{json .Config.Cmd}}]",
+            &r.image,
+        ])?;
+        let (entry, command): (Words, Words) = serde_json::from_str(&text)
+            .map_err(|e| format!("podman image inspect answered: {e}"))?;
+        let entry = entry.unwrap_or_default();
+        let words = [&entry, &r.arguments, &command.unwrap_or_default()];
+        let first = words.into_iter().flatten().next();
+        let name = first.map_or("", |w| w.rsplit('/').next().unwrap_or(w));
+        Ok(OWN_INITS.lines().any(|l| l == name))
+    }
+
+    /// `podman run`, what was there under its name removed.
+    fn run(&mut self, r: &Rendered) -> Result<(), String> {
+        let init = !self.own_init(r)?;
+        let args = |init: bool| {
+            let init = init.then(|| "--init".to_string());
+            let end = std::iter::once(&r.image).chain(&r.arguments);
+            let all = r.args.iter().cloned().chain(init);
+            all.chain(end.cloned()).collect::<Vec<_>>()
+        };
+        let ran = self.m.podman(&args(init), r.env.as_deref(), QUICK);
+        match ran {
+            // An older computer may have podman without its init program.
+            Err(e) if init && (e.contains("catatonit") || e.contains("container-init")) => {
+                tracing::warn!(container = %r.name, "containers: it runs without a small init process, which podman on this computer does not have (the package catatonit)");
+                self.m.podman(&args(false), r.env.as_deref(), QUICK)
+            }
+            ran => ran,
+        }
+        .map(|_| ())
+    }
+
+    /// Ask a run how it is: up, and answering where the plan says it is ready.
+    fn see(&mut self, plan: &Plan, id: &str, run: &str) -> Result<Seen, String> {
+        let text = self.podman(&[
+            "container",
+            "inspect",
+            "--format={{.State.Running}} {{.RestartCount}} {{.State.Pid}} {{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}",
+            &render::container(id, run),
+        ])?;
+        let mut words = text.split_whitespace();
+        let mut word = || words.next().unwrap_or_default();
+        let (running, restarts, pid, address) = (word(), word(), word(), word());
+        let mut not = (running != "true").then(|| "is not running".to_string());
+        if let (None, Some(ready)) = (&not, &plan.apps[id].runs[run].ready) {
+            let (port, path) = (ready.port.to_string(), ready.path.as_deref());
+            // In its own network: nothing of it is published for this.
+            let asked = self.podman(&[
+                "unshare",
+                "nsenter",
+                &format!("--net=/proc/{pid}/ns/net"),
+                "timeout",
+                "5",
+                "bash",
+                "-c",
+                ANSWERS,
+                "answers",
+                address,
+                &port,
+                path.unwrap_or_default(),
+            ]);
+            if asked.is_err() {
+                let at = path.map_or(String::new(), |p| format!(" at {p}"));
+                not = Some(format!("does not answer{at} on port {port}"));
+            }
+        }
+        Ok(Seen {
+            not,
+            dies: restarts.parse().unwrap_or(0) >= RESTARTS,
+        })
+    }
+
+    /// Why a run may not start yet: a part it starts after is not ready. An
+    /// error when that one never will be.
+    fn not_yet(
+        &mut self,
+        plan: &Plan,
+        id: &str,
+        run: &str,
+        left: &[(String, String, Rendered)],
+    ) -> Result<Option<String>, String> {
+        for on in &plan.apps[id].runs[run].depends_on {
+            let not = if left.iter().any(|(i, r, _)| i == id && r == on) {
+                "has not started".into()
+            } else {
+                let seen = self.see(plan, id, on)?;
+                let Some(not) = seen.not else { continue };
+                if seen.dies {
+                    let said = self.last_line(plan, id, on);
+                    return Err(format!(
+                        "apps.{id}.runs.{on} stops as soon as it starts{said}"
+                    ));
+                }
+                not
+            };
+            return Ok(Some(format!(
+                "its part \"{run}\" waits for \"{on}\", which {not}"
+            )));
+        }
+        Ok(None)
+    }
+
     /// Make what runs what `plan` says; answers with the runs it touched.
-    /// Nothing the plan does not name is removed here (`prune`).
-    fn up(&mut self, plan: &Plan) -> Result<BTreeSet<(String, String)>, String> {
+    /// Nothing the plan does not name is removed here (`prune`). A part that
+    /// starts after another one is waited for with `wait`; without, it is left
+    /// for the next look, so no app is held up by another.
+    fn up(&mut self, plan: &Plan, wait: bool) -> Result<BTreeSet<(String, String)>, String> {
         let mut touched = BTreeSet::new();
+        let mut todo = Vec::new();
         self.set_ports(plan)?;
         self.save()?;
         let have = self.containers(&plan.machine)?;
@@ -609,7 +759,7 @@ impl<M: Machine> Containers<M> {
             if self.waiting.contains_key(id) {
                 for name in app.runs.keys().map(|r| render::container(id, r)) {
                     if have.get(&name).is_some_and(|c| c.ours && c.running) {
-                        self.podman(&["stop", "--time=20", &name])?;
+                        self.m.podman(&words(&["stop", &name]), None, STOP)?;
                     }
                 }
                 continue;
@@ -644,27 +794,61 @@ impl<M: Machine> Containers<M> {
                     if was.is_some_and(|c| c.running) {
                         continue;
                     }
-                    if self.podman(&["start", &r.name]).is_ok() {
-                        touched.insert((id.clone(), name));
-                        continue;
-                    }
                 }
-                self.pull(r.args.last().map_or("", String::as_str))?;
-                if was.is_some() {
-                    self.remove(&r.name)?;
-                }
-                self.m
-                    .podman(&r.args, r.env.as_deref(), QUICK)
-                    .map_err(|e| format!("apps.{id}.runs.{name} did not start: {e}"))?;
-                touched.insert((id.clone(), name));
+                todo.push((id.clone(), name, r));
             }
         }
-        Ok(touched)
+        let mut waited = Duration::ZERO;
+        loop {
+            let (mut left, mut why) = (Vec::new(), BTreeMap::new());
+            for (id, name, r) in std::mem::take(&mut todo) {
+                let held = match self.not_yet(plan, &id, &name, &left) {
+                    // The other apps are not to suffer for this one.
+                    Err(e) if !wait => Some(e),
+                    held => held?,
+                };
+                if let Some(held) = held {
+                    why.entry(id.clone()).or_insert(held);
+                    left.push((id, name, r));
+                    continue;
+                }
+                let was = have.get(&r.name);
+                let same = was.is_some_and(|c| c.revision == r.revision);
+                if !(same && self.podman(&["start", &r.name]).is_ok()) {
+                    self.pull(&r.image)?;
+                    if was.is_some() {
+                        self.remove(&r.name)?;
+                    }
+                    self.run(&r)
+                        .map_err(|e| format!("apps.{id}.runs.{name} did not start: {e}"))?;
+                }
+                touched.insert((id, name));
+                waited = Duration::ZERO;
+            }
+            let Some((id, held)) = why.first_key_value() else {
+                return Ok(touched);
+            };
+            if !wait {
+                let words = |(id, held)| (id, format!("Not all of it runs yet: {held}."));
+                self.waiting.extend(why.into_iter().map(words));
+                return Ok(touched);
+            }
+            if self.m.stopping() {
+                return Err("stopped while it was starting".into());
+            }
+            if waited >= SETTLE {
+                return Err(format!("apps.{id}: {held}, and did not in three minutes"));
+            }
+            self.m.sleep(LOOK);
+            waited += LOOK;
+            todo = left;
+        }
     }
 
+    /// Stopped in the time it asked for, and gone.
     fn remove(&mut self, container: &str) -> Result<(), String> {
-        self.podman(&["rm", "--force", "--time=20", "--volumes", container])
-            .map(|_| ())
+        let args = words(&["rm", "--force", "--volumes", container]);
+        self.m.podman(&args, None, STOP).map(|_| ())
     }
 
     /// Remove what was made here and no plan kept names: containers and
@@ -728,19 +912,13 @@ impl<M: Machine> Containers<M> {
             let mut waiting = None;
             for (id, run) in touched {
                 let at = format!("apps.{id}.runs.{run}");
-                let text = self.podman(&[
-                    "container",
-                    "inspect",
-                    "--format={{.State.Running}} {{.RestartCount}}",
-                    &render::container(id, run),
-                ])?;
-                let (running, restarts) = text.trim().split_once(' ').unwrap_or(("", "0"));
-                if restarts.parse().unwrap_or(0) >= RESTARTS {
+                let seen = self.see(plan, id, run)?;
+                if seen.dies {
                     let said = self.last_line(plan, id, run);
                     return Err(format!("{at} stops as soon as it starts{said}"));
                 }
-                if running != "true" {
-                    waiting.get_or_insert(format!("{at} is not running"));
+                if let Some(not) = seen.not {
+                    waiting.get_or_insert(format!("{at} {not}"));
                 }
             }
             let probes = self.probes(plan);
@@ -811,7 +989,7 @@ impl<M: Machine> Containers<M> {
     }
 
     /// The current plan running and nothing else, `next` forgotten.
-    fn back(&mut self) -> Result<BTreeSet<(String, String)>, String> {
+    fn back(&mut self, wait: bool) -> Result<BTreeSet<(String, String)>, String> {
         let Some(machine) = self.machine().map(String::from) else {
             return Ok(BTreeSet::new());
         };
@@ -820,7 +998,7 @@ impl<M: Machine> Containers<M> {
             .current
             .clone()
             .unwrap_or_else(|| nothing(&machine));
-        let touched = self.up(&plan)?;
+        let touched = self.up(&plan, wait)?;
         self.state.next = None;
         self.prune(&plan)?;
         Ok(touched)
@@ -831,7 +1009,7 @@ impl<M: Machine> Containers<M> {
     pub fn recover(&mut self) -> Result<bool, String> {
         let interrupted = self.state.next.is_some();
         if interrupted {
-            self.back()?;
+            self.back(false)?;
         }
         Ok(interrupted)
     }
@@ -840,7 +1018,7 @@ impl<M: Machine> Containers<M> {
     /// started again. After a boot that is everything.
     pub fn keep(&mut self) -> Result<(), String> {
         if self.state.current.is_some() {
-            self.back()?;
+            self.back(false)?;
         }
         Ok(())
     }
@@ -1038,13 +1216,13 @@ impl<M: Machine> Runner for Containers<M> {
         self.state.next = Some(next.clone());
         self.save()?;
         let up = self
-            .up(&next)
+            .up(&next, true)
             .and_then(|touched| self.settle(&next, &touched));
         if let Err(why) = up {
             if self.m.stopping() {
                 return Err(why);
             }
-            let back = self.back().and_then(|touched| {
+            let back = self.back(true).and_then(|touched| {
                 let plan = self.state.current.clone();
                 plan.map_or(Ok(()), |p| self.settle(&p, &touched))
             });
@@ -1109,7 +1287,7 @@ impl<M: Machine> Runner for Containers<M> {
             .ok_or("there is nothing to go back to")?;
         self.state.current = Some(back.clone());
         self.save()?;
-        let touched = self.back()?;
+        let touched = self.back(true)?;
         self.settle(&back, &touched)
     }
 }

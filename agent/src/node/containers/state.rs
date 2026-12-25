@@ -45,6 +45,7 @@ pub struct ContainersLast {
 /// The plan of a machine that runs nothing.
 pub fn nothing(machine: &str) -> Plan {
     Plan {
+        timezone: None,
         version: VERSION,
         machine: machine.into(),
         homes: BTreeMap::new(),

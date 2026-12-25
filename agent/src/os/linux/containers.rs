@@ -133,7 +133,7 @@ fn install_words(os: &std::collections::HashMap<String, String>) -> &'static str
         os.get("ID_LIKE").map_or("", String::as_str)
     );
     if like.contains(" debian ") || like.contains(" ubuntu ") {
-        "sudo apt install -y podman uidmap slirp4netns passt aardvark-dns dbus-user-session"
+        "sudo apt install -y podman uidmap slirp4netns passt aardvark-dns catatonit dbus-user-session"
     } else if like.contains(" fedora ") {
         "sudo dnf install -y podman"
     } else {
