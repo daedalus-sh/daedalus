@@ -33,32 +33,22 @@ let
     root = ../../.;
     fileset = lib.fileset.unions (
       map ofIntegration integrations
+      ++ import ./workspace-manifests.nix
       ++ [
-        (crate + "/Cargo.toml")
-        (crate + "/Cargo.lock")
         (crate + "/build.rs")
         (crate + "/src")
-        # The desktop app is a member of the workspace: its manifest alone.
-        (crate + "/app/Cargo.toml")
-        (crate + "/core/Cargo.toml")
         (crate + "/core/src")
-        (crate + "/plan/Cargo.toml")
         (crate + "/plan/src")
         ../lib/manifest/schema.json
-        (crate + "/init/Cargo.toml")
-        (crate + "/meet/Cargo.toml")
         (crate + "/controller-core")
         (crate + "/queries")
         (crate + "/names")
         (crate + "/redact")
         (crate + "/store")
         (crate + "/people")
-        (crate + "/updates/Cargo.toml")
         (crate + "/updates/src")
         (crate + "/edge-protocol")
-        (crate + "/edge/Cargo.toml")
         # Area 6.8: the passive copy (wave 6.8.2) is the controller's.
-        (crate + "/deploy/Cargo.toml")
         (crate + "/deploy/src")
       ]
     );

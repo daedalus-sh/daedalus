@@ -489,34 +489,24 @@ let
     sourceRoot = "source/agent";
     src = lib.fileset.toSource {
       root = ../../..;
-      fileset = lib.fileset.unions [
-        (lib.fileset.fileFilter (file: file.name == "feeds.json") ../../../ui/src)
-        # The queries tests check every catalog manifest's declared reads.
-        (lib.fileset.fileFilter (file: file.name == "module.json") ../../../nix/modules)
-        ../../../agent/Cargo.toml
-        ../../../agent/Cargo.lock
-        # The desktop app is a member of the workspace: its manifest alone.
-        ../../../agent/app/Cargo.toml
-        ../../../agent/core/Cargo.toml
-        ../../../agent/plan/Cargo.toml
-        ../../../agent/init/Cargo.toml
-        ../../../agent/controller-core/Cargo.toml
-        ../../../agent/store/Cargo.toml
-        ../../../agent/people/Cargo.toml
-        ../../../agent/edge
-        ../../../agent/edge-protocol
-        ../../../agent/queries
-        ../../../agent/names/Cargo.toml
-        ../../../agent/redact
-        ../../../agent/updates/Cargo.toml
-        # The webhook tests read the fixtures they share with the deploy crate.
-        ../../../agent/deploy/Cargo.toml
-        ../../../agent/deploy/fixtures/delivery.json
-        ../../../agent/deploy/fixtures/exchanges.json
-        # The integrations' public datasets, and the recorded ones their tests read.
-        (lib.fileset.fileFilter (file: file.name == "datasets.rs") ../../../nix/modules)
-        (lib.fileset.fileFilter (file: file.name == "reads.json") ../../../nix/modules)
-      ];
+      fileset = lib.fileset.unions (
+        import ../../pkgs/workspace-manifests.nix
+        ++ [
+          (lib.fileset.fileFilter (file: file.name == "feeds.json") ../../../ui/src)
+          # The queries tests check every catalog manifest's declared reads.
+          (lib.fileset.fileFilter (file: file.name == "module.json") ../../../nix/modules)
+          ../../../agent/edge
+          ../../../agent/edge-protocol
+          ../../../agent/queries
+          ../../../agent/redact
+          # The webhook tests read the fixtures they share with the deploy crate.
+          ../../../agent/deploy/fixtures/delivery.json
+          ../../../agent/deploy/fixtures/exchanges.json
+          # The integrations' public datasets, and the recorded ones their tests read.
+          (lib.fileset.fileFilter (file: file.name == "datasets.rs") ../../../nix/modules)
+          (lib.fileset.fileFilter (file: file.name == "reads.json") ../../../nix/modules)
+        ]
+      );
     };
     cargoBuildFlags = [
       "-p"
