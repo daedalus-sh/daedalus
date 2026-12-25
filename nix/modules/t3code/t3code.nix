@@ -10,7 +10,7 @@
 #
 #   package    the maker's own build, from the list of tools: `t3code` in
 #              site/tools.json says the version and its fingerprint, and it is
-#              the same on every computer (platform/tools). System › Tools
+#              the same on every computer (platform/tools). Computers › Tools
 #              moves it. Never the maker's installer, `t3 up`, `t3 service
 #              install` or `t3 update`: each puts a copy of its own under ~/.t3.
 #              The agents are the list's too: `claude` and `codex`.

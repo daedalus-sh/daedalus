@@ -1,6 +1,6 @@
 use super::{may, need, read, write, Access::Owner, Action};
 
-// The home's tools (System › Tools): one list, the same versions on every
+// The home's tools (Computers › Tools): one list, the same versions on every
 // computer. A change names a tool, a version and a computer; where a tool
 // comes from is in its file, never here.
 pub(super) const ACTIONS: &[Action] = &[
@@ -22,7 +22,7 @@ pub(super) const ACTIONS: &[Action] = &[
         .browser("tools", "updateToolCopyFn"),
     write("tools.update", Owner).ai(
         40,
-        "Move one tool (Claude Code, Codex, T3 Code…) to a version on every computer that has it from the home's list, the same run as System › Tools.",
+        "Move one tool (Claude Code, Codex, T3 Code…) to a version on every computer that has it from the home's list, the same run as Computers › Tools.",
         &[
             need("tool", r#"{"type":"string","minLength":1,"description":"The tool's id, as tools.list names it."}"#),
             may("version", r#"{"description":"Omit for its newest version. An older one takes it back.","type":"string"}"#),

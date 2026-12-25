@@ -1,4 +1,4 @@
-//! System › Tools: the home's list of tools, how each stands on every
+//! Computers › Tools: the home's list of tools, how each stands on every
 //! computer, the newest version of each, and what changes them. One read for
 //! the page and the assistant, and one flow for every change to the list
 //! (daedalus-updates `tools.rs`).

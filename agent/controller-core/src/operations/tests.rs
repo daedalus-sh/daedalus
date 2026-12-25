@@ -47,7 +47,7 @@ fn every_action_is_declared_once_and_well() {
     }
     assert_eq!(
         (all().count(), functions.len(), routes.len()),
-        (201, 181, 1)
+        (205, 183, 1)
     );
 }
 
@@ -82,7 +82,7 @@ fn what_asks_first() {
         ]
     );
     let of = |m| all().filter(|a| a.mode == m).count();
-    assert_eq!((of(Mode::Read), of(Mode::Write)), (114, 69));
+    assert_eq!((of(Mode::Read), of(Mode::Write)), (116, 71));
 }
 
 #[test]
@@ -91,7 +91,7 @@ fn each_tool_list_is_whole_and_in_order() {
     for t in all().filter_map(|a| a.ai.as_ref()) {
         lists.entry(t.path).or_default().push(t.at);
     }
-    assert_eq!(lists["/mcp"].len(), 40);
+    assert_eq!(lists["/mcp"].len(), 41);
     for (path, mut places) in lists {
         places.sort_unstable();
         let whole: Vec<u8> = (1..).take(places.len()).collect();

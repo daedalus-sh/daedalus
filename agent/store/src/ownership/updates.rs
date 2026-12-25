@@ -217,7 +217,7 @@ const LISTED: &str = "CREATE TABLE update_lists(
      ) STRICT;";
 
 /// From 1 to 2: the runs' table is made again, as its kinds are checked in it.
-fn upgrade(tx: &Connection) -> Result<()> {
+pub(crate) fn upgrade(tx: &Connection) -> Result<()> {
     if version(tx, FAMILY)? != Some(1) {
         return Ok(());
     }
