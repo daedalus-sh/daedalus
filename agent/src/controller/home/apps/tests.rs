@@ -103,3 +103,16 @@ fn a_server_says_the_same_of_its_apps() {
     assert_eq!(home.apps[2].problem.as_deref(), Some("It did not work"));
     assert_eq!(home.apps[1].problem, None);
 }
+
+/// Its service cannot ask podman, and its owner could install none there.
+#[test]
+fn a_server_is_not_asked_for_what_nixos_brings() {
+    let mut here = Here::plenty();
+    here.kind = crate::node::checks::Kind::Linux;
+    here.rootless = None;
+    let (s, _) = &starters()[0];
+    assert!(unfit(s, "It", &here, (700, 0), false).is_some());
+    assert_eq!(unfit(s, "It", &here, (700, 0), true), None);
+    here.disk = Some(1);
+    assert!(unfit(s, "It", &here, (700, 0), true).is_some());
+}

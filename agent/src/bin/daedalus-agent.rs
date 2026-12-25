@@ -546,7 +546,14 @@ fn home(args: &[String]) -> Result<()> {
         match call::<HomeDoor>(&LocalRequest::HomeDoor) {
             Ok(door) => break door,
             Err(e) if args.is_empty() || std::time::Instant::now() > until => return Err(e.into()),
-            Err(_) => std::thread::sleep(std::time::Duration::from_millis(500)),
+            Err(_) => {
+                let window: serde_json::Value =
+                    call(&LocalRequest::Dashboard(Default::default())).unwrap_or_default();
+                if let Some(why) = window["home"]["problem"].as_str() {
+                    bail!("{why}");
+                }
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            }
         }
     };
     println!(

@@ -58,11 +58,13 @@ with subtest("before Start here nothing of a home is there, and nothing listens"
 
 with subtest("a full disk when the home is made: it says so, and goes on by itself"):
     full(0)
-    said = desk.fail(ana(f"timeout 20 {AGENT} home start 2>&1"))
+    # Whether its settings still find room or not, the person is told.
+    said = desk.fail(ana(f"timeout 50 {AGENT} home start 2>&1"))
+    print("FULL", said)
     assert "The disk of this computer is full" in said, said
     # Room for the settings, and not for the home.
     desk.succeed("truncate -s -300K /var/filler; sync")
-    desk.succeed(ana(f"timeout 20 {AGENT} home start"))
+    desk.execute(ana(f"timeout 50 {AGENT} home start"))
     retry(lambda _: "The disk of this computer is full" in (window()["home"]["problem"] or ""), timeout_seconds=60)
     print("FULL", window()["home"])
     desk.succeed("rm /var/filler")

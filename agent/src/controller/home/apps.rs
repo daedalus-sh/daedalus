@@ -365,13 +365,21 @@ fn architecture(here: &Here) -> &'static str {
 }
 
 /// Why `s` does not fit here now, in the words of the checks. `kept`: what the
-/// apps that are here were given.
-fn unfit(s: &Starter, name: &str, here: &Here, download: u64, kept: u64) -> Option<String> {
+/// apps that are here were given. `server`: NixOS brings what apps run on, so
+/// that is no question there.
+fn unfit(
+    s: &Starter,
+    name: &str,
+    here: &Here,
+    (download, kept): (u64, u64),
+    server: bool,
+) -> Option<String> {
     let added = Added {
         names: vec![name.into()],
         memory: s.memory_mb * MB,
     };
     let mut all = checks::adding(here, &added, kept);
+    all.retain(|c| !server || c.id != "system");
     let image = Layer {
         digest: s.image.digest.clone(),
         size: download * 1_000_000,
@@ -455,7 +463,7 @@ fn page(of: Stand<'_>) -> OwnHome {
         HomeApp {
             address: (of.address)(&s.id).filter(|_| stands == Stands::Runs),
             problem: match stands {
-                Stands::Offered => unfit(s, &name, &here, download, kept),
+                Stands::Offered => unfit(s, &name, &here, (download, kept), of.server),
                 Stands::Coming => of.problem.clone(),
                 Stands::Runs => None,
             },
