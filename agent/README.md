@@ -329,6 +329,12 @@ again in the background, after 5 seconds and up to a minute apart, and the link
 moves over when the line is up. An agent or a home from before the line goes on
 as it was.
 
+**The pass to the relay** runs a week and is new every day. iroh shows a relay
+the pass it started with for as long as it runs, so an end with a newer pass
+starts its line again: a computer before its next call, the home only when the
+relay turned it away. A computer that is out of reach of its home for a week,
+tunnel included, is back when it is home.
+
 **Who may speak.** `Registry::may_speak` alone, asked before the home reads
 anything a caller says and twice a second while its line is open. A computer
 taken out of the home is off within a second.
