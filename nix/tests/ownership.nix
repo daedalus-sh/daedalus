@@ -25,7 +25,7 @@ let
     resolver = { };
     sshd = { };
     "mail@" = { };
-    by-hand = { };
+    by-hand.startAt = [ "daily" ];
   };
   out = import ../lib/manifest/ownership.nix { inherit lib; } {
     definitions = {
@@ -91,6 +91,14 @@ let
         # Another module only adds to it.
         (at "${engine}/modules/platform-apps/apps.nix" { web.environment = { }; })
       ];
+      systemd.sockets = option [
+        (at "${engine}/stacks/daedalus/root-helper.nix" { door = { }; })
+        (at "/etc/box/custom/hand.nix" { by-hand = { }; })
+      ];
+      systemd.timers = option [
+        (at "${os}/trim.nix" { trim = { }; })
+        (at "${os}/systemd.nix" { by-hand = { }; })
+      ];
       systemd.services = option [
         (at "${os}/oci.nix" {
           podman-web = runs;
@@ -132,6 +140,11 @@ assert
   out.containers == {
     web = "module:web";
     app-notes = "app:notes";
+  };
+assert
+  out.starters == {
+    "door.socket" = "daedalus";
+    "trim.timer" = "os";
   };
 assert out.afterDeploy == [ "app-notes-deploy" ];
 # A folder of keys no module owns is the control plane's; a file is not one.

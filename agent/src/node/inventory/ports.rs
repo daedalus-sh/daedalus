@@ -411,6 +411,7 @@ pub fn netstat(said: &str, programs: &HashMap<u32, Task>) -> Vec<Socket> {
                         OF_WINDOWS.iter().any(|p| t.program.eq_ignore_ascii_case(p))
                     }),
                 service,
+                unit: None,
                 container: None,
             },
         ))

@@ -65,6 +65,8 @@ pub struct By {
     /// The service it runs as: a systemd unit, a launchd job, a Windows
     /// service.
     pub service: Option<String>,
+    /// The systemd unit that starts it, when that is not the service.
+    pub unit: Option<String>,
     pub container: Option<Container>,
     /// The system itself says it is a part of it.
     pub system: bool,
@@ -115,6 +117,7 @@ impl Known {
         if let Some(site) = &self.site {
             let container = by.container.as_ref().and_then(|c| c.name.as_deref());
             let made = service.and_then(|s| site.service(s));
+            let made = made.or_else(|| site.starter(by.unit.as_deref()?));
             if let Some(w) = made.or_else(|| container.and_then(|c| site.container(c))) {
                 return w;
             }
@@ -143,10 +146,18 @@ impl Known {
 
 /// `sshd.service` as people say it.
 pub fn stem(unit: &str) -> &str {
-    ["service", "socket", "timer"]
+    ["service", "socket", "timer", "path"]
         .iter()
         .find_map(|kind| unit.strip_suffix(kind)?.strip_suffix('.'))
         .unwrap_or(unit)
+}
+
+/// A part of the system by the name it runs under.
+fn called(whose: Whose, name: &str) -> Whose {
+    match (whose.by, &whose.name) {
+        (Owner::System, None) => Whose::system(name),
+        _ => whose,
+    }
 }
 
 /// The server's site: who declared each service, container and setting.
@@ -154,6 +165,8 @@ pub fn stem(unit: &str) -> &str {
 #[serde(default)]
 pub struct Site {
     units: BTreeMap<String, String>,
+    /// What starts a service, by its whole name (`backup.timer`).
+    starters: BTreeMap<String, String>,
     containers: BTreeMap<String, String>,
     names: BTreeMap<String, String>,
     /// `dns`, `ssh`, `smb`, `nfs`: who decides it; `host` for the site's own
@@ -215,10 +228,12 @@ impl Site {
         let name = stem(unit);
         let of = |n: &str| self.units.get(n).and_then(|o| self.named(o));
         let whose = of(name).or_else(|| of(&format!("{}@", name.split_once('@')?.0)))?;
-        Some(match (whose.by, &whose.name) {
-            (Owner::System, None) => Whose::system(name),
-            _ => whose,
-        })
+        Some(called(whose, name))
+    }
+
+    fn starter(&self, unit: &str) -> Option<Whose> {
+        let whose = self.starters.get(unit).and_then(|o| self.named(o))?;
+        Some(called(whose, stem(unit)))
     }
 
     fn container(&self, name: &str) -> Option<Whose> {
@@ -229,7 +244,7 @@ impl Site {
     pub fn setting(&self, id: &str) -> Option<Whose> {
         let owner = self.settings.get(id)?;
         if owner == "host" {
-            return Some(Whose::other("this server's own configuration"));
+            return Some(Whose::other("This server's own configuration"));
         }
         self.named(owner)
     }

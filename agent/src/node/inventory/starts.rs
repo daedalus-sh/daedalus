@@ -14,6 +14,8 @@ pub enum When {
     Clock,
     /// When somebody connects to it.
     Asked,
+    /// When a file it watches does.
+    Changed,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -42,6 +44,7 @@ pub fn part(found: Found<Start>, known: &Known) -> Part {
                     When::Login => "When somebody signs in",
                     When::Clock => "At set times",
                     When::Asked => "When somebody connects",
+                    When::Changed => "When a file changes",
                 }
                 .into(),
             );
@@ -151,6 +154,7 @@ pub fn systemd(links: &[(String, String, bool)], said: &BTreeMap<String, Unit>) 
             "service" => When::Boot,
             "timer" => When::Clock,
             "socket" => When::Asked,
+            "path" => When::Changed,
             _ => continue,
         };
         let of = said.get(unit);
@@ -169,6 +173,7 @@ pub fn systemd(links: &[(String, String, bool)], said: &BTreeMap<String, Unit>) 
             when,
             by: By {
                 service: Some(format!("{}.service", stem(unit))),
+                unit: Some(unit.clone()),
                 system: *shipped || unit.starts_with("systemd-"),
                 ..By::default()
             },

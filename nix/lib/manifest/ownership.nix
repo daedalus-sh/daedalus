@@ -172,6 +172,22 @@ let
     s ? script
     || (s ? serviceConfig && lib.any (c: lib.isAttrs c && c ? ExecStart) (bodies s.serviceConfig))
   ) options.systemd.services;
+  # What starts a service, and what starts at a sign-in: by the whole name, as
+  # it may be called otherwise than the service. The timer NixOS writes for a
+  # service's `startAt` is as much whose the service is: left out.
+  hasOwn =
+    kind: name: kind != "timer" || (config.systemd.services.${name}.startAt or [ ]) == [ ];
+  starters = lib.concatMapAttrs (
+    kind: option:
+    lib.mapAttrs' (name: lib.nameValuePair "${name}.${kind}") (
+      lib.filterAttrs (name: _: hasOwn kind name) (owners (_: true) option)
+    )
+  ) {
+    socket = options.systemd.sockets or { };
+    timer = options.systemd.timers or { };
+    path = options.systemd.paths or { };
+    service = options.systemd.user.services or { };
+  };
   # An operating-system service one module switches on is that module's.
   switchedOn =
     name:
@@ -305,7 +321,7 @@ in
   # What runs because an own app was deployed.
   afterDeploy = lib.filter (name: units ? ${name}) deployed;
   # For what this computer has (agent/src/node/inventory/owner.rs).
-  inherit settings firewall;
+  inherit settings firewall starters;
   # For copies.nix, and not exported: path -> owner, database -> owner, and
   # what each unit writes and needs mounted.
   inherit writes needs;

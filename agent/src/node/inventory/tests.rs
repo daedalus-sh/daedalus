@@ -72,6 +72,7 @@ fn site() -> Site {
             "daedalus-session-host": "daedalus", "podman-blocks": "module:blocks",
             "copy@": "module:copies"
         },
+        "starters": { "daedalus-root.socket": "daedalus", "trim.timer": "os" },
         "containers": { "node-exporter": "module:monitoring" },
         "names": { "dns": "Pi-hole", "monitoring": "Monitoring", "traefik": "Traefik" },
         "settings": { "dns": "module:dns", "ssh": "host" },
@@ -569,6 +570,9 @@ fn the_servers_site_says_whose_and_what_its_firewall_opens() {
             &[
                 link("multi-user.target.wants", "copy@photos.service", false),
                 link("multi-user.target.wants", "garden-camera.service", false),
+                link("sockets.target.wants", "daedalus-root.socket", false),
+                link("timers.target.wants", "trim.timer", false),
+                link("multi-user.target.wants", "inbox.path", false),
             ],
             &BTreeMap::new(),
         )),
@@ -595,7 +599,7 @@ fn the_servers_site_says_whose_and_what_its_firewall_opens() {
     let hand = thing(ports, "Port 4711");
     assert_eq!(hand.reach, Some(Reach::Here));
     assert_eq!(hand.whose.by, Owner::Other);
-    assert!(ports.untold.iter().any(|u| u.contains("by hand")));
+    assert!(ports.untold.iter().any(|u| u.contains("other rules")));
     assert_eq!(
         all.parts[1].things[0].whose,
         Whose::daedalus(Some("Pi-hole".into()))
@@ -610,6 +614,16 @@ fn the_servers_site_says_whose_and_what_its_firewall_opens() {
         thing(&all.parts[4], "garden-camera").whose,
         Whose::other("garden-camera")
     );
+    // What starts a service of another name is looked up by its own.
+    let starts = &all.parts[4];
+    assert_eq!(
+        thing(starts, "daedalus-root.socket").whose,
+        Whose::daedalus(None)
+    );
+    assert_eq!(thing(starts, "trim").whose, Whose::system("trim"));
+    let inbox = thing(starts, "inbox");
+    assert_eq!(inbox.whose.by, Owner::Other);
+    assert_eq!(inbox.notes, ["When a file changes"]);
 }
 
 #[test]
