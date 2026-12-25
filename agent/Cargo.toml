@@ -6,7 +6,7 @@ edition = "2021"
 # pins the same release for every other build.
 rust-version = "1.95"
 description = "The daedalus agent: keeps a machine on the network awake, reports on it, and updates itself."
-repository = "https://github.com/daedalus-sh/daedalus"
+repository = "https://github.com/uru-sh/daedalus"
 license = "MIT"
 publish = false
 build = "build.rs"

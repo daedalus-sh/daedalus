@@ -255,7 +255,7 @@ in
       };
       matrix-bridge-mcp = {
         version = "0000000";
-        upstream = "daedalus-sh/matrix-bridge-mcp";
+        upstream = "uru-sh/matrix-bridge-mcp";
         branch = "main";
         containers = [
           "matrix-mcp"

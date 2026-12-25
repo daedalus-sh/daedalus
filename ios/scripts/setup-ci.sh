@@ -4,7 +4,7 @@
 # Usage: ios/scripts/setup-ci.sh        (looks for ~/Downloads/AuthKey_*.p8 or AppStoreAPIKey_*.p8)
 set -euo pipefail
 setopt extended_glob
-R=daedalus-sh/daedalus
+R=uru-sh/daedalus
 E=testflight
 D=~/Downloads
 

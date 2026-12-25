@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.95"
 description = "Where two computers meet by a code, and the relay between two that cannot reach each other."
-repository = "https://github.com/daedalus-sh/daedalus"
+repository = "https://github.com/uru-sh/daedalus"
 license = "MIT"
 publish = false
 

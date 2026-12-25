@@ -1,7 +1,7 @@
 # This machine, run by Daedalus. `flake.lock` holds the exact version of
 # everything it is built from.
 {
-  inputs.daedalus.url = "github:daedalus-sh/daedalus";
+  inputs.daedalus.url = "github:uru-sh/daedalus";
 
   outputs =
     { self, daedalus }:

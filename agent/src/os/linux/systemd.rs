@@ -658,7 +658,7 @@ mod tests {
             service_unit(Path::new(EXE)),
             r#"[Unit]
 Description=Daedalus Agent: keeps this machine awake for the box, reports on it, updates itself
-Documentation=https://github.com/daedalus-sh/daedalus/tree/main/agent
+Documentation=https://github.com/uru-sh/daedalus/tree/main/agent
 Wants=network-online.target
 After=network-online.target
 
@@ -692,7 +692,7 @@ WantedBy=multi-user.target
             session_unit(Path::new(EXE)),
             r#"[Unit]
 Description=Daedalus Agent session: Claude Code remote control for this user
-Documentation=https://github.com/daedalus-sh/daedalus/tree/main/agent
+Documentation=https://github.com/uru-sh/daedalus/tree/main/agent
 
 [Service]
 Type=simple

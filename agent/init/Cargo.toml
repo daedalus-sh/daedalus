@@ -5,7 +5,7 @@ edition = "2021"
 # The agent's (../Cargo.toml): one rustc for everything built from here.
 rust-version = "1.95"
 description = "Writes a first site from a few answers, and sets a fresh NixOS up with it."
-repository = "https://github.com/daedalus-sh/daedalus"
+repository = "https://github.com/uru-sh/daedalus"
 license = "MIT"
 publish = false
 

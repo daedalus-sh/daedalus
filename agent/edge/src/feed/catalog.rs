@@ -439,8 +439,8 @@ mod manual_tests {
         // Our own repos with no releases, and the engine: commits on main.
         for (repo, id) in [
             ("example/bridge-mcp", "bridge-mcp"),
-            ("daedalus-sh/matrix-bridge-mcp", "matrix-mcp"),
-            ("daedalus-sh/daedalus", "daedalus-edge"),
+            ("uru-sh/matrix-bridge-mcp", "matrix-mcp"),
+            ("uru-sh/daedalus", "daedalus-edge"),
         ] {
             assert_eq!(manual_binding(&all, repo, Some("main")).unwrap(), id);
             assert!(manual_binding(&all, repo, None).is_err());

@@ -162,7 +162,7 @@
     "sha7": "2222222",
     "seconds": 1800,
     "createdAt": "2026-12-15T12:00:00Z",
-    "url": "https://github.com/daedalus-sh/daedalus/actions/runs/301",
+    "url": "https://github.com/uru-sh/daedalus/actions/runs/301",
     "ranOn": [],
     "failed": null
    },
@@ -179,7 +179,7 @@
     "sha7": "3333333",
     "seconds": 450,
     "createdAt": "2026-12-15T12:00:00Z",
-    "url": "https://github.com/daedalus-sh/daedalus/actions/runs/302",
+    "url": "https://github.com/uru-sh/daedalus/actions/runs/302",
     "ranOn": [],
     "failed": null
    },
@@ -291,7 +291,7 @@
     "sha7": "3333333",
     "seconds": 450,
     "createdAt": "2026-12-15T12:00:00Z",
-    "url": "https://github.com/daedalus-sh/daedalus/actions/runs/302",
+    "url": "https://github.com/uru-sh/daedalus/actions/runs/302",
     "ranOn": [],
     "failed": null
    },
@@ -479,7 +479,7 @@
    {
     "repo": "daedalus",
     "kind": "engine",
-    "url": "https://github.com/daedalus-sh/daedalus",
+    "url": "https://github.com/uru-sh/daedalus",
     "access": "app",
     "runs": 2,
     "failed": 1,
@@ -788,7 +788,7 @@
    {
     "repo": "daedalus",
     "kind": "engine",
-    "url": "https://github.com/daedalus-sh/daedalus",
+    "url": "https://github.com/uru-sh/daedalus",
     "access": {
      "runs": "app",
      "workflows": "denied",
@@ -799,7 +799,7 @@
       "id": ".github/workflows/checks.yml",
       "name": "Engine checks",
       "path": ".github/workflows/checks.yml",
-      "url": "https://github.com/daedalus-sh/daedalus/blob/HEAD/.github/workflows/checks.yml",
+      "url": "https://github.com/uru-sh/daedalus/blob/HEAD/.github/workflows/checks.yml",
       "state": "unknown",
       "triggers": [
        "pull_request",
@@ -924,7 +924,7 @@
    {
     "repo": "daedalus",
     "kind": "engine",
-    "url": "https://github.com/daedalus-sh/daedalus",
+    "url": "https://github.com/uru-sh/daedalus",
     "raw": {
      "linux": 0,
      "windows": 0,

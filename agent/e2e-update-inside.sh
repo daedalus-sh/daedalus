@@ -40,7 +40,9 @@ site=/w/feed
 repo="$site/repos/$(jq -r .repo /w/new/agent/names/names.json)"
 dist="$site/dist"
 arch="$(uname -m)"
-mkdir -p "$repo" "$dist"
+# The installed one asks under the name it was built with.
+asked="$site/repos/$(jq -r .repo /w/old/agent/names/names.json)"
+mkdir -p "$repo" "$asked" "$dist"
 cp /t/new/debug/daedalus-agent "$dist/daedalus-agent-$arch-unknown-linux-musl"
 strip "$dist/daedalus-agent-$arch-unknown-linux-musl"
 bash /w/new/agent/release.sh manifest "$dist" "agent-v$next" "$arch-unknown-linux-musl"
@@ -49,6 +51,7 @@ cat "$dist/about.json"
 (cd "$dist" && printf '%s\n' *) | jq -R . | jq -s --arg tag "agent-v$next" --arg at "http://$feed/dist/" \
   '[{tag_name: $tag, draft: false, prerelease: false,
      assets: map({name: ., browser_download_url: ($at + .)})}]' >"$repo/releases"
+[ "$asked" = "$repo" ] || cp "$repo/releases" "$asked/releases"
 (cd "$site" && exec python3 -m http.server --bind 127.0.0.1 8099 >/w/feed.log 2>&1) &
 trap 'kill $(jobs -p) 2>/dev/null || true' EXIT
 

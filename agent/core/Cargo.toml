@@ -5,7 +5,7 @@ edition = "2021"
 # The agent's (../Cargo.toml): one rustc for everything built from here.
 rust-version = "1.95"
 description = "What a machine needs to be a node of a daedalus box: its key, the link to the controller, its WireGuard tunnel."
-repository = "https://github.com/daedalus-sh/daedalus"
+repository = "https://github.com/uru-sh/daedalus"
 license = "MIT"
 publish = false
 

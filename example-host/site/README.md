@@ -1,7 +1,7 @@
 # site/ — what box is, as data
 
 The one directory in this configuration that
-[daedalus](https://github.com/daedalus-sh/daedalus) writes. Nothing else
+[daedalus](https://github.com/uru-sh/daedalus) writes. Nothing else
 in the repository is touched by it — and everything generated in here is
 written BY it, from the UI. A hand edit to a generated file lasts until the
 next write and no longer.

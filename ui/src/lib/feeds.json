@@ -51,11 +51,11 @@
     "repo": "railwayapp/railpack"
   },
   "matrix-mcp": {
-    "repo": "daedalus-sh/matrix-bridge-mcp",
+    "repo": "uru-sh/matrix-bridge-mcp",
     "branch": "main"
   },
   "daedalus-edge": {
-    "repo": "daedalus-sh/daedalus",
+    "repo": "uru-sh/daedalus",
     "branch": "main"
   },
   "postgresql": {

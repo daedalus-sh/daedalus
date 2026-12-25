@@ -63,7 +63,7 @@ set -eu
 # session run as.
 umask 022
 
-REPO="${DAEDALUS_REPO:-daedalus-sh/daedalus}"
+REPO="${DAEDALUS_REPO:-uru-sh/daedalus}"
 VERSION="${DAEDALUS_AGENT_VERSION:-}"
 
 # --at HOST:PORT and --key FINGERPRINT, passed on to `install` as they are said

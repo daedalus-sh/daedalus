@@ -27,9 +27,9 @@
   {"id":201,"repo":"org2/site","workflow":"Pages","workflowId":21,"branch":"main","event":"push","status":"completed","conclusion":"cancelled","attempt":1,"actor":"carol","sha":"1111111","createdAt":"2026-12-17T10:00:00Z","startedAt":"2026-12-17T10:00:00Z","updatedAt":"2026-12-17T10:00:03Z","url":"https://github.com/org2/site/actions/runs/201"}]},
  "workflows":{"total_count":0,"workflows":[]},"jobs":[]},
 {"fullName":"org/private","kind":"app","access":{"runs":"needs-actions","workflows":"needs-actions"},"runs":null,"workflows":null,"jobs":[]},
-{"fullName":"daedalus-sh/daedalus","kind":"engine","access":{"runs":"app","workflows":"denied"},
+{"fullName":"uru-sh/daedalus","kind":"engine","access":{"runs":"app","workflows":"denied"},
  "runs":{"total_count":250,"workflow_runs":[
-  {"id":301,"repo":"daedalus-sh/daedalus","workflow":"Agent","workflowId":31,"branch":"main","event":"push","status":"completed","conclusion":"success","attempt":1,"actor":"dev","sha":"2222222","createdAt":"2026-12-15T12:00:00Z","startedAt":"2026-12-15T12:00:00Z","updatedAt":"2026-12-15T12:30:00Z","url":"https://github.com/daedalus-sh/daedalus/actions/runs/301"},
-  {"id":302,"repo":"daedalus-sh/daedalus","workflow":"Check","workflowId":32,"branch":"main","event":"push","status":"completed","conclusion":"failure","attempt":1,"actor":"dev","sha":"3333333","createdAt":"2026-12-15T12:00:00Z","startedAt":"2026-12-15T12:00:00Z","updatedAt":"2026-12-15T12:07:30Z","url":"https://github.com/daedalus-sh/daedalus/actions/runs/302"}]},
+  {"id":301,"repo":"uru-sh/daedalus","workflow":"Agent","workflowId":31,"branch":"main","event":"push","status":"completed","conclusion":"success","attempt":1,"actor":"dev","sha":"2222222","createdAt":"2026-12-15T12:00:00Z","startedAt":"2026-12-15T12:00:00Z","updatedAt":"2026-12-15T12:30:00Z","url":"https://github.com/uru-sh/daedalus/actions/runs/301"},
+  {"id":302,"repo":"uru-sh/daedalus","workflow":"Check","workflowId":32,"branch":"main","event":"push","status":"completed","conclusion":"failure","attempt":1,"actor":"dev","sha":"3333333","createdAt":"2026-12-15T12:00:00Z","startedAt":"2026-12-15T12:00:00Z","updatedAt":"2026-12-15T12:07:30Z","url":"https://github.com/uru-sh/daedalus/actions/runs/302"}]},
  "workflows":null,"jobs":[]}
 ]}

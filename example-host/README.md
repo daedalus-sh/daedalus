@@ -3,7 +3,7 @@
 A complete configuration: what `/etc/nixos` holds on a machine Daedalus runs.
 Nobody writes it by hand. On a fresh NixOS,
 
-    sudo nix --extra-experimental-features "nix-command flakes" run github:daedalus-sh/daedalus#init
+    sudo nix --extra-experimental-features "nix-command flakes" run github:uru-sh/daedalus#init
 
 asks three questions and writes it. This one is that command's output for a
 machine called `box` owned by `alice`, plus what an owner adds later:

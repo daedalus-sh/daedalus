@@ -570,9 +570,9 @@
   "op": "notes",
   "container": "engine-src",
   "upstream": {
-   "https://api.github.com/repos/daedalus-sh/daedalus/compare/5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24...main": {
+   "https://api.github.com/repos/uru-sh/daedalus/compare/5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24...main": {
     "status": 200,
-    "body": "{\"ahead_by\":1,\"base_commit\":{\"commit\":{\"author\":{\"date\":null}}},\"commits\":[{\"sha\":\"3333333333333333333333333333333333333333\",\"html_url\":\"https://github.com/daedalus-sh/daedalus/commit/3333333333333333333333333333333333333333\",\"commit\":{\"author\":{\"date\":\"2026-11-12T00:00:00Z\"},\"message\":\"Bump\"}}]}"
+    "body": "{\"ahead_by\":1,\"base_commit\":{\"commit\":{\"author\":{\"date\":null}}},\"commits\":[{\"sha\":\"3333333333333333333333333333333333333333\",\"html_url\":\"https://github.com/uru-sh/daedalus/commit/3333333333333333333333333333333333333333\",\"commit\":{\"author\":{\"date\":\"2026-11-12T00:00:00Z\"},\"message\":\"Bump\"}}]}"
    }
   },
   "query": {
@@ -580,7 +580,7 @@
    "version": "5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24",
    "revision": "5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24",
    "manual": {
-    "upstream": "daedalus-sh/daedalus",
+    "upstream": "uru-sh/daedalus",
     "branch": "main",
     "containers": [
      "daedalus-edge"
@@ -589,12 +589,12 @@
    }
   },
   "asked": [
-   "https://api.github.com/repos/daedalus-sh/daedalus/compare/5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24...main"
+   "https://api.github.com/repos/uru-sh/daedalus/compare/5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24...main"
   ],
   "now": "2026-11-16T09:30:00.000Z",
   "requestId": "5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90",
-  "value": "{\"container\":\"engine-src\",\"gap\":null,\"build\":{\"running\":\"5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24\",\"builtOn\":null,\"behind\":[{\"sha\":\"3333333\",\"date\":\"2026-11-12\",\"subject\":\"Bump\",\"url\":\"https://github.com/daedalus-sh/daedalus/commit/3333333333333333333333333333333333333333\"}],\"note\":null},\"repo\":\"daedalus-sh/daedalus\"}",
-  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"engine-src\",\"gap\":null,\"build\":{\"running\":\"5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24\",\"builtOn\":null,\"behind\":[{\"sha\":\"3333333\",\"date\":\"2026-11-12\",\"subject\":\"Bump\",\"url\":\"https://github.com/daedalus-sh/daedalus/commit/3333333333333333333333333333333333333333\"}],\"note\":null},\"repo\":\"daedalus-sh/daedalus\"}}"
+  "value": "{\"container\":\"engine-src\",\"gap\":null,\"build\":{\"running\":\"5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24\",\"builtOn\":null,\"behind\":[{\"sha\":\"3333333\",\"date\":\"2026-11-12\",\"subject\":\"Bump\",\"url\":\"https://github.com/uru-sh/daedalus/commit/3333333333333333333333333333333333333333\"}],\"note\":null},\"repo\":\"uru-sh/daedalus\"}",
+  "reply": "{\"version\":1,\"requestId\":\"5f0c8a52-3c5e-4a43-9f3b-0d6f2a1b7e90\",\"value\":{\"container\":\"engine-src\",\"gap\":null,\"build\":{\"running\":\"5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24\",\"builtOn\":null,\"behind\":[{\"sha\":\"3333333\",\"date\":\"2026-11-12\",\"subject\":\"Bump\",\"url\":\"https://github.com/uru-sh/daedalus/commit/3333333333333333333333333333333333333333\"}],\"note\":null},\"repo\":\"uru-sh/daedalus\"}}"
  },
  {
   "name": "manual pin borrowing a release binding",

@@ -124,14 +124,14 @@ mod tests {
 
     #[test]
     fn only_a_run_of_a_plain_repository_is_read() {
-        let ask = Ask::run("daedalus-sh/daedalus", 42).unwrap();
+        let ask = Ask::run("uru-sh/daedalus", 42).unwrap();
         assert_eq!(
             ask.path().as_deref(),
-            Some("/repos/daedalus-sh/daedalus/actions/runs/42")
+            Some("/repos/uru-sh/daedalus/actions/runs/42")
         );
         for bad in [
-            "daedalus-sh",
-            "daedalus-sh/..",
+            "uru-sh",
+            "uru-sh/..",
             "a/b/c",
             "-x/y",
             "x/y?z=1",

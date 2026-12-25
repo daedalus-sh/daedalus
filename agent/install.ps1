@@ -46,7 +46,7 @@
 #>
 [CmdletBinding()]
 param(
-  [string]$Repo = "daedalus-sh/daedalus",
+  [string]$Repo = "uru-sh/daedalus",
   [string]$Version = "",
   [Alias("At")][string]$Controller = "",
   [Alias("Key")][string]$Pin = ""

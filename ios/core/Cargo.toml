@@ -6,7 +6,7 @@ edition = "2021"
 # same release.
 rust-version = "1.95"
 description = "The daedalus iOS app as a light node: its key, its WireGuard tunnel to the box, its link to the controller, and a loopback CONNECT proxy for URLSession."
-repository = "https://github.com/daedalus-sh/daedalus"
+repository = "https://github.com/uru-sh/daedalus"
 license = "MIT"
 publish = false
 

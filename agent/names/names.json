@@ -4,7 +4,7 @@
   "service": "daedalus-agent",
   "tray": "daedalus-agent-tray",
   "controller": "daedalus-controller",
-  "repo": "daedalus-sh/daedalus",
+  "repo": "uru-sh/daedalus",
   "site": "daedalus.toscanini.me",
   "meet": "meet.toscanini.me",
   "tap": "santiagotoscanini/tap",

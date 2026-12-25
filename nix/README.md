@@ -105,7 +105,7 @@ in to. `nix/tests/all-modules` switches on the other leaves.
 ## Importing it
 
 On a fresh NixOS, `sudo nix --extra-experimental-features "nix-command flakes"
-run github:daedalus-sh/daedalus#init` asks for the machine's name, its address
+run github:uru-sh/daedalus#init` asks for the machine's name, its address
 and the owner's name, writes the configuration, makes its keys, builds it and
 switches to it (`agent/init`). [`example-host/`](../example-host/README.md) is
 what it writes, with more switched on.

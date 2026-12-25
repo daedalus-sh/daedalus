@@ -776,7 +776,7 @@ mod tests {
             Some("bad slug/x".into()),
             Some("santree-ai/santree".into()),
         ];
-        let got = known("owner", &apps, &[inst("daedalus-sh", "ok")], &projects);
+        let got = known("owner", &apps, &[inst("uru-sh", "ok")], &projects);
         let names: Vec<_> = got.iter().map(|w| (w.full_name.as_str(), w.kind)).collect();
         assert_eq!(
             names,
@@ -788,7 +788,7 @@ mod tests {
             ]
         );
         // An untrusted installation of the engine's account does not count.
-        let got = known("owner", &[], &[inst("daedalus-sh", "untrusted")], &[]);
+        let got = known("owner", &[], &[inst("uru-sh", "untrusted")], &[]);
         assert!(got.is_empty());
         // The engine's own owner always watches it.
         let got = known("Daedalus-SH", &[], &[], &[]);

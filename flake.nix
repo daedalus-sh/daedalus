@@ -189,7 +189,7 @@
         # The meeting server and relay (modules/meeting).
         meet = pkgs.callPackage ./nix/pkgs/meet.nix { };
         session-host = pkgs.callPackage ./nix/pkgs/session-host.nix { };
-        # `nix run github:daedalus-sh/daedalus#init`, on a fresh NixOS.
+        # `nix run github:uru-sh/daedalus#init`, on a fresh NixOS.
         init = pkgs.callPackage ./nix/pkgs/daedalus-init.nix { };
       };
 
@@ -457,7 +457,7 @@
         host-scripts = import ./nix/tests/host-scripts { inherit pkgs; };
       };
 
-      # `nix flake init -t github:daedalus-sh/daedalus#config`: the
+      # `nix flake init -t github:uru-sh/daedalus#config`: the
       # example host this flake's checks evaluate, as a starting point — every
       # value in it is a documentation value to replace (its files say which).
       templates.config = {

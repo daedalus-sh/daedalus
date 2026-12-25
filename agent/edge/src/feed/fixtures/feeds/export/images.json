@@ -61,7 +61,7 @@
         "tag": null,
         "digest": null,
         "version": "5bd8f3ab1fa9129e758a2c4b17ba1c6f3047ba24",
-        "upstream": "daedalus-sh/daedalus",
+        "upstream": "uru-sh/daedalus",
         "branch": "main",
         "containers": ["daedalus-edge"],
         "pinnedIn": { "repo": "config", "path": "modules/y/y.nix" }

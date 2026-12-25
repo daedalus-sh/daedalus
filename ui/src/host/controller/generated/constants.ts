@@ -11,7 +11,7 @@ export const LEMONADE_DEFAULT_PORT = 13305
 export const RELEASE = '0.5.1'
 
 /** The engine's repository, `owner/name` on GitHub. */
-export const REPO = 'daedalus-sh/daedalus'
+export const REPO = 'uru-sh/daedalus'
 
 /** Where the engine's site is. */
 export const SITE = 'daedalus.toscanini.me'
