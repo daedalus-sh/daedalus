@@ -69,6 +69,7 @@ impl Apps {
             "remove" => {
                 self.0.remove(names).unwrap().stop();
                 front.here(vec![]);
+                say("removed", names);
             }
             _ => return false,
         }
@@ -277,17 +278,17 @@ fn a_front_that_starts_again_ends_the_upload_and_takes_the_next() {
     t.opens("photos", "studio-photos");
     let cut = |port: u16, kill: Side| {
         let side = Mutex::new(Some(kill));
-        // From when it goes: the half before takes what a busy machine needs.
-        let gone = Mutex::new(Instant::now());
+        let killed = Mutex::new(None);
         let got = upload(port, 1024, |n| {
             if n == 64 {
                 side.lock_ok().take().unwrap().kill();
-                *gone.lock_ok() = Instant::now();
+                *killed.lock_ok() = Some(Instant::now());
             }
         });
         let whole = got.is_ok_and(|got| got.number == 200);
         assert!(!whole);
-        assert!(gone.lock_ok().elapsed() < Duration::from_secs(20));
+        let took = killed.lock_ok().unwrap().elapsed();
+        assert!(took < Duration::from_secs(20), "{took:?}");
     };
     // The one the person sits at.
     cut(t.port, t.at.1);
@@ -320,6 +321,7 @@ fn an_app_removed_while_it_is_open_ends_and_says_so() {
     let mut rest = String::new();
     let _ = open.read_to_string(&mut rest);
     assert!(!rest.contains("<html"), "{rest}");
+    t.with.1.wait("removed", "photos", 10);
     // At once from where the app was, and once the home has heard, from here.
     let got = t.ask("photos", "/").unwrap();
     assert_eq!(got.number, 404, "{got:?}");

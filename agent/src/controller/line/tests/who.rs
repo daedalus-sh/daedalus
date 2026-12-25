@@ -72,6 +72,9 @@ pub(super) fn told(what: &str, with: &str, keys: &Arc<Keys>, registry: &Arc<Regi
         }
         other => panic!("{other}"),
     };
+    // Its list as it is from here on, before the word that it is done: who waits
+    // for that word compares no list from before.
+    say_home(who);
     say(what, done.as_ref().map_or_else(|e| e.as_str(), |()| "done"));
 }
 
@@ -168,12 +171,8 @@ fn an_older_list_is_refused_and_the_home_takes_the_newer_one_back() {
     same(&home, &node, 5);
     home.tell(&format!("recovery {}", seed(&one())));
     home.wait("recovery", "done", 5);
-    // Both may still say the list before this one.
-    let at_a = world.dir.join("a");
-    until("the new list there", 10, || {
-        held(&at_a).is_some_and(|who| who.recovery().is_some())
-    });
-    let newest = held(&at_a).unwrap();
+    same(&home, &node, 5);
+    let newest = held(&world.dir.join("a")).unwrap();
     home.kill();
 
     std::fs::write(&file, &old).unwrap();
@@ -364,11 +363,16 @@ fn of_two_that_hold_the_settings_one_is_left_as_soon_as_they_hear() {
         home.wait("overruled", "no", 2);
     }
 
-    // `b` hears the second one, and then happens on the first.
-    let _ = std::fs::remove_file(world.dir.join("b").join(crate::node::line::FILE));
+    // `b` hears the second one, and then happens on the first. It knows no line:
+    // that would lead it to its own home, wherever it is.
+    let no_line = || {
+        let _ = std::fs::remove_file(world.dir.join("b").join(crate::node::line::FILE));
+    };
+    no_line();
     let with_b = world.node("b", &b, &at);
     with_b.wait("holder", &tag(&new), 30);
     with_b.kill();
+    no_line();
     let with_b = world.node("b", &b, &world.at());
     first.wait("overruled", "yes", 40);
     assert!(second.is("overruled", "no"));
