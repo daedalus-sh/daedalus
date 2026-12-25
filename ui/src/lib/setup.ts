@@ -12,8 +12,9 @@ const REACH: Record<Reach, string> = {
 export const reachWords = (r: Reach | null): string | undefined =>
   r === null ? undefined : REACH[r]
 
-/** Whether Daedalus made it, and who did if not. */
-export function whoseWords({ by, name }: Whose): string {
+/** Whether Daedalus made it, and who did if not; a thing called as its program does not say it twice. */
+export function whoseWords({ by, name: of }: Whose, what?: string): string {
+  const name = of === what ? null : of
   switch (by) {
     case 'daedalus':
       return name === null ? 'Made by Daedalus' : `Made by Daedalus, for ${name}`
@@ -26,10 +27,15 @@ export function whoseWords({ by, name }: Whose): string {
   }
 }
 
+/** What stands under a thing: whose it is, and what else is known, a sentence each. */
+export const underWords = ({ what, whose, notes }: Thing): string =>
+  [whoseWords(whose, what), ...notes].map((s) => s.charAt(0).toUpperCase() + s.slice(1)).join('. ')
+
 /** Under the name of a kind of thing: how many of them are Daedalus's. */
 export function countWords({ things, more }: Part): string | undefined {
   const made = things.filter((t) => t.whose.by === 'daedalus').length
-  if (things.length === 0) return undefined
+  // Of a single one its own line says it.
+  if (things.length + more < 2) return undefined
   // Of a list that was cut only a part was counted.
   if (more > 0) return `${String(things.length + more)} in all`
   return `${made === 0 ? 'None' : String(made)} of ${String(things.length)} made by Daedalus`

@@ -1,6 +1,6 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import type { Look, Part, Thing } from '../host/controller/generated'
-import { countWords, emptyWords, reachWords, sorted, whoseWords } from '../lib/setup'
+import { countWords, emptyWords, reachWords, sorted, underWords } from '../lib/setup'
 import { Details, Fold, type LineRow, Lines, Nothing, Wrong } from './device/kit'
 import { Subjects } from './device/waiting'
 import { Button } from './ui/button'
@@ -101,5 +101,5 @@ const row = (t: Thing, i: number): LineRow => ({
   id: String(i),
   k: t.what,
   v: t.wrong === null ? reachWords(t.reach) : <span className="text-danger-ink">{t.wrong}</span>,
-  sub: [whoseWords(t.whose), ...t.notes].join('. '),
+  sub: underWords(t),
 })
