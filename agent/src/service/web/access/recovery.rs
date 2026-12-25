@@ -8,19 +8,23 @@
 //! | `POST /access/api/recover/key`              | anyone   | `{key, password}` → owner session + next key      |
 //! | `POST /access/api/recover/console`          | anyone   | `{code, username, password}` → the same           |
 //! | `POST /access/api/recover/console-print`    | anyone   | asks the box to print a code on its own console   |
-//! | `GET  /access/api/recovery`                 | owner    | whether they hold a key; an outstanding code      |
+//! | `GET  /access/api/recovery`                 | owner    | whether they hold a key, and the home; an outstanding code |
 //! | `POST /access/api/recovery/rotate`          | owner    | `{password}` → a new key, shown once              |
 //! | `POST /access/api/recovery/revoke`          | owner    | `{password}`: their key ends now                  |
+//! | `POST /access/api/recovery/use`             | owner    | `{password, key}`: the key they hold is the home's too |
+//! | `POST /access/api/recovery/hold`            | owner    | `{password, key}`: this home holds the settings again |
 //! | `POST /access/api/recovery/console-cancel`  | owner    | any outstanding console code ends now             |
 //!
-//! A key is in an answer exactly once, under `recoveryKey`: the setup's, a
-//! rotation's and each recovery's (the next key). Nothing logs it.
+//! A key is in an answer exactly once, under `recoveryKey`: a
+//! rotation's and each recovery's (the next key). Nothing logs it. Each of
+//! these also names the key in the list every computer keeps (who.rs).
 //!
 //! **The console print** is a request, not a code: the controller touches
 //! `DAEDALUS_CONSOLE_REQUEST`, and the host's root unit beside it
 //! (nix/stacks/daedalus/recovery.nix) mints the code and writes it on the
 //! box's screen, where only someone standing at the box can read it. Unset,
 //! the endpoint is 404. At most one request per [`PRINT_EVERY`] seconds.
+use super::who::Belonging;
 use super::*;
 use daedalus_people::{RecoveryRefusal, Restored};
 
@@ -38,6 +42,8 @@ pub(super) fn owns(path: &str) -> bool {
             | "recovery"
             | "recovery/rotate"
             | "recovery/revoke"
+            | "recovery/use"
+            | "recovery/hold"
             | "recovery/console-cancel"
     )
 }
@@ -65,34 +71,9 @@ pub(super) fn refused(r: &RecoveryRefusal) -> Response<Body> {
 }
 
 impl Gate {
-    /// The setup's answer: signed in, and the first owner's key once.
-    pub(super) async fn set_up(
-        &self,
-        token: &Token,
-        me: &Principal,
-        people: Arc<People>,
-    ) -> Result<Response<Body>> {
-        let key = blocking({
-            let me = me.clone();
-            move || people.first_recovery_key(&me, now())
-        })
-        .await
-        // The owner exists either way: one without a key makes it on /access.
-        .unwrap_or_else(|error| {
-            tracing::error!(%error, "first recovery key");
-            None
-        });
-        self.signed_in_with(token, me, key.as_deref())
-    }
-
-    fn signed_in_with(
-        &self,
-        token: &Token,
-        me: &Principal,
-        key: Option<&str>,
-    ) -> Result<Response<Body>> {
+    fn recovered(&self, token: &Token, me: &Principal, next: &str) -> Result<Response<Body>> {
         let mut answer = session(Some(me), true);
-        answer["recoveryKey"] = key.map_or(Value::Null, Value::from);
+        answer["recoveryKey"] = next.into();
         let mut res = reply(StatusCode::OK, &answer);
         res.headers_mut()
             .insert(header::SET_COOKIE, self.cookie(Some(token))?);
@@ -125,14 +106,23 @@ impl Gate {
             let Some(me) = self.principal(&parts.headers).await? else {
                 return Ok(signed_out());
             };
-            let status = blocking(move || people.recovery_status(&me, now())).await?;
+            let belonging = self.belonging();
+            let status = blocking(move || {
+                let home = match &belonging {
+                    Some(b) if me.person.role == Role::Owner => b.recovery(&people, &me)?,
+                    _ => Value::Null,
+                };
+                Ok(people.recovery_status(&me, now())?.map(|s| (s, home)))
+            })
+            .await?;
             return Ok(match status {
-                Ok(s) => reply(
+                Ok((s, home)) => reply(
                     StatusCode::OK,
                     &json!({
                         "keyMadeAt": s.key_made_at,
                         "consoleUntil": s.console_until,
                         "consolePrint": print_request().is_some(),
+                        "home": home,
                     }),
                 ),
                 Err(r) => refused(&r),
@@ -151,17 +141,24 @@ impl Gate {
                     return Ok(unavailable());
                 };
                 let (password, by_key) = (field(&form, "password"), path == "recover/key");
+                let belonging = self.belonging();
                 let outcome = blocking(move || {
-                    if by_key {
-                        people.recover_with_key(&field(&form, "key"), &password, now())
+                    let used = field(&form, "key");
+                    let done = if by_key {
+                        people.recover_with_key(&used, &password, now())?
                     } else {
                         people.recover_with_console(
                             &field(&form, "code"),
                             &field(&form, "username"),
                             &password,
                             now(),
-                        )
+                        )?
+                    };
+                    if let (Some(b), Ok(r)) = (belonging, &done) {
+                        let used = by_key.then_some(&used[..]);
+                        b.replaced(&people, &r.principal, used, &r.next_key);
                     }
+                    Ok(done)
                 })
                 .await?;
                 match outcome {
@@ -175,7 +172,7 @@ impl Gate {
                             by = if by_key { "recovery key" } else { "console code" },
                             "owner recovered: every earlier session of theirs ended"
                         );
-                        self.signed_in_with(&token, &principal, Some(&next_key))
+                        self.recovered(&token, &principal, &next_key)
                     }
                     Err(r) => Ok(refused(&r)),
                 }
@@ -208,25 +205,61 @@ impl Gate {
                 tracing::info!("console code asked for; the box prints it on its screen");
                 Ok(reply(StatusCode::OK, &json!({ "printed": true })))
             }
-            "recovery/rotate" | "recovery/revoke" | "recovery/console-cancel" => {
+            "recovery/rotate"
+            | "recovery/revoke"
+            | "recovery/use"
+            | "recovery/hold"
+            | "recovery/console-cancel" => {
                 let Some(me) = self.principal(&parts.headers).await? else {
                     return Ok(signed_out());
                 };
                 let (user, password) = (me.person.username.clone(), field(&form, "password"));
+                let (belonging, typed) = (self.belonging(), field(&form, "key"));
                 let answer = match path {
                     "recovery/rotate" => {
                         self.guess(&user, wrong_password, move || {
-                            Ok(people
-                                .rotate_recovery_key(&me, &password, now())?
-                                .map(|key| json!({ "recoveryKey": key })))
+                            let made = people.rotate_recovery_key(&me, &password, now())?;
+                            if let (Some(b), Ok(key)) = (belonging, &made) {
+                                b.replaced(&people, &me, None, key);
+                            }
+                            Ok(made.map(|key| json!({ "recoveryKey": key })))
                         })
                         .await?
                     }
                     "recovery/revoke" => {
                         self.guess(&user, wrong_password, move || {
-                            Ok(people
-                                .revoke_recovery_key(&me, &password, now())?
-                                .map(|ended| json!({ "revoked": ended })))
+                            let ended = people.revoke_recovery_key(&me, &password, now())?;
+                            Belonging::settle(belonging, &people);
+                            Ok(ended.map(|ended| json!({ "revoked": ended })))
+                        })
+                        .await?
+                    }
+                    "recovery/use" => {
+                        let Some(b) = belonging else {
+                            return Ok(unavailable());
+                        };
+                        self.guess(&user, wrong_password, move || {
+                            let key = match people.own_recovery_key(&me, &password, &typed)? {
+                                Ok(key) => key,
+                                Err(r) => return Ok(Err(r)),
+                            };
+                            b.name(&people, &me, &key)?;
+                            Ok(Ok(json!({ "ok": true })))
+                        })
+                        .await?
+                    }
+                    "recovery/hold" => {
+                        let Some(b) = belonging else {
+                            return Ok(unavailable());
+                        };
+                        if me.person.role != Role::Owner {
+                            return Ok(refused(&RecoveryRefusal::Forbidden));
+                        }
+                        self.guess(&user, wrong_password, move || {
+                            if !people.verify_own_password(&me, &password)? {
+                                return Ok(Err(RecoveryRefusal::Password));
+                            }
+                            Ok(b.hold(&me, &typed)?.map(|()| json!({ "ok": true })))
                         })
                         .await?
                     }

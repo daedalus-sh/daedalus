@@ -1,9 +1,9 @@
 //! Wave 6.4.4: back in after losing every device, with no outside sign-in
 //! (spec 5, "Joining and leaving" 5; D6).
 //!
-//! **The recovery key** is an owner's: 200 random bits, shown once (at the
-//! first-owner setup, and whenever its owner makes a new one with their
-//! password), kept by them in a password manager. Its use, in a fresh
+//! **The recovery key** is an owner's: 200 random bits, shown once, when its
+//! owner makes one with their password (the pages offer it from the second
+//! computer on), kept by them in a password manager. Its use, in a fresh
 //! browser, sets a new password, ends every open session of theirs (those
 //! of the lost devices included), signs them in and shows the next key in
 //! its place: it works once, and is never left spent with no successor.
@@ -14,10 +14,16 @@
 //! prints on request), good for ten minutes and once. It restores one named
 //! owner the same way and replaces their key.
 //!
+//! **The same key names the computer that holds the home's settings**
+//! ([`TypedKey`]): it is the seed of a signing key whose public half stands
+//! in the list every computer keeps (core/who.rs). One key, two uses, and
+//! the private half exists only while somebody types it.
+//!
 //! Neither needs Pocket ID, Postgres, Node, a paired device or a session.
 //! Both are plain bearer secrets, so the store keeps only their SHA-256
 //! digests, each with its own prefix, and a use is all or nothing.
 use super::*;
+use daedalus_core::identity::Identity;
 use daedalus_store::people::recovery::{Recovered, Status};
 
 /// How long a console code stays good.
@@ -47,9 +53,35 @@ fn recovery_key() -> String {
     }
     chars
 }
-/// The digest of a key as typed: case, spaces and dashes forgiven, and
-/// Crockford's look-alikes read as the digits they stand for.
+/// A recovery key as somebody typed it, or as it was just made. It is not
+/// kept, printed or logged: only what is made of it is.
+pub struct TypedKey(zeroize::Zeroizing<String>);
+
+impl TypedKey {
+    /// Case, spaces and dashes forgiven, and Crockford's look-alikes read as
+    /// the digits they stand for.
+    pub fn read(typed: &str) -> Option<Self> {
+        normal(typed).map(|n| Self(n.into()))
+    }
+    /// What the store knows it by.
+    pub fn digest(&self) -> [u8; 32] {
+        self.under("daedalus-recovery-key:")
+    }
+    /// What signs, in the list every computer keeps, which computer holds
+    /// the settings.
+    pub fn signer(&self) -> Identity {
+        Identity::from_seed(self.under("daedalus-recovery-signer:"))
+    }
+    fn under(&self, prefix: &str) -> [u8; 32] {
+        let whole = zeroize::Zeroizing::new(format!("{prefix}{}", *self.0));
+        sha256(whole.as_bytes())
+    }
+}
+
 fn key_digest(typed: &str) -> Option<[u8; 32]> {
+    TypedKey::read(typed).map(|k| k.digest())
+}
+fn normal(typed: &str) -> Option<String> {
     let mut norm = String::with_capacity(KEY_CHARS);
     for c in typed.chars() {
         if c.is_whitespace() || c == '-' {
@@ -65,7 +97,7 @@ fn key_digest(typed: &str) -> Option<[u8; 32]> {
         }
         norm.push(c);
     }
-    (norm.len() == KEY_CHARS).then(|| sha256(format!("daedalus-recovery-key:{norm}").as_bytes()))
+    (norm.len() == KEY_CHARS).then_some(norm)
 }
 /// A console code is typed like the first-owner code (four groups of eight
 /// hex digits), and kept under its own prefix: one never passes for the other.
@@ -144,18 +176,30 @@ impl People {
             .is_some_and(|c| !c.person.disabled && verify_password(&c.password, password)))
     }
 
-    /// The first owner's key, made with the owner at setup: shown once, by
-    /// the setup's answer. None for anyone who ever had one.
-    pub fn first_recovery_key(&self, actor: &Principal, now: i64) -> Result<Option<String>> {
+    /// Whether `key` is the live one of this owner, their password asked
+    /// again: they use the key they have for the computers too.
+    pub fn own_recovery_key(
+        &self,
+        actor: &Principal,
+        password: &str,
+        key: &str,
+    ) -> Result<Result<TypedKey, RecoveryRefusal>> {
         if actor.person.role != Role::Owner {
-            return Ok(None);
+            return Ok(Err(RecoveryRefusal::Forbidden));
         }
-        let key = recovery_key();
-        let digest = key_digest(&key).expect("a made key parses");
-        let made = self.access(true, |s| {
-            s.recovery_key_make(&actor.person.username, &digest, true, now)
-        })?;
-        Ok(made.then_some(key))
+        if !self.verify_own_password(actor, password)? {
+            return Ok(Err(RecoveryRefusal::Password));
+        }
+        let live = self.recovery_key_of(actor.person.id)?;
+        Ok(TypedKey::read(key)
+            .filter(|k| live == Some(k.digest()))
+            .ok_or(RecoveryRefusal::Key))
+    }
+
+    /// The digest of the live key of the person with `id`, while they are an
+    /// owner.
+    pub fn recovery_key_of(&self, id: i64) -> Result<Option<[u8; 32]>> {
+        self.access(false, |s| s.recovery_key_of(id))
     }
 
     /// A new key for an owner, their password asked again; the last one
@@ -176,7 +220,7 @@ impl People {
         let digest = key_digest(&key).expect("a made key parses");
         Ok(
             if self.access(true, |s| {
-                s.recovery_key_make(&actor.person.username, &digest, false, now)
+                s.recovery_key_make(&actor.person.username, &digest, now)
             })? {
                 Ok(key)
             } else {

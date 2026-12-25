@@ -51,8 +51,7 @@ fn keys_and_codes_have_one_shape() {
 fn the_recovery_key_in_a_fresh_browser() {
     let (p, dir) = people("key");
     let (lost, ana) = first_owner(&p);
-    let key = p.first_recovery_key(&ana, 2).unwrap().unwrap();
-    assert_eq!(p.first_recovery_key(&ana, 3).unwrap(), None, "shown once");
+    let key = p.rotate_recovery_key(&ana, PW, 2).unwrap().unwrap();
     assert!(p.check(&lost, 4).unwrap().is_some());
 
     assert_eq!(
@@ -90,7 +89,7 @@ fn the_recovery_key_in_a_fresh_browser() {
 fn rotation_and_revocation_ask_for_the_password() {
     let (p, dir) = people("rotate");
     let (_, ana) = first_owner(&p);
-    let first = p.first_recovery_key(&ana, 2).unwrap().unwrap();
+    let first = p.rotate_recovery_key(&ana, PW, 2).unwrap().unwrap();
     assert_eq!(
         p.rotate_recovery_key(&ana, "not my password", 3)
             .unwrap()
@@ -126,7 +125,6 @@ fn rotation_and_revocation_ask_for_the_password() {
         .unwrap()
         .unwrap();
     let (_, ben) = p.sign_in("ben", PW, 10).unwrap().unwrap();
-    assert_eq!(p.first_recovery_key(&ben, 10).unwrap(), None);
     for refusal in [
         p.rotate_recovery_key(&ben, PW, 10).unwrap().unwrap_err(),
         p.recovery_status(&ben, 10).unwrap().unwrap_err(),
@@ -137,13 +135,43 @@ fn rotation_and_revocation_ask_for_the_password() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The one key does both: what the store knows it by is not what signs, and
+/// only its owner, with their password, is told that it is theirs.
+#[test]
+fn the_key_an_owner_has_signs_for_the_computers_too() {
+    let (p, dir) = people("signer");
+    let (_, ana) = first_owner(&p);
+    let own = |pw: &str, key: &str| p.own_recovery_key(&ana, pw, key).unwrap();
+    assert_eq!(p.recovery_key_of(ana.person.id).unwrap(), None);
+    let old = p.rotate_recovery_key(&ana, PW, 2).unwrap().unwrap();
+    let key = p.rotate_recovery_key(&ana, PW, 3).unwrap().unwrap();
+    let typed = own(PW, &key.to_lowercase().replace('-', " ")).ok().unwrap();
+    assert_eq!(
+        p.recovery_key_of(ana.person.id).unwrap(),
+        Some(typed.digest())
+    );
+    let same = TypedKey::read(&key).unwrap().signer();
+    assert_eq!(typed.signer().public_key(), same.public_key());
+    let other = TypedKey::read(&old).unwrap().signer();
+    assert_ne!(typed.signer().public_key(), other.public_key());
+    assert_ne!(*typed.signer().seed(), typed.digest());
+    for (pw, key, no) in [
+        ("not my password", &key[..], RecoveryRefusal::Password),
+        (PW, &old, RecoveryRefusal::Key),
+        (PW, "half a key", RecoveryRefusal::Key),
+    ] {
+        assert_eq!(own(pw, key).err(), Some(no));
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// The key lost too: the code the box's console prints.
 #[test]
 fn the_console_code_in_a_fresh_browser() {
     let (p, dir) = people("console");
     assert_eq!(p.mint_console_code(0).unwrap(), None, "no owner yet");
     let (lost, ana) = first_owner(&p);
-    let key = p.first_recovery_key(&ana, 2).unwrap().unwrap();
+    let key = p.rotate_recovery_key(&ana, PW, 2).unwrap().unwrap();
     let (code, owners) = p.mint_console_code(3).unwrap().unwrap();
     assert_eq!(owners, ["ana"]);
     // A setup code's shape, but a setup code it is not.

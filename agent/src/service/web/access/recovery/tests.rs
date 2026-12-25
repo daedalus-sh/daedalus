@@ -128,20 +128,35 @@ async fn signs_in(web: &Arc<Web>, path: &str, b: Value) -> (String, Value) {
     (cookie, body(res).await)
 }
 
-/// The first owner's key rides the setup's answer, once; then every device
-/// is lost and a fresh browser comes back with the key alone.
-#[tokio::test]
-async fn the_key_restores_the_owner_once() {
-    let f = fixture("rec-key", HOST, ORIGIN);
-    let web = &f.web;
+/// The first owner, and the key they made: the setup hands out none, for a
+/// home of one computer has its own console.
+async fn first_owner(f: &Fixture) -> (String, String) {
     let code = f.people.mint_setup_code(now()).unwrap().unwrap();
-    let (lost, me) = signs_in(
-        web,
+    let (cookie, me) = signs_in(
+        &f.web,
         "/access/api/setup",
         json!({"code": code, "username": "ana", "password": PW}),
     )
     .await;
-    let key = me["recoveryKey"].as_str().unwrap().to_owned();
+    assert_eq!(me["recoveryKey"], Value::Null);
+    let key = makes_key(&f.web, &cookie).await;
+    (cookie, key)
+}
+async fn makes_key(web: &Arc<Web>, cookie: &str) -> String {
+    let path = "/access/api/recovery/rotate";
+    let ask = json!({"password": PW});
+    let res = send(web.clone(), post(HOST, ORIGIN, path, Some(cookie), ask)).await;
+    assert_eq!(res.status(), 200);
+    body(res).await["recoveryKey"].as_str().unwrap().to_owned()
+}
+
+/// The owner's key is in one answer, once; then every device is lost and a
+/// fresh browser comes back with the key alone.
+#[tokio::test]
+async fn the_key_restores_the_owner_once() {
+    let f = fixture("rec-key", HOST, ORIGIN);
+    let web = &f.web;
+    let (lost, key) = first_owner(&f).await;
     assert_eq!(key.len(), 47);
     // Shown once: the status says only when it was made.
     let res = send(web.clone(), get(HOST, "/access/api/recovery", Some(&lost))).await;
@@ -294,14 +309,7 @@ async fn the_console_code_restores_the_owner_once() {
     let res = send(web.clone(), get(HOST, "/access/api/recover", None)).await;
     assert_eq!(body(res).await, json!({"consolePrint": true}));
 
-    let code = f.people.mint_setup_code(now()).unwrap().unwrap();
-    let (lost, me) = signs_in(
-        web,
-        "/access/api/setup",
-        json!({"code": code, "username": "ana", "password": PW}),
-    )
-    .await;
-    let old_key = me["recoveryKey"].as_str().unwrap().to_owned();
+    let (lost, old_key) = first_owner(&f).await;
 
     // A fresh browser asks the box to print a code: only the file moves.
     assert_eq!(
@@ -418,3 +426,5 @@ fn its_paths_are_exact() {
             && !super::owns("sign-in")
     );
 }
+
+mod who;

@@ -4,6 +4,7 @@
 use super::*;
 use crate::controller::who::{Home, Named};
 use crate::who::{Member, Who};
+use daedalus_core::meeting::signed::Bytes32;
 
 fn held(dir: &Path) -> Option<Who> {
     crate::who::load(dir).ok().flatten()
@@ -44,11 +45,12 @@ pub(super) fn told(what: &str, with: &str, keys: &Arc<Keys>, registry: &Arc<Regi
     let person = |with: &str| {
         let seed = hex::decode(with).unwrap().try_into().unwrap();
         let key = Identity::from_seed(seed);
-        let named = Named {
+        let next = Named {
+            key: Bytes32(key.public_key().to_bytes()),
             person: 1,
-            digest: String::new(),
+            name: "ana".into(),
+            digest: Bytes32([0; 32]),
         };
-        let next = (key.public_key().to_bytes(), named);
         (key, Some(next))
     };
     let done = match what {

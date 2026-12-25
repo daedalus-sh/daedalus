@@ -570,7 +570,7 @@ fn refusal(change: Change) -> Result<(), Refusal> {
 mod note;
 pub use note::NoNote;
 mod recovery;
-pub use recovery::{RecoveryRefusal, RecoveryStatus, Restored, CONSOLE_TTL};
+pub use recovery::{RecoveryRefusal, RecoveryStatus, Restored, TypedKey, CONSOLE_TTL};
 
 #[cfg(test)]
 mod tests;

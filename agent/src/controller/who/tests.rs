@@ -9,6 +9,14 @@ fn scratch(name: &str) -> PathBuf {
 fn key(id: &Identity) -> [u8; 32] {
     *id.public_key().as_bytes()
 }
+fn named(id: &Identity) -> Named {
+    Named {
+        key: Bytes32(key(id)),
+        person: 1,
+        name: "ana".into(),
+        digest: Bytes32([7; 32]),
+    }
+}
 fn set(of: &[&Identity]) -> Vec<Belongs> {
     let one = |id: &&Identity| Belongs {
         key: key(id),
@@ -93,15 +101,10 @@ fn the_same_set_is_signed_once() {
 fn a_home_that_lost_its_list_has_it_back_from_a_computer() {
     let dir = scratch("lost");
     let [id, a, b, recovery] = [(); 4].map(|()| Identity::generate());
-    let named = Named {
-        person: 1,
-        digest: "d".into(),
-    };
     let one = home(&dir, &id);
     one.refresh(|| Ok(set(&[&a, &b]))).unwrap();
     let old = std::fs::read(dir.join(who::FILE)).unwrap();
-    one.name_recovery(None, Some((key(&recovery), named)))
-        .unwrap();
+    one.name_recovery(None, Some(named(&recovery))).unwrap();
     let (mut with_a, mut with_b) = (None, None);
     follows(&one, &a, &mut with_a);
     follows(&one, &b, &mut with_b);
@@ -139,20 +142,16 @@ fn a_home_that_lost_its_list_has_it_back_from_a_computer() {
 fn an_overruled_home_signs_nothing_until_the_recovery_key_says_so() {
     let dir = scratch("overruled");
     let [id, other, a, recovery, wrong] = [(); 5].map(|()| Identity::generate());
-    let named = |digest: &str| Named {
-        person: 1,
-        digest: digest.into(),
-    };
     let one = home(&dir, &id);
     one.refresh(|| Ok(set(&[&a]))).unwrap();
     // A key nobody named says nothing.
-    let next = Some((key(&other), named("x")));
+    let next = Some(named(&other));
     let e = one
         .name_recovery(Some(&recovery), next.clone())
         .unwrap_err();
     assert_eq!(e.to_string(), WRONG_KEY);
-    one.name_recovery(None, Some((key(&recovery), named("d"))))
-        .unwrap();
+    one.name_recovery(None, Some(named(&recovery))).unwrap();
+    assert_eq!(one.view().named, Some(named(&recovery)));
     let e = one.name_recovery(Some(&wrong), next).unwrap_err();
     assert_eq!(e.to_string(), WRONG_KEY);
     assert!(one.recovers(&key(&recovery)) && !one.recovers(&key(&wrong)));
@@ -170,7 +169,7 @@ fn an_overruled_home_signs_nothing_until_the_recovery_key_says_so() {
     );
     assert!(one.new_key(&wrong, None).is_err());
     // With the recovery key it holds them again.
-    one.name_recovery(Some(&recovery), Some((key(&recovery), named("d"))))
+    one.name_recovery(Some(&recovery), Some(named(&recovery)))
         .unwrap();
     assert!(!one.view().overruled);
     one.refresh(|| Ok(set(&[&a, &wrong]))).unwrap();

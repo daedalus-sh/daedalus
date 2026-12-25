@@ -56,12 +56,14 @@ struct Removed {
     number: u64,
 }
 
-/// The person who holds the home's recovery key, and the digest the store
-/// knows it by: another digest there says the two parted.
+/// The home's recovery key as the words name it, whose it is, and the digest
+/// the store knows it by: another digest there says the two parted.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Named {
+    pub key: Bytes32,
     pub person: i64,
-    pub digest: String,
+    pub name: String,
+    pub digest: Bytes32,
 }
 
 /// What the pages say of it.
@@ -71,7 +73,10 @@ pub struct View {
     pub overruled: bool,
     /// The recovery key the words name.
     pub recovery: Option<[u8; 32]>,
+    /// Whose that is, when it was named here.
     pub named: Option<Named>,
+    /// How many computers are on the list.
+    pub computers: usize,
     /// Computers that hold no list yet, by key.
     pub without: Vec<[u8; 32]>,
     pub removed: Vec<Waiting>,
@@ -330,29 +335,32 @@ impl Home {
         self.keep(now, next)
     }
 
+    /// Before a word: no computer ever joined, and none holds a list.
+    fn begin(&self, now: &mut Now) -> Result<()> {
+        if now.who.is_none() {
+            let first = Who::begin(&self.keys.current(), vec![], who::now())?;
+            self.keep(now, first)?;
+            self.follow_keys(now)?;
+        }
+        Ok(())
+    }
+
     /// The home gets a new key (rotation.rs, which calls this in time).
     pub fn new_key(&self, new: &Identity, with: Option<&Identity>) -> Result<()> {
         let mut now = self.now.lock_ok();
-        if now.who.is_none() {
-            // No computer ever joined, and none holds a list.
-            let first = Who::begin(&self.keys.current(), vec![], who::now())?;
-            self.keep(&mut now, first)?;
-        }
+        self.begin(&mut now)?;
         let recovery = now.who.as_ref().and_then(Who::recovery);
         self.word(&mut now, with, new, recovery)
     }
 
     /// The recovery key is another from here on, or none.
-    pub fn name_recovery(
-        &self,
-        with: Option<&Identity>,
-        recovery: Option<([u8; 32], Named)>,
-    ) -> Result<()> {
+    pub fn name_recovery(&self, with: Option<&Identity>, recovery: Option<Named>) -> Result<()> {
         let mut now = self.now.lock_ok();
+        self.begin(&mut now)?;
         let holder = self.keys.forward();
-        let (key, named) = recovery.unzip();
+        let key = recovery.as_ref().map(|n| n.key.0);
         self.word(&mut now, with, &holder, key)?;
-        now.heard.recovery = named;
+        now.heard.recovery = recovery;
         self.keep_heard(&now);
         Ok(())
     }
@@ -362,6 +370,13 @@ impl Home {
     pub fn recovers(&self, key: &[u8; 32]) -> bool {
         let now = self.now.lock_ok();
         now.who.as_ref().and_then(Who::recovery) == Some(*key)
+    }
+
+    /// What the pages call the computer with `key`.
+    pub fn name_of(&self, key: &[u8; 32]) -> String {
+        let key = hex::encode(key);
+        let now = self.now.lock_ok();
+        now.heard.names.get(&key).cloned().unwrap_or(key)
     }
 
     pub fn view(&self) -> View {
@@ -374,7 +389,12 @@ impl Home {
         View {
             overruled: self.signer(who).is_none(),
             recovery: who.recovery(),
-            named: now.heard.recovery.clone(),
+            named: now
+                .heard
+                .recovery
+                .clone()
+                .filter(|n| who.recovery() == Some(n.key.0)),
+            computers: computers().count(),
             without: computers()
                 .map(|m| m.key.0)
                 .filter(|key| holds(key).is_none())

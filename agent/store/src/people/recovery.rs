@@ -102,30 +102,18 @@ fn restore(
 }
 
 impl Store {
-    /// A new key for an enabled owner, ending their last one. With `first`,
-    /// only for an owner who never had one (the first owner's, at setup).
-    /// False when refused.
+    /// A new key for an enabled owner, ending their last one. False when
+    /// refused.
     pub fn recovery_key_make(
         &mut self,
         username: &str,
         digest: &[u8; 32],
-        first: bool,
         now: i64,
     ) -> Result<bool> {
         let tx = self.people_tx()?;
         let Some(person) = owner_named(&tx, username)? else {
             return Ok(false);
         };
-        if first {
-            let had: bool = tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM recovery_keys WHERE person=?)",
-                [person.id],
-                |r| r.get(0),
-            )?;
-            if had {
-                return Ok(false);
-            }
-        }
         end_keys_of(&tx, username, now, "rotated")?;
         tx.execute(
             "INSERT INTO recovery_keys(digest,person,created_at) VALUES(?,?,?)",
@@ -150,6 +138,20 @@ impl Store {
         event(&tx, now, Some(username), "recovery-key-revoked", username)?;
         tx.commit()?;
         Ok(true)
+    }
+
+    /// The digest of the live key of the person with `id`, while they are an
+    /// enabled owner.
+    pub fn recovery_key_of(&mut self, id: i64) -> Result<Option<[u8; 32]>> {
+        let tx = self.people_tx()?;
+        Ok(tx
+            .query_row(
+                "SELECT k.digest FROM recovery_keys k JOIN people p ON p.id=k.person
+                 WHERE p.id=? AND p.role='owner' AND p.disabled_at IS NULL AND k.ended_at IS NULL",
+                [id],
+                |r| r.get(0),
+            )
+            .optional()?)
     }
 
     pub fn recovery_status(&mut self, username: &str, now: i64) -> Result<Status> {

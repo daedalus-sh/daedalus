@@ -256,16 +256,18 @@ fn the_relay_serves_only_a_pass_of_a_known_home_for_that_address() {
     let sign = |by: &Identity, name: &str, line: String, at| {
         Some(Pass::sign(by, name, For::Line(line), at).unwrap())
     };
-    let week = 8 * 24 * 3600;
+    let days = |n: i64| now() - n * 24 * 3600;
     // A control first: the same way in, with the right pass.
     assert!(!refused(&|l| sign(&home, &p.name(), l.address(), now())));
+    // Away for a month, it gets in to ask its home for a new one.
+    assert!(!refused(&|l| sign(&home, &p.name(), l.address(), days(30))));
     std::thread::scope(|s| {
         for one in [
             s.spawn(|| refused(&|_| None)),
             s.spawn(|| refused(&|l| sign(&stranger, &p.name(), l.address(), now()))),
             s.spawn(|| refused(&|_| sign(&home, &p.name(), good.address(), now()))),
             s.spawn(|| refused(&|l| sign(&home, "other.example.org", l.address(), now()))),
-            s.spawn(|| refused(&|l| sign(&home, &p.name(), l.address(), now() - week))),
+            s.spawn(|| refused(&|l| sign(&home, &p.name(), l.address(), days(200)))),
         ] {
             assert!(one.join().unwrap());
         }

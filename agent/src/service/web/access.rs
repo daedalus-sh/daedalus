@@ -27,8 +27,8 @@
 //! The phones have theirs beside these (access/phones.rs), and so have the
 //! codes a computer or a phone joins by (access/meeting.rs).
 //! The recovery key and the console code have their own endpoints beside
-//! these (recovery.rs, wave 6.4.4); the setup's answer also carries the
-//! first owner's recovery key, once.
+//! these (recovery.rs, wave 6.4.4), and so has the list of who belongs
+//! (who.rs).
 //!
 //! A refusal is `{error, message}`: `error` a fixed word, `message` a
 //! sentence for a person. Every POST is same-origin JSON: one `Origin`
@@ -458,7 +458,6 @@ impl Gate {
                 }
             }
             ("setup", _, true) => {
-                let keys = people.clone();
                 let form = match self.form(&parts.headers, body).await {
                     Ok(f) => f,
                     Err(res) => return Ok(res),
@@ -478,8 +477,7 @@ impl Gate {
                 })
                 .await?;
                 match outcome {
-                    // The first owner's recovery key rides the answer, once.
-                    Ok((token, me)) => self.set_up(&token, &me, keys).await,
+                    Ok((token, me)) => self.signed_in(&token, &me),
                     Err(refusal) => Ok(refused(&refusal)),
                 }
             }
@@ -569,11 +567,23 @@ impl Gate {
                         blocking(move || people.add(&me, &user, role, &pass, now())).await?
                     }
                     ("people/role", Some(role)) => {
-                        blocking(move || people.set_role(&me, &user, role, now())).await?
+                        let belonging = self.belonging();
+                        blocking(move || {
+                            let done = people.set_role(&me, &user, role, now())?;
+                            Belonging::settle(belonging, &people);
+                            Ok(done)
+                        })
+                        .await?
                     }
                     ("people/disable" | "people/enable", _) => {
                         let off = path == "people/disable";
-                        blocking(move || people.set_disabled(&me, &user, off, now())).await?
+                        let belonging = self.belonging();
+                        blocking(move || {
+                            let done = people.set_disabled(&me, &user, off, now())?;
+                            Belonging::settle(belonging, &people);
+                            Ok(done)
+                        })
+                        .await?
                     }
                     ("people/revoke", _) => {
                         blocking(move || people.revoke_sessions(&me, &user, now()))
@@ -599,6 +609,7 @@ impl Gate {
             }
             (p, _, _) if meeting::owns(p) => self.meeting(&parts, p, get, post, body, people).await,
             (p, _, _) if phones::owns(p) => self.phones(&parts, p, get, post, body, people).await,
+            ("who", true, _) => self.who_belongs(&parts, people).await,
             // The recovery key and the console code (recovery.rs, wave 6.4.4).
             (p, _, _) if recovery::owns(p) => {
                 self.recovery(&parts, p, get, post, body, people).await
@@ -842,5 +853,7 @@ mod machine;
 mod meeting;
 mod phones;
 mod recovery;
+mod who;
+use who::Belonging;
 #[cfg(test)]
 mod tests;

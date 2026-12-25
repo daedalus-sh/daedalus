@@ -57,13 +57,14 @@ fn a_key_is_made_rotated_revoked_and_used_once() {
     let (mut db, dir) = store("recovery-key");
     db.people_enable().unwrap();
     owner(&mut db, "ana");
-    // The first key once, and only for an owner who never had one.
-    assert!(db.recovery_key_make("ana", &[1; 32], true, 10).unwrap());
-    assert!(!db.recovery_key_make("ana", &[2; 32], true, 11).unwrap());
-    assert!(!db.recovery_key_make("nobody", &[2; 32], false, 11).unwrap());
+    assert!(db.recovery_key_make("ana", &[1; 32], 10).unwrap());
+    assert!(!db.recovery_key_make("nobody", &[2; 32], 11).unwrap());
+    let ana = db.person_credential("ana").unwrap().unwrap().person.id;
+    assert_eq!(db.recovery_key_of(ana).unwrap(), Some([1; 32]));
+    assert_eq!(db.recovery_key_of(ana + 1).unwrap(), None);
     assert_eq!(db.recovery_status("ana", 12).unwrap().key_made_at, Some(10));
     // Rotation: the old key stops working.
-    assert!(db.recovery_key_make("ana", &[2; 32], false, 20).unwrap());
+    assert!(db.recovery_key_make("ana", &[2; 32], 20).unwrap());
     assert_eq!(
         db.recover_with_key(&[1; 32], NEW, &[3; 32], &[4; 32], 21, T)
             .unwrap(),
@@ -90,6 +91,7 @@ fn a_key_is_made_rotated_revoked_and_used_once() {
     assert!(db.recovery_key_revoke("ana", 40).unwrap());
     assert!(!db.recovery_key_revoke("ana", 41).unwrap());
     assert_eq!(db.recovery_status("ana", 41).unwrap().key_made_at, None);
+    assert_eq!(db.recovery_key_of(ana).unwrap(), None);
     assert_eq!(
         db.recover_with_key(&[3; 32], HASH, &[5; 32], &[6; 32], 42, T)
             .unwrap(),
@@ -121,7 +123,7 @@ fn a_key_needs_its_person_still_an_owner() {
     db.people_enable().unwrap();
     owner(&mut db, "ana");
     db.person_add("ana", "ben", Role::Owner, HASH, 2).unwrap();
-    assert!(db.recovery_key_make("ben", &[1; 32], false, 3).unwrap());
+    assert!(db.recovery_key_make("ben", &[1; 32], 3).unwrap());
     assert_eq!(
         db.person_set_role("ana", "ben", Role::Member, 4).unwrap(),
         Change::Done
@@ -134,10 +136,6 @@ fn a_key_needs_its_person_still_an_owner() {
             .unwrap(),
         Recovered::NoSecret
     );
-    assert!(
-        !db.recovery_key_make("ben", &[2; 32], true, 8).unwrap(),
-        "had one"
-    );
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -149,7 +147,7 @@ fn a_console_code_restores_a_named_owner_once() {
     assert_eq!(db.console_code_mint(&[1; 32], 0, 600).unwrap(), None);
     owner(&mut db, "ana");
     db.person_add("ana", "ben", Role::Member, HASH, 2).unwrap();
-    db.recovery_key_make("ana", &[5; 32], true, 3).unwrap();
+    db.recovery_key_make("ana", &[5; 32], 3).unwrap();
     assert_eq!(
         db.console_code_mint(&[1; 32], 10, 600).unwrap(),
         Some(vec!["ana".to_string()])

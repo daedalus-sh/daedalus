@@ -55,7 +55,7 @@ fn off() -> Response<Body> {
 }
 
 impl Gate {
-    fn registry(&self) -> Option<Arc<Registry>> {
+    pub(super) fn registry(&self) -> Option<Arc<Registry>> {
         #[cfg(test)]
         if let Some(registry) = &self.registry {
             return Some(registry.clone());
