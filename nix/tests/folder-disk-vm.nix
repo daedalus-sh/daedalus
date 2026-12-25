@@ -50,8 +50,13 @@ let
   };
   plan = pkgs.writeText "plan.json" (
     builtins.toJSON {
-      version = 1;
+      version = 3;
       machine = "desk";
+      timezone = "Europe/Lisbon";
+      homes = {
+        films = 1;
+        notes = 1;
+      };
       apps =
         let
           app = folder: {
