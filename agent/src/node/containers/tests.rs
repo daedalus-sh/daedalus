@@ -1858,6 +1858,23 @@ fn a_disk_that_fills_under_what_runs_is_said_and_forgotten() {
     assert_eq!(report(&mut r, None).problem, None);
 }
 
+/// One that cannot start is said and tried again; the others are up at once.
+#[test]
+fn an_app_that_cannot_start_keeps_no_other_from_it() {
+    let f = Fake::new();
+    let two = plan(&[("a", app("a", '1')), ("b", app("b", '2'))]);
+    run(&f, &two).unwrap();
+    f.0.borrow_mut().boxes.clear();
+    // Its image went, and the first pull fails.
+    f.0.borrow_mut().images.clear();
+    f.0.borrow_mut().fills = Some((u64::MAX, true));
+    let why = f.runner().keep().unwrap_err();
+    assert!(why.contains("apps.a.runs.web did not start"), "{why}");
+    assert_eq!(f.running().keys().collect::<Vec<_>>(), ["daedalus-b.web"]);
+    f.runner().keep().unwrap();
+    assert_eq!(f.running().len(), 2);
+}
+
 #[test]
 fn a_computer_with_no_room_left_still_takes_an_app_away() {
     let f = Fake::new();

@@ -918,6 +918,7 @@ impl<M: Machine> Containers<M> {
             }
         }
         let mut waited = Duration::ZERO;
+        let mut failed = None;
         loop {
             let (mut left, mut why) = (Vec::new(), BTreeMap::new());
             for (id, name, r) in std::mem::take(&mut todo) {
@@ -931,26 +932,26 @@ impl<M: Machine> Containers<M> {
                     left.push((id, name, r));
                     continue;
                 }
-                let was = have.get(&r.name);
-                let same = was.is_some_and(|c| c.revision == r.revision);
-                if !(same && self.podman(&["start", &r.name]).is_ok()) {
-                    self.pull(&r.image)?;
-                    if was.is_some() {
-                        self.remove(&r.name)?;
+                if let Err(e) = self.start(&r, have.get(&r.name)) {
+                    let e = format!("apps.{id}.runs.{name} did not start: {e}");
+                    // Nor for this.
+                    if wait || self.m.stopping() {
+                        return Err(e);
                     }
-                    self.run(&r)
-                        .map_err(|e| format!("apps.{id}.runs.{name} did not start: {e}"))?;
+                    failed.get_or_insert(e);
+                    left.push((id, name, r));
+                    continue;
                 }
                 touched.insert((id, name));
                 waited = Duration::ZERO;
             }
             let Some((id, held)) = why.first_key_value() else {
-                return Ok(touched);
+                return failed.map_or(Ok(touched), Err);
             };
             if !wait {
                 let words = |(id, held)| (id, format!("Not all of it runs yet: {held}."));
                 self.waiting.extend(why.into_iter().map(words));
-                return Ok(touched);
+                return failed.map_or(Ok(touched), Err);
             }
             if self.m.stopping() {
                 return Err("stopped while it was starting".into());
@@ -962,6 +963,19 @@ impl<M: Machine> Containers<M> {
             waited += LOOK;
             todo = left;
         }
+    }
+
+    /// The container `was`, started again, or a new one in its place.
+    fn start(&mut self, r: &Rendered, was: Option<&Have>) -> Result<(), String> {
+        let same = was.is_some_and(|c| c.revision == r.revision);
+        if same && self.podman(&["start", &r.name]).is_ok() {
+            return Ok(());
+        }
+        self.pull(&r.image)?;
+        if was.is_some() {
+            self.remove(&r.name)?;
+        }
+        self.run(r)
     }
 
     /// Stopped in the time it asked for, and gone.
