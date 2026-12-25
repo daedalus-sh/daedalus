@@ -21,11 +21,11 @@ pub struct TestApp {
     pub asked: mpsc::Receiver<String>,
     /// Told when a visitor to `/forever` or `/events` is gone.
     pub gone: mpsc::Receiver<()>,
-    #[cfg_attr(not(feature = "controller"), expect(dead_code))]
+    #[cfg_attr(not(all(feature = "controller", not(windows))), expect(dead_code))]
     socks: Arc<Mutex<Vec<TcpStream>>>,
 }
 
-#[cfg(feature = "controller")]
+#[cfg(all(feature = "controller", not(windows)))]
 impl TestApp {
     /// Every connection to it ends, as when its container stops.
     pub fn stop(&self) {
@@ -173,7 +173,7 @@ pub fn front(caller: Option<Peer>, apps: Vec<App>) -> Arc<Front> {
     Arc::new(front)
 }
 
-#[cfg(feature = "controller")]
+#[cfg(all(feature = "controller", not(windows)))]
 /// The front of a computer in a home: its apps are test apps, its visitors
 /// itself, and the other computers' apps are reached for real.
 pub fn in_a_home(link: &Arc<LinkHub>) -> Arc<Front> {
