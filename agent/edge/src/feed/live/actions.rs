@@ -311,7 +311,7 @@ pub(in crate::feed) struct Answered {
 }
 
 /// One GET to `api.github.com` with an Actions grant, on the anonymous
-/// client's terms (https only, no redirect, no proxy, a deadline, a bounded
+/// client's terms (https only, no redirect but `moved`, no proxy, a deadline, a bounded
 /// body). Unlike `grant::get`, the status comes back as it is: 403 and 404
 /// mean different things to a tab.
 pub(super) fn get(url: &str, timeout: Duration, token: &str) -> Result<Answered, Failure> {
@@ -324,17 +324,22 @@ pub(super) fn get(url: &str, timeout: Duration, token: &str) -> Result<Answered,
         .timeout(timeout)
         .redirects(0)
         .build();
-    let response = match client
-        .get(url)
-        .set("User-Agent", "daedalus-actions-reader")
-        .set("Accept", "application/vnd.github+json")
-        .set("X-GitHub-Api-Version", "2022-11-28")
-        .set("Authorization", &format!("Bearer {token}"))
-        .call()
-    {
-        Ok(r) | Err(ureq::Error::Status(_, r)) => r,
-        Err(_) => return Err(Failure::Unavailable),
+    let ask = |url: &str| {
+        let request = client
+            .get(url)
+            .set("User-Agent", "daedalus-actions-reader")
+            .set("Accept", "application/vnd.github+json")
+            .set("X-GitHub-Api-Version", "2022-11-28")
+            .set("Authorization", &format!("Bearer {token}"));
+        match request.call() {
+            Ok(r) | Err(ureq::Error::Status(_, r)) => Ok(r),
+            Err(_) => Err(Failure::Unavailable),
+        }
     };
+    let mut response = ask(url)?;
+    if let Some(moved) = super::super::moved(url, response.status(), response.header("Location")) {
+        response = ask(&moved)?;
+    }
     let epoch = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|_| Failure::Unavailable)?

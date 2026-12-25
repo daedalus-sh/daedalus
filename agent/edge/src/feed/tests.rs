@@ -388,3 +388,21 @@ fn negotiate_the_same_media_types_as_the_network_loaders() {
     );
     assert_eq!(accept("https://example.invalid/rdap/domain/test.me"), "*/*");
 }
+
+#[test]
+fn a_renamed_repository_is_followed_once_and_only_inside_github_s_api() {
+    let old = "https://api.github.com/repos/old/app/releases?per_page=60";
+    let new = "https://api.github.com/repositories/42/releases?per_page=60";
+    assert_eq!(moved(old, 301, Some(new)).as_deref(), Some(new));
+    // Its own answer is not followed again, and nothing else is followed.
+    assert_eq!(moved(new, 301, Some(new)), None);
+    assert_eq!(moved(old, 200, Some(new)), None);
+    assert_eq!(moved(old, 301, None), None);
+    for elsewhere in [
+        "https://api.github.com.example.org/repositories/42",
+        "http://api.github.com/repositories/42",
+        "https://github.com/new/app",
+    ] {
+        assert_eq!(moved(old, 301, Some(elsewhere)), None);
+    }
+}

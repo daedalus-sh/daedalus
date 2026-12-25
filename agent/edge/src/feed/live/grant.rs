@@ -198,7 +198,7 @@ pub(in crate::feed) enum Refusal {
 }
 
 /// One GET to `api.github.com` with the grant, on the anonymous client's
-/// terms (https only, no redirect, no proxy, a deadline, a bounded body),
+/// terms (https only, no redirect but `moved`, no proxy, a deadline, a bounded body),
 /// its status read as `super::get` reads it but for a 401.
 pub(super) fn get(url: &str, timeout: Duration, token: &str) -> Result<Fetched, Refusal> {
     if !url.starts_with(API) || !token_ok(token) {
@@ -210,16 +210,21 @@ pub(super) fn get(url: &str, timeout: Duration, token: &str) -> Result<Fetched, 
         .timeout(timeout)
         .redirects(0)
         .build();
-    let response = match client
-        .get(url)
-        .set("User-Agent", "daedalus-release-reader")
-        .set("Accept", "application/vnd.github+json")
-        .set("Authorization", &format!("Bearer {token}"))
-        .call()
-    {
-        Ok(r) | Err(ureq::Error::Status(_, r)) => r,
-        Err(_) => return Err(Refusal::Failed(Failure::Unavailable)),
+    let ask = |url: &str| {
+        let request = client
+            .get(url)
+            .set("User-Agent", "daedalus-release-reader")
+            .set("Accept", "application/vnd.github+json")
+            .set("Authorization", &format!("Bearer {token}"));
+        match request.call() {
+            Ok(r) | Err(ureq::Error::Status(_, r)) => Ok(r),
+            Err(_) => Err(Refusal::Failed(Failure::Unavailable)),
+        }
     };
+    let mut response = ask(url)?;
+    if let Some(moved) = super::super::moved(url, response.status(), response.header("Location")) {
+        response = ask(&moved)?;
+    }
     if response.status() == 401 {
         return Err(Refusal::Unauthorized);
     }

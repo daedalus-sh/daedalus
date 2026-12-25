@@ -1,5 +1,5 @@
 {
-  "release": "0.5",
+  "release": "0.5.1",
   "app": "Daedalus Agent",
   "service": "daedalus-agent",
   "tray": "daedalus-agent-tray",

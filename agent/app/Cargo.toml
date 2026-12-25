@@ -1,6 +1,6 @@
 [package]
 name = "daedalus-app"
-version = "0.47.0"
+version = "0.48.0"
 edition = "2021"
 rust-version = "1.95"
 description = "The Daedalus desktop app: the box's screens in a window, and a small menu."

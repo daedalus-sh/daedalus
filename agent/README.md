@@ -850,7 +850,7 @@ app or the session on it too. Claude keeps running in its jobs.
 
 A feed that does not answer is asked again after an hour; the status
 document's `last_update_check` is the last time it did answer.
-[`e2e-update.sh`](e2e-update.sh) is the proof: the released 0.46.0, built
+[`e2e-update.sh`](e2e-update.sh) is the proof: the released 0.47.0, built
 from its tag, updates itself to this tree and stays, and comes back by
 itself from one that keeps dying.
 

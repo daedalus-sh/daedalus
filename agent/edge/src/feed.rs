@@ -282,6 +282,17 @@ fn accept(url: &str) -> &'static str {
     }
 }
 
+/// Where GitHub's API says a repository lives now: it answers a renamed one's
+/// old name with the repository's number, on the same host. The one redirect
+/// these readers follow, and once.
+fn moved(asked: &str, status: u16, location: Option<&str>) -> Option<String> {
+    const REPOSITORIES: &str = "https://api.github.com/repositories/";
+    (status == 301 && asked.starts_with("https://api.github.com/repos/"))
+        .then_some(location?)
+        .filter(|l| l.starts_with(REPOSITORIES))
+        .map(str::to_owned)
+}
+
 fn get(url: &str, timeout: Duration) -> Result<(ureq::Response, bool, Option<u64>), Failure> {
     let client = ureq::AgentBuilder::new()
         .https_only(true)
@@ -289,15 +300,20 @@ fn get(url: &str, timeout: Duration) -> Result<(ureq::Response, bool, Option<u64
         .timeout(timeout)
         .redirects(0)
         .build();
-    let response = match client
-        .get(url)
-        .set("User-Agent", "daedalus-release-reader")
-        .set("Accept", accept(url))
-        .call()
-    {
-        Ok(r) | Err(ureq::Error::Status(_, r)) => r,
-        Err(_) => return Err(Failure::Unavailable),
+    let ask = |url: &str| {
+        let request = client
+            .get(url)
+            .set("User-Agent", "daedalus-release-reader")
+            .set("Accept", accept(url));
+        match request.call() {
+            Ok(r) | Err(ureq::Error::Status(_, r)) => Ok(r),
+            Err(_) => Err(Failure::Unavailable),
+        }
     };
+    let mut response = ask(url)?;
+    if let Some(moved) = moved(url, response.status(), response.header("Location")) {
+        response = ask(&moved)?;
+    }
     let epoch = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_err(|_| Failure::Unavailable)?
