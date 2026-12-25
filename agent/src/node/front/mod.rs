@@ -399,10 +399,8 @@ impl Front {
         // be lost with it.
         let _ = back.set_read_timeout(Some(Duration::from_millis(200)));
         let mut left = [0; 4096];
-        for _ in 0..64 {
-            if !matches!(back.read(&mut left), Ok(1..)) {
-                break;
-            }
+        if (0..64).all(|_| matches!(back.read(&mut left), Ok(1..))) {
+            back.hang_up();
         }
         let _ = back.shutdown(Shutdown::Both);
     }

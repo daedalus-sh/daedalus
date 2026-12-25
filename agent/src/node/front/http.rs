@@ -108,11 +108,14 @@ impl Reader {
     }
 
     /// Reads what comes and forgets it, until the other side is gone or the
-    /// visit is over.
-    pub fn drain(&mut self) {
+    /// visit is over. `whole`: all of the request was read before.
+    pub fn drain(&mut self, whole: bool) {
         let over = |s: &Self| s.beat.as_ref().is_some_and(Beat::over);
         while !over(self) && self.next().is_ok_and(|part| !part.is_empty()) {
             self.at = self.part.len();
+        }
+        if !whole && over(self) {
+            self.sock.hang_up();
         }
     }
 

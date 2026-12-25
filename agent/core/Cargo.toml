@@ -25,6 +25,8 @@ testing = []
 line = ["dep:iroh", "dep:tokio"]
 
 [dependencies]
+# A socket ended so that whoever still sends hears of it (net.rs).
+socket2 = "0.6"
 anyhow = "1"
 # Pairing links and tokens, and WireGuard keys as `wg` writes them.
 base64 = "0.22"

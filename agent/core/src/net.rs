@@ -98,6 +98,15 @@ impl Sock {
         }
     }
 
+    /// Whoever is still sending hears that it is over as soon as this is closed,
+    /// even when all they sent was read. Without it their system waits for room
+    /// that nobody tells it of.
+    pub fn hang_up(&self) {
+        if let Sock::Tcp(s) = self {
+            let _ = socket2::SockRef::from(s).set_linger(Some(Duration::ZERO));
+        }
+    }
+
     pub fn peer_addr(&self) -> io::Result<SocketAddr> {
         match self {
             Sock::Tcp(s) => s.peer_addr(),

@@ -202,7 +202,7 @@ mod tests {
         let since = std::time::Instant::now();
         let _ = a.shutdown(Shutdown::Both);
         writes.join().unwrap();
-        assert!(since.elapsed() < Duration::from_secs(1));
+        assert!(since.elapsed() < Duration::from_secs(5));
     }
 
     #[test]

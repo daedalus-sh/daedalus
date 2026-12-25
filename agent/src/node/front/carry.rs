@@ -190,14 +190,15 @@ pub fn carry(
             let _ = app_in.shutdown(Shutdown::Write);
             return;
         }
-        if let Err(e) = visitor.body(body, &mut app_in) {
+        let went = visitor.body(body, &mut app_in);
+        if let Err(e) = &went {
             if e.kind() == ErrorKind::InvalidData {
                 let _ = app_in.shutdown(Shutdown::Both);
             }
         }
         // An app may answer before it has read all; and a visitor who hangs
         // up ends what the app does for them.
-        visitor.drain();
+        visitor.drain(went.is_ok());
         let _ = app_in.shutdown(Shutdown::Both);
     });
     let mut start = |raw: bool| -> io::Result<()> {

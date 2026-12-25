@@ -1,5 +1,6 @@
 //! What passes: streams, uploads, WebSockets, and visitors who leave.
 
+use super::carry::Beat;
 use super::*;
 
 fn one(id: &str) -> (TestApp, Arc<Front>, run::Doors, u16) {
@@ -125,6 +126,30 @@ fn an_upload_whose_app_goes_ends_at_once() {
         let took = one.join().unwrap();
         assert!(took < full + Duration::from_secs(5), "{took:?}");
     }
+}
+
+/// The rare one of these: the last of what was sent is read as the visit
+/// ends, so nothing unread is left to make the system cut the connection.
+#[test]
+fn whoever_still_sends_hears_the_end_even_when_all_was_read() {
+    let door = TcpListener::bind("127.0.0.1:0").unwrap();
+    let mut to = TcpStream::connect(door.local_addr().unwrap()).unwrap();
+    let here = Sock::Tcp(door.accept().unwrap().0);
+    to.set_write_timeout(Some(Duration::from_secs(10))).unwrap();
+    let sends = std::thread::spawn(move || while to.write_all(&[7; 1 << 16]).is_ok() {});
+    std::thread::sleep(Duration::from_millis(500));
+    let mut visitor = Reader::new(here.try_clone().unwrap());
+    let beat = Beat::new();
+    visitor.beat(&beat);
+    beat.end();
+    here.shutdown(Shutdown::Both).unwrap();
+    let mut all = here;
+    while matches!(all.read(&mut [0; 1 << 16]), Ok(1..)) {}
+    visitor.drain(false);
+    let begun = Instant::now();
+    drop((visitor, all));
+    sends.join().unwrap();
+    assert!(begun.elapsed() < Duration::from_secs(5));
 }
 
 #[test]
