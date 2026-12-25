@@ -4,23 +4,12 @@
 { lib }:
 source:
 let
-  image =
-    _:
-    {
-      repository,
-      tag,
-      digest,
-      ...
-    }:
-    {
-      inherit repository tag digest;
-    };
-  images = lib.mapAttrs image (builtins.fromJSON source).images;
+  pin = builtins.intersectAttrs (lib.genAttrs [ "repository" "tag" "digest" ] (_: null));
 in
 import ./image-lock.nix { inherit lib; } (
   builtins.toJSON {
     managedBy = "daedalus";
     version = 1;
-    inherit images;
+    images = lib.mapAttrs (_: pin) (builtins.fromJSON source).images;
   }
 )
