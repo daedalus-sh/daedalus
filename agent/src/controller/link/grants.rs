@@ -318,6 +318,17 @@ impl Guard {
         self.unguarded()
     }
 
+    /// Whether this is the key of a phone of the home.
+    pub(super) fn phone(&self, key: &[u8; 32]) -> bool {
+        #[cfg(any(test, feature = "testing"))]
+        if self.host.is_none() {
+            return false;
+        }
+        let Some(h) = &self.host else { return false };
+        let found = patient(|| h.binding(key, Some(Purpose::Device)));
+        matches!(found, Ok((Binding::Device { .. } | Binding::Preserved, _)))
+    }
+
     // The greeting comes from the TLS client that proved this exact key.
     // Ordinary grant checks, including queued commands, cannot create a row.
     pub(super) fn opening(

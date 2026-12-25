@@ -216,6 +216,8 @@ nonisolated enum PageDoor {
         case stay
         /// One of the box's pages under its own address: the app has it, here.
         case inside(URL)
+        /// An app of the home, in a view of its own.
+        case app(URL)
         /// Out of the app, in Safari.
         case out(URL)
         case nowhere
@@ -233,10 +235,22 @@ nonisolated enum PageDoor {
             return pictureRoute(url).map { box("/api/\($0)", app: app) } ?? .nowhere
         case "https", "http":
             guard url.host()?.isEmpty == false, url.user() == nil else { return .nowhere }
+            if let host = url.host(), host == Self.host || host.hasSuffix(".\(Self.host)") {
+                return homeApp(url).map(Way.app) ?? .nowhere
+            }
             return inside(url, app: app).map(Way.inside) ?? .out(url)
         default:
             return .nowhere
         }
+    }
+
+    /// `http://photos.localhost`: its first page and no other, so that a link does nothing in the app by itself.
+    private static func homeApp(_ url: URL) -> URL? {
+        let words = url.host()?.split(separator: ".", omittingEmptySubsequences: false) ?? []
+        guard url.scheme == "http", url.port == nil, words.count == 2, isWord(String(words[0])), ["", "/"].contains(url.path()),
+              url.query() == nil, url.fragment() == nil
+        else { return nil }
+        return url
     }
 
     /// What only the box serves: no page of the app's.

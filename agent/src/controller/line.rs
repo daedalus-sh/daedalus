@@ -368,6 +368,14 @@ impl HomeLine {
         held.filter(|held| !held.ended())
     }
 
+    /// A request from a phone (link/accept.rs), to its end.
+    pub fn phone(&self, visitor: Sock) {
+        let Some(registry) = self.place.registry.upgrade() else {
+            return;
+        };
+        self.place.visits.phone(visitor, self, &registry);
+    }
+
     /// Where the computer with this key said it is reached.
     pub fn note(&self, key: &[u8; 32]) -> Option<Address> {
         self.now.lock_ok().notes.get(key).cloned()

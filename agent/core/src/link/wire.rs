@@ -45,6 +45,9 @@ pub const PROTO: u32 = 1;
 pub mod name {
     /// node → controller, the first request.
     pub const HELLO: &str = "hello";
+    /// A phone's first word on a connection that then carries a request to
+    /// an app of the home, and its answer, as they are (stream.rs).
+    pub const VISIT: &str = "visit";
     /// controller → node: a one-shot instruction, acknowledged.
     pub const COMMAND: &str = "command";
     /// both ways, every `HEARTBEAT`.

@@ -43,6 +43,7 @@ mod names;
 mod page;
 mod run;
 
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::io::{self, Read};
 use std::net::{IpAddr, Shutdown, SocketAddr};
@@ -154,6 +155,10 @@ pub struct Opens {
     pub network_address: Option<String>,
 }
 
+/// The way to an app of this computer, and to one of another.
+type ToApp = dyn Fn(&str) -> io::Result<Sock> + Send + Sync;
+type ToOther = dyn Fn(&Elsewhere) -> Result<Sock, Why> + Send + Sync;
+
 /// What the front asks of the computer; a test says it itself.
 pub struct Ways {
     /// Whose the other end of a connection from this computer is, given that end
@@ -162,9 +167,9 @@ pub struct Ways {
     /// Who may come in from this computer.
     pub allowed: Box<dyn Fn() -> Allowed + Send + Sync>,
     /// A connection to an app of this computer (`App::at`).
-    pub app: Box<dyn Fn(&str) -> io::Result<Sock> + Send + Sync>,
+    pub app: Box<ToApp>,
     /// A connection to the front of the computer with this app.
-    pub away: Box<dyn Fn(&Elsewhere) -> Result<Sock, Why> + Send + Sync>,
+    pub away: Box<ToOther>,
     /// What this computer is called on its network.
     pub computer: String,
 }
@@ -191,15 +196,22 @@ pub struct Front {
     refused: AtomicUsize,
 }
 
+/// Finds the way to another computer's app, with what is held for as long as
+/// it is open.
+pub type Away<'a> = &'a (dyn Fn(&Elsewhere) -> Result<(Sock, Box<dyn Any>), Why> + Sync);
+
 /// How a connection came in.
-#[derive(Clone, Debug)]
-enum Came {
+#[derive(Clone)]
+enum Came<'a> {
     Here {
         caller: Option<Peer>,
         port: u16,
     },
     /// Over the line, for this app.
     Line(String),
+    /// From a phone of the home, whose key was proved: the other computers' apps, and
+    /// the way to them.
+    Phone(&'a [Elsewhere], Away<'a>),
     /// To the port this app has on the home network.
     Network(IpAddr, String),
 }
@@ -342,13 +354,18 @@ impl Front {
         self.serve(sock, Came::Line(app.into()));
     }
 
+    /// A phone's connection to the home.
+    pub fn phone(&self, sock: Sock, there: &[Elsewhere], away: Away) {
+        self.serve(sock, Came::Phone(there, away));
+    }
+
     /// One connection, to its end.
     fn serve(&self, sock: Sock, came: Came) {
         // A stranger's connections are counted apart: many of them keep
         // nobody else out. What refuses them is `decide`.
         let known = match &came {
             Came::Here { caller, .. } => peer_allowed(caller.as_ref(), &(self.ways.allowed)()),
-            Came::Line(_) | Came::Network(..) => true,
+            Came::Line(_) | Came::Phone(..) | Came::Network(..) => true,
         };
         let slot = match known {
             true => Slot::take(&self.open, VISITS),
@@ -403,6 +420,7 @@ impl Front {
             };
             let found = match came {
                 Came::Here { .. } => names::find(&label, &now.here, &now.kept.there),
+                Came::Phone(there, _) => names::find(&label, &now.here, there),
                 Came::Line(app) | Came::Network(_, app) => own(app),
             };
             let on = match &found {
@@ -424,6 +442,13 @@ impl Front {
                 Named::App {
                     label: &label,
                     port: *port,
+                },
+            ),
+            Came::Phone(..) => (
+                From::Line,
+                Named::App {
+                    label: &label,
+                    port: 80,
                 },
             ),
             // The name it had where the visit came in is that computer's.
@@ -475,7 +500,10 @@ impl Front {
             }
             Found::There(a) => {
                 let _visit = self.enter(&format!("{}/{}", a.computer, a.id))?;
-                let app = (self.ways.away)(&a)?;
+                let (app, _held) = match came {
+                    Came::Phone(_, away) => away(&a)?,
+                    _ => ((self.ways.away)(&a)?, Box::new(()) as Box<dyn Any>),
+                };
                 self.carried(visitor, head, body, app, None, a.name)
             }
         }

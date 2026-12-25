@@ -97,8 +97,11 @@ nonisolated enum NodeCore {
         var error: String?
     }
 
-    private struct StartedProxy: Decodable {
+    struct Started: Decodable, Sendable {
+        /// To the home's own pages.
         var proxy: ProxyAccess
+        /// To its apps, once paired.
+        var apps: ProxyAccess?
     }
 
     private struct Sent: Decodable {
@@ -108,10 +111,10 @@ nonisolated enum NodeCore {
     /// Bring the tunnel, its proxy and (with a node) the link up, replacing a running core.
     /// Nothing is sent until the first request or the link's first dial.
     @concurrent
-    static func start(_ config: CoreConfig) async throws -> ProxyAccess {
+    static func start(_ config: CoreConfig) async throws -> Started {
         let json = String(decoding: try JSONEncoder().encode(config), as: UTF8.self)
         let pointer = json.withCString { daedalus_start($0) }
-        return try unwrap(pointer, as: StartedProxy.self, doing: "start the tunnel").proxy
+        return try unwrap(pointer, as: Started.self, doing: "start the tunnel")
     }
 
     /// Hand the link a fresh sample of this device (DeviceReport) to send.

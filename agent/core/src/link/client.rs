@@ -118,6 +118,41 @@ pub fn open(
     open_on(sock, client, pin, hello)
 }
 
+/// A connection to the front of the home (controller/visits.rs): what is
+/// written is a request to an app, what is read its answer. The home lets in
+/// the phones that are its own.
+pub fn visit(
+    dialer: &Dialer,
+    client: &tls::Client,
+    address: &str,
+    pin: [u8; 32],
+) -> Result<super::stream::Stream, String> {
+    let sock = dialer.connect(address, HANDSHAKE_TIMEOUT)?;
+    let mut tls = match client.connect(sock, pin, HANDSHAKE_TIMEOUT) {
+        Ok(tls) => tls,
+        Err(tls::ConnectError::Io(e)) => return Err(format!("TLS: {e}")),
+        Err(tls::ConnectError::KeyMismatch { .. }) => return Err("another home answered".into()),
+    };
+    tls.send(&wire::request(1, name::VISIT, &()))
+        .map_err(|e| format!("visit: {e}"))?;
+    let until = Instant::now() + HANDSHAKE_TIMEOUT;
+    while Instant::now() < until {
+        match tls.recv() {
+            Ok(Recv::Line(l)) => match Incoming::parse(&l) {
+                Ok(Incoming::Answer { result: Ok(_), .. }) => {
+                    return super::stream::Stream::new(tls).map_err(|e| e.to_string())
+                }
+                Ok(Incoming::Answer { result: Err(e), .. }) => return Err(e.msg),
+                _ => {}
+            },
+            Ok(Recv::Idle) => {}
+            Ok(Recv::Closed) => break,
+            Err(e) => return Err(format!("visit: {e}")),
+        }
+    }
+    Err("your home did not answer".into())
+}
+
 /// The same over a connection that is there already.
 pub fn open_on(
     sock: Sock,
@@ -300,6 +335,18 @@ impl Light {
         let mut me = Arc::try_unwrap(self).ok().expect("a link not shared yet");
         me.cadence = cadence;
         Arc::new(me)
+    }
+
+    /// A request to an app of the home, as this phone (`visit`).
+    pub fn visit(&self) -> Result<super::stream::Stream, String> {
+        let pin = {
+            let state = self.state.lock_ok();
+            if state.status.state != Some(LinkState::Approved) {
+                return Err("your home does not answer yet".into());
+            }
+            state.pin
+        };
+        visit(&self.dialer, &self.client, &self.address, pin)
     }
 
     pub fn status(&self) -> LightStatus {

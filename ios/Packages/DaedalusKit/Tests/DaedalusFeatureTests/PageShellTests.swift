@@ -23,6 +23,21 @@ struct PageShellTests {
         #expect(PageShell(door: StandIn(), files: nil).responds(to: NSSelectorFromString(name)))
     }
 
+    @Test(arguments: ["webView:decidePolicyForNavigationAction:decisionHandler:", "webView:didFailProvisionalNavigation:withError:"])
+    func webKitFindsTheAppsMethods(name: String) {
+        #expect(AppGuide().responds(to: NSSelectorFromString(name)))
+    }
+
+    /// What one app keeps is not another's, nor another home's.
+    @Test func eachAppHasAStoreOfItsOwn() throws {
+        func store(_ host: String, _ node: String) throws -> UUID? {
+            AppGuide.store(for: HomeApp(url: try #require(URL(string: "http://\(host).localhost/"))), of: node).identifier
+        }
+        #expect(try store("photos", "a") == store("photos", "a"))
+        #expect(try store("photos", "a") != store("notes", "a"))
+        #expect(try store("photos", "a") != store("photos", "b"))
+    }
+
     @Test func theScreensDrawWithoutTheBox() async throws {
         let box = StandIn()
         let shell = PageShell(door: box, keeper: Keeper(folder: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)))

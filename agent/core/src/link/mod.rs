@@ -60,6 +60,7 @@
 pub mod cert;
 pub mod client;
 pub mod crypto;
+pub mod stream;
 pub mod tls;
 pub mod wire;
 

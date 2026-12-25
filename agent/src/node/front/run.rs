@@ -246,7 +246,7 @@ impl Doors {
         if self.here.first().is_some_and(|d| d.port == self.port) {
             return None;
         }
-        if self.looks % AGAIN == 0 {
+        if self.looks.is_multiple_of(AGAIN) {
             match here(&self.front, self.port) {
                 Ok(door) => {
                     tracing::info!(port = self.port, "front: open on this computer");
@@ -259,7 +259,7 @@ impl Doors {
         }
         self.looks = self.looks.wrapping_add(1);
         if self.here.is_empty() {
-            let mut instead = INSTEAD.into_iter();
+            let mut instead = INSTEAD;
             self.here
                 .extend(instead.find_map(|p| here(&self.front, p).ok()));
         }

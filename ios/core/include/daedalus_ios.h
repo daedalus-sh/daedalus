@@ -105,11 +105,15 @@ char *daedalus_meet_cancel(const char *handle);
  *                   "hello":{"hostname":"…","os":"ios"|"ipados","arch":"arm64",
  *                            "agent_version":"1.0.0","model":"iPhone17,1",
  *                            "os_name":"iOS" (optional),"os_version":"27.0" (optional)}}}
- * Answer: {"ok":{"proxy":{"port":<u16>,"username":"<32 hex>","password":"<32 hex>"}}}
+ * Answer: {"ok":{"proxy":{"port":<u16>,"username":"<32 hex>","password":"<32 hex>"},
+ *               "apps":null | {the same}}}
  * The proxy listens on 127.0.0.1:<port>, takes CONNECT alone, and wants
  * Proxy-Authorization: Basic with that credential, which is new at every
  * start (loopback on iOS is shared between apps). Whatever host a CONNECT
  * names it reaches the box at proxy_port.
+ * apps, once there is a node, is a proxy of its own with a credential of its own,
+ * for http://<app>.localhost and port 80: a CONNECT there reaches the home's
+ * front as this device, which answers for the app the request names.
  */
 char *daedalus_start(const char *config_json);
 

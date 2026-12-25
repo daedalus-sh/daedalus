@@ -132,9 +132,9 @@ pub unsafe extern "C" fn daedalus_start(config_json: *const c_char) -> *mut c_ch
         drop(slot.take());
         match Node::start(config) {
             Ok(node) => {
-                let proxy = node.proxy();
+                let (proxy, apps) = (node.proxy(), node.apps());
                 *slot = Some(Box::new(node));
-                ok(&json!({ "proxy": proxy }))
+                ok(&json!({ "proxy": proxy, "apps": apps }))
             }
             Err(e) => error(e),
         }
@@ -308,6 +308,7 @@ mod tests {
             let started = take(daedalus_start(c(&config_json("null")).as_ptr()));
             let proxy = &started["ok"]["proxy"];
             assert!(proxy["port"].as_u64().unwrap() > 0, "{started}");
+            assert!(started["ok"]["apps"].is_null());
             assert_eq!(proxy["username"].as_str().unwrap().len(), 32);
             assert_eq!(proxy["password"].as_str().unwrap().len(), 32);
             let s = take(daedalus_status());
@@ -331,6 +332,12 @@ mod tests {
             ));
             let again = take(daedalus_start(c(&paired).as_ptr()));
             assert_ne!(again["ok"]["proxy"]["password"], proxy["password"]);
+            // The apps have a proxy of their own, and the other one's credential
+            // is not its.
+            let ok = &again["ok"];
+            assert_ne!(ok["apps"]["port"], ok["proxy"]["port"]);
+            assert_ne!(ok["apps"]["password"], ok["proxy"]["password"]);
+            assert_eq!(ok["apps"]["password"].as_str().unwrap().len(), 32);
             let s = take(daedalus_status());
             assert_eq!(s["link"]["state"], "connecting");
             assert_eq!(s["link"]["pin"], ctl.as_str());

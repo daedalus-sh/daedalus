@@ -370,3 +370,66 @@ fn an_app_moved_to_the_homes_own_front_opens_from_its_computers() {
     t.opens("music", "music of the home");
     assert_eq!(t.ask("films", "/").unwrap().number, 404);
 }
+
+/// A phone has no front: its request goes to the home's over the link's own
+/// TLS, and whoever is not in the home gets no further than a no.
+#[test]
+fn a_phone_opens_an_app_and_a_strangers_phone_none() {
+    use daedalus_core::link::client::visit;
+    use daedalus_core::link::tls::Client;
+    let mut t = Three::new("phone", false, &[("MOVED", "1")]);
+    t.with.1.tell("apps photos=studio-photos");
+    t.opens("photos", "studio-photos");
+    let phone = one();
+    t.home.tell(&known(&[
+        (&t.with.0, "studio"),
+        (&t.at.0, "laptop"),
+        (&phone, "phone"),
+    ]));
+    let (at, pin) = (t.world.at(), pin(&t.world.home));
+    let open = |id: &Identity| {
+        let client = Client::new(id).unwrap();
+        visit(&Dialer::Direct, &client, &at, pin)
+    };
+    let get = |host: &str, path: &str, more: &str| {
+        let mut to = open(&phone).unwrap();
+        let ask = format!("GET {path} HTTP/1.1\r\nHost: {host}\r\n{HTML}{more}\r\n");
+        to.write_all(ask.as_bytes()).unwrap();
+        let mut all = String::new();
+        to.read_to_string(&mut all).unwrap();
+        all
+    };
+    until("the home knows the phone", 10, || open(&phone).is_ok());
+    assert!(get("photos.localhost", "/", "").ends_with("studio-photos"));
+    assert!(get("music.localhost", "/", "").ends_with("music of the home"));
+    assert!(get("films.localhost", "/", "").contains("There is no app called films"));
+    // The same checks as in a browser on a computer.
+    assert!(get("evil.example", "/", "").starts_with("HTTP/1.1 404 "));
+    let page = "Origin: http://evil.example\r\nSec-Fetch-Site: cross-site\r\n";
+    assert!(get("photos.localhost", "/", page).starts_with("HTTP/1.1 403 "));
+    // Large, and to the end.
+    let mut to = open(&phone).unwrap();
+    let size = 16usize << 20;
+    let ask = format!(
+        "POST /upload HTTP/1.1\r\nHost: photos.localhost\r\nContent-Length: {size}\r\n\r\n"
+    );
+    to.write_all(ask.as_bytes()).unwrap();
+    to.write_all(&vec![1; size]).unwrap();
+    let mut said = String::new();
+    to.read_to_string(&mut said).unwrap();
+    assert!(said.ends_with(&size.to_string()), "{said}");
+
+    let no = open(&one()).err().unwrap();
+    assert!(no.contains("not in your home"), "{no}");
+    // Lost: what it has open ends, and nothing more opens.
+    let mut to = open(&phone).unwrap();
+    to.write_all(b"GET /events HTTP/1.1\r\nHost: photos.localhost\r\n\r\n")
+        .unwrap();
+    to.read_exact(&mut [0; 200]).unwrap();
+    t.home
+        .tell(&known(&[(&t.with.0, "studio"), (&t.at.0, "laptop")]));
+    let started = Instant::now();
+    let _ = std::io::copy(&mut to, &mut std::io::sink());
+    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(open(&phone).is_err());
+}

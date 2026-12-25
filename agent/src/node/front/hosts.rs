@@ -46,7 +46,7 @@ pub fn say(names: &[String]) {
         return;
     };
     let wanted = with(&text, names);
-    if wanted != text && !(names.is_empty() && !text.contains(FROM)) {
+    if wanted != text && (text.contains(FROM) || !names.is_empty()) {
         if let Err(e) = write_atomic(file, wanted.as_bytes(), Access::Mode(0o644)) {
             tracing::warn!(error = %e, "front: the names were not written to /etc/hosts");
         }

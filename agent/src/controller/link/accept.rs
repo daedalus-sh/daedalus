@@ -15,6 +15,7 @@ use crate::identity::{node_id_of, Identity};
 use crate::ipc::door::MAX_LINE;
 use crate::ipc::rpc::{ApiError, ErrorCode, Request, Response};
 use crate::link::asked::Asked;
+use crate::link::stream::Stream;
 use crate::link::tls::{Recv, Tls};
 use crate::link::wire::{
     self, name, Command, CommandParams, Hello, Incoming, NodeState, MAX_HELLO_LINE, PROTO,
@@ -143,12 +144,14 @@ fn refuse(tls: &mut Tls, id: Option<u64>, e: ApiError) {
     tls.close();
 }
 
-/// What a connection says first.
+/// What a connection says first, which is what it is for.
 enum First {
     Hello(Box<Hello>),
     /// Which list of who belongs a computer holds, and nothing else: it
     /// trusts another key than this home's (node/who.rs).
     Who(Value),
+    /// One request to an app (visits.rs).
+    Visit,
 }
 
 /// Everything before admission (module doc): the first request's id and what
@@ -171,6 +174,9 @@ fn pre_admission(tls: &mut Tls, deadline: Instant, known: bool) -> Option<(u64, 
         Ok(Incoming::Request(Request { id, m, p })) if m == name::HELLO => (id, p),
         Ok(Incoming::Request(Request { id, m, p })) if known && m == name::WHO => {
             return Some((id, First::Who(p)))
+        }
+        Ok(Incoming::Request(Request { id, m, .. })) if m == name::VISIT => {
+            return Some((id, First::Visit));
         }
         Ok(Incoming::Request(Request { id, .. })) => {
             refuse(
@@ -285,7 +291,7 @@ fn serve_connection(
     sock: Sock,
     peer: From,
     slot: PreauthSlot,
-    registry: &Registry,
+    registry: &Arc<Registry>,
     keys: &Arc<Keys>,
     stop: &dyn Fn() -> bool,
 ) {
@@ -325,6 +331,7 @@ fn serve_connection(
     let known = registry.decided_key(&key);
     let hello = match pre_admission(&mut tls, deadline, known) {
         None => return,
+        Some((id, First::Visit)) => return visit(tls, id, slot, registry, &key, &served),
         Some((req_id, First::Hello(hello))) => (req_id, *hello),
         Some((req_id, First::Who(p))) => {
             let node = node_id_of(&key);
@@ -429,6 +436,47 @@ fn serve_connection(
     registry.detach(&id, conn_id);
     crate::service::faults::link_closed(why);
     tracing::info!(%peer, node = %id, why, "link: machine left");
+}
+
+/// One request from a phone of the home to an app of it.
+fn visit(
+    mut tls: Tls,
+    id: u64,
+    slot: PreauthSlot,
+    registry: &Arc<Registry>,
+    key: &[u8; 32],
+    served: &Served,
+) {
+    let may = |registry: &Registry| registry.may_speak(key) || registry.grants.phone(key);
+    if !registry.grants.serves(&served.fingerprint) || !may(registry) {
+        let no = ApiError::new(ErrorCode::Forbidden, "this phone is not in your home");
+        return refuse(&mut tls, Some(id), no);
+    }
+    let Some(line) = registry.line() else {
+        let no = ApiError::new(ErrorCode::Unavailable, "your home opens no apps to phones");
+        return refuse(&mut tls, Some(id), no);
+    };
+    drop(slot);
+    let yes = serde_json::to_string(&Response::ok(id, &())).unwrap_or_default();
+    let Ok(stream) = tls.send(&yes).and_then(|()| Stream::new(tls)) else {
+        return;
+    };
+    let over = AtomicBool::new(false);
+    std::thread::scope(|s| {
+        // One that is removed loses what it has open, too.
+        let watch = s.spawn(|| {
+            while !over.load(Ordering::Acquire) {
+                std::thread::park_timeout(WAITING_CHECK);
+                if !may(registry) {
+                    let _ = stream.shutdown(std::net::Shutdown::Both);
+                    return;
+                }
+            }
+        });
+        line.phone(Sock::Tls(stream.clone()));
+        over.store(true, Ordering::Release);
+        watch.thread().unpark();
+    });
 }
 
 /// The connection after `hello`, until it ends; says why it ended. While a

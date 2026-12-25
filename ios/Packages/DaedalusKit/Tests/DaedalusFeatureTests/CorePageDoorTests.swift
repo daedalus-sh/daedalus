@@ -113,6 +113,11 @@ nonisolated struct CorePageDoorTests {
                               ("https://box.example.org", "/"), ("https://box.example.org/apiary", "/apiary")] {
             #expect(PageDoor.way(try u(there), app: app) == .inside(try u("daedalus-app://localhost\(here)")))
         }
+        #expect(PageDoor.way(try u("http://photos.localhost/"), app: app) == .app(try u("http://photos.localhost/")))
+        for no in ["http://localhost/", "http://photos.localhost/a?delete=1", "http://photos.localhost:81/", "https://photos.localhost/",
+                   "http://a.b.localhost/", "http://photos.localhost/#x"] {
+            #expect(PageDoor.way(try u(no), app: app) == .nowhere, "\(no)")
+        }
         #expect(PageDoor.way(try u("https://box.example.org/apps"), app: nil) == .out(try u("https://box.example.org/apps")))
         #expect(PageDoor.way(try u("daedalus-app://localhost/api/shot-run/a/b.png?x=1"), app: app)
             == .out(try u("https://box.example.org/api/shot-run/a/b.png?x=1")))

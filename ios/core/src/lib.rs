@@ -24,6 +24,12 @@
 //! proxy dials the tunnel's one target at the one configured port, whatever
 //! host a CONNECT names, and the TLS inside proves who answers.
 //!
+//! **The apps of the home** (card 10.4) open in a web view of their own, through
+//! a second proxy with a credential of its own. Whatever host its CONNECT
+//! names, the connection goes to the home's front over the link's TLS
+//! (`Light::visit`), and that front reads the request, knows the app by its
+//! name and answers.
+//!
 //! **One copy of the protocol.** The key, the tunnel, the link's TLS, wire
 //! and a light node's conversation are the shared crate's (agent/core),
 //! which the agent builds from too; this crate is the config (config.rs),
@@ -63,6 +69,8 @@ pub struct Node {
     tunnel: Arc<Tunnel>,
     proxy: Proxy,
     link: Option<Link>,
+    /// The way to the home's apps, once paired.
+    apps: Option<Proxy>,
 }
 
 struct Link {
@@ -78,6 +86,28 @@ pub struct ProxyInfo {
     pub port: u16,
     pub username: String,
     pub password: String,
+}
+
+impl From<&Proxy> for ProxyInfo {
+    fn from(p: &Proxy) -> Self {
+        Self {
+            port: p.port(),
+            username: p.username().to_string(),
+            password: p.password().to_string(),
+        }
+    }
+}
+
+/// `http://photos.localhost` has no port in it, and that is this one.
+const APPS_PORT: u16 = 80;
+
+/// To the home's front, whichever app is asked for.
+struct Apps(Arc<Light>);
+impl proxy::Dial for Apps {
+    fn dial(&self, _: u16, _: std::time::Duration) -> Result<Box<dyn proxy::Remote>, String> {
+        let visit = self.0.visit()?;
+        Ok(Box::new(visit))
+    }
 }
 
 /// `daedalus_status`.
@@ -163,19 +193,26 @@ impl Node {
             .node
             .map(|node| Link::start(node, Dialer::Tunnel(Arc::clone(&tunnel))))
             .transpose()?;
+        let apps = link
+            .as_ref()
+            .map(|link| Proxy::start(Arc::new(Apps(Arc::clone(&link.light))), APPS_PORT))
+            .transpose()
+            .map_err(|e| format!("the way to the apps could not listen on the loopback: {e}"))?;
         Ok(Self {
             tunnel,
             proxy,
             link,
+            apps,
         })
     }
 
     pub fn proxy(&self) -> ProxyInfo {
-        ProxyInfo {
-            port: self.proxy.port(),
-            username: self.proxy.username().to_string(),
-            password: self.proxy.password().to_string(),
-        }
+        (&self.proxy).into()
+    }
+
+    /// The proxy for the web view an app opens in; none before pairing.
+    pub fn apps(&self) -> Option<ProxyInfo> {
+        self.apps.as_ref().map(Into::into)
     }
 
     /// A telemetry sample for the controller (the shared crate's
@@ -199,7 +236,7 @@ impl Node {
     pub fn status(&self) -> Status {
         let link = self.link.as_ref().map_or_else(LinkView::off, Link::view);
         Status {
-            running: self.proxy.running(),
+            running: self.proxy.running() && self.apps.as_ref().is_none_or(Proxy::running),
             tunnel: Some(self.tunnel.status()),
             link,
             connections: self.proxy.connections(),
@@ -226,6 +263,9 @@ impl Node {
             let _ = t.join();
         }
         self.proxy.stop();
+        if let Some(apps) = &self.apps {
+            apps.stop();
+        }
     }
 }
 

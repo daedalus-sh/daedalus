@@ -37,6 +37,8 @@ pub enum Sock {
     /// A socket of this computer: a Mac's to an app in its small Linux.
     #[cfg(target_os = "macos")]
     Unix(std::os::unix::net::UnixStream),
+    /// The link's TLS, carrying a phone's visit to an app.
+    Tls(crate::link::stream::Stream),
 }
 
 impl From<TcpStream> for Sock {
@@ -55,6 +57,7 @@ impl Sock {
             Sock::Line(s) => s.set_read_timeout(d),
             #[cfg(target_os = "macos")]
             Sock::Unix(s) => s.set_read_timeout(d),
+            Sock::Tls(s) => s.set_read_timeout(d),
         }
     }
 
@@ -67,6 +70,7 @@ impl Sock {
             Sock::Line(s) => s.set_write_timeout(d),
             #[cfg(target_os = "macos")]
             Sock::Unix(s) => s.set_write_timeout(d),
+            Sock::Tls(s) => s.set_write_timeout(d),
         }
     }
 
@@ -81,6 +85,7 @@ impl Sock {
             Sock::Line(_) => Ok(()),
             #[cfg(target_os = "macos")]
             Sock::Unix(_) => Ok(()),
+            Sock::Tls(_) => Ok(()),
         }
     }
 
@@ -93,6 +98,7 @@ impl Sock {
             Sock::Line(_) => Err(io::ErrorKind::Unsupported.into()),
             #[cfg(target_os = "macos")]
             Sock::Unix(_) => Err(io::ErrorKind::Unsupported.into()),
+            Sock::Tls(_) => Err(io::ErrorKind::Unsupported.into()),
         }
     }
 
@@ -105,6 +111,7 @@ impl Sock {
             Sock::Line(s) => s.shutdown(how),
             #[cfg(target_os = "macos")]
             Sock::Unix(s) => s.shutdown(how),
+            Sock::Tls(s) => s.shutdown(how),
         }
     }
 
@@ -119,6 +126,7 @@ impl Sock {
             Sock::Line(s) => Sock::Line(s.clone()),
             #[cfg(target_os = "macos")]
             Sock::Unix(s) => Sock::Unix(s.try_clone()?),
+            Sock::Tls(s) => Sock::Tls(s.clone()),
         })
     }
 }
@@ -133,6 +141,7 @@ impl Read for Sock {
             Sock::Line(s) => s.read(buf),
             #[cfg(target_os = "macos")]
             Sock::Unix(s) => s.read(buf),
+            Sock::Tls(s) => s.read(buf),
         }
     }
 }
@@ -147,6 +156,7 @@ impl Write for Sock {
             Sock::Line(s) => s.write(buf),
             #[cfg(target_os = "macos")]
             Sock::Unix(s) => s.write(buf),
+            Sock::Tls(s) => s.write(buf),
         }
     }
 
@@ -159,6 +169,7 @@ impl Write for Sock {
             Sock::Line(_) => Ok(()),
             #[cfg(target_os = "macos")]
             Sock::Unix(_) => Ok(()),
+            Sock::Tls(_) => Ok(()),
         }
     }
 }

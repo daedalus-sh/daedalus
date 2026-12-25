@@ -122,6 +122,7 @@ private struct PageScreen: View {
             PageView(shell: shell)
                 .ignoresSafeArea()
                 .onChange(of: box.epoch) { shell.returned() }
+                .fullScreenCover(item: $shell.opened) { AppScreen(app: $0) }
         }
     }
 }

@@ -44,6 +44,8 @@ final class Box: PageBox {
     var askingToUnpair = false
     /// The last transport failure, cleared by the next answer.
     private(set) var unreachable: String?
+    /// The way to the home's apps, while the core runs.
+    private(set) var apps: ProxyAccess?
     /// Counts returns to the foreground: the reports start again with each.
     private(set) var epoch = 0
 
@@ -210,6 +212,7 @@ final class Box: PageBox {
         if confirm {
             pairError = "Your home was forgotten here, but your home did not confirm it. Remove it there too, under Computers."
         }
+        await AppGuide.forgetAll()
         pairing = nil
         removed = false
         unreachable = nil
@@ -400,20 +403,27 @@ final class Box: PageBox {
                          model: facts.model, osName: facts.os == "ipados" ? "iPadOS" : "iOS",
                          osVersion: facts.osVersion))
         guard let tunnel = pairing.wireguard else { throw BoxError.notPaired }
-        let access = try await NodeCore.start(
+        let started = try await NodeCore.start(
             CoreConfig(wireguard: tunnel, proxyPort: app.port ?? 443, node: node))
-        return try Self.session(through: access)
+        apps = started.apps
+        return try Self.session(through: started.proxy)
     }
 
-    private static func session(through access: ProxyAccess) throws -> URLSession {
-        guard let port = NWEndpoint.Port(rawValue: UInt16(clamping: access.port)) else {
-            throw BoxError.unreachable("The tunnel gave no port.")
-        }
+    /// A loopback proxy of the core's, for the hosts under `only`, or for all.
+    static func proxies(_ access: ProxyAccess, only host: String? = nil) -> [ProxyConfiguration] {
+        guard let port = NWEndpoint.Port(rawValue: UInt16(clamping: access.port)) else { return [] }
         var proxy = ProxyConfiguration(httpCONNECTProxy: .hostPort(host: "127.0.0.1", port: port))
         proxy.applyCredential(username: access.username, password: access.password)
         proxy.allowFailover = false
+        if let host { proxy.matchDomains = [host] }
+        return [proxy]
+    }
+
+    private static func session(through access: ProxyAccess) throws -> URLSession {
+        let proxies = proxies(access)
+        guard !proxies.isEmpty else { throw BoxError.unreachable("The tunnel gave no port.") }
         let configuration = URLSessionConfiguration.ephemeral
-        configuration.proxyConfigurations = [proxy]
+        configuration.proxyConfigurations = proxies
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 120
         configuration.waitsForConnectivity = false
@@ -428,6 +438,7 @@ final class Box: PageBox {
         opening = nil
         session?.invalidateAndCancel()
         session = nil
+        apps = nil
         await NodeCore.stop()
     }
 

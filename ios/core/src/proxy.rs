@@ -48,6 +48,7 @@ use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
 use daedalus_core::ipc::deadline::{Deadline, Watchdog};
+use daedalus_core::link::stream::Stream as Visit;
 use daedalus_core::tunnel::{Stream, Tunnel};
 use daedalus_core::util::LockExt;
 
@@ -87,6 +88,16 @@ impl Remote for Stream {
 
     fn shutdown(&self, how: Shutdown) {
         let _ = Stream::shutdown(self, how);
+    }
+}
+
+impl Remote for Visit {
+    fn another(&self) -> io::Result<Box<dyn Remote>> {
+        Ok(Box::new(self.clone()))
+    }
+
+    fn shutdown(&self, how: Shutdown) {
+        let _ = Visit::shutdown(self, how);
     }
 }
 

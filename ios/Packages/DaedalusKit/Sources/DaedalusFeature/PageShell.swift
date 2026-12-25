@@ -11,6 +11,8 @@ import WebKit
 final class PageShell: NSObject {
     /// The page's process died again and again: the screen says so and stops.
     private(set) var gaveUp = false
+    /// The app of the home that is open over the page.
+    var opened: HomeApp?
 
     @ObservationIgnored private weak var web: WKWebView?
     @ObservationIgnored private let door: any PageBox
@@ -254,6 +256,8 @@ extension PageShell: WKNavigationDelegate, WKUIDelegate {
             webView.load(URLRequest(url: url))
         case .inside(let page) where action.navigationType == .linkActivated:
             webView.load(URLRequest(url: page))
+        case .app(let url) where action.navigationType == .linkActivated:
+            opened = HomeApp(url: url)
         // Out of the app only through a link. A script can press one too: WebKit calls that a tap, and Safari
         // coming to the front is what shows it.
         case .out(let link) where action.navigationType == .linkActivated:

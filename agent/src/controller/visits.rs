@@ -9,10 +9,14 @@
 //! **What the home reads** is which app is asked for. The request itself it
 //! passes on as it comes; it is checked by the front where the app is.
 //!
+//! **A phone** has no front of its own: this one is its (`phone`). Its
+//! request comes over the link's TLS, which proved the phone's key.
+//!
 //! **Apps of the home itself.** A server whose apps have a front of their own
 //! (Traefik) keeps it. `[[controller.front]]` names the ones that were moved to
 //! this one, each with where it answers; there are none unless it says so.
 
+use std::any::Any;
 use std::collections::BTreeMap;
 use std::io::{ErrorKind, Read, Write};
 use std::path::PathBuf;
@@ -177,6 +181,29 @@ impl Visits {
                 _ => return,
             }
         }
+    }
+
+    /// A phone's request, to its end: found, checked and answered here, as a
+    /// computer's own front does.
+    pub fn phone(&self, visitor: Sock, line: &HomeLine, registry: &Registry) {
+        let away = |app: &Elsewhere| {
+            let ask = Ask {
+                app: app.id.clone(),
+                computer: Some(app.computer.clone()),
+            };
+            match self.way(&ask, line, registry, "") {
+                Ok(Some((to, place))) => Ok((to, Box::new(place) as Box<dyn Any>)),
+                Ok(None) | Err(Said::Gone) => Err(Why::NoApp(app.id.clone())),
+                Err(Said::Full) => Err(Why::Full),
+                Err(_) => Err(Why::Asleep {
+                    app: app.name.clone(),
+                    computer: app.computer_name.clone(),
+                }),
+            }
+        };
+        let mut there = self.all(registry, "");
+        there.retain(|a| a.computer != HOME);
+        self.front.phone(visitor, &there, &away);
     }
 
     /// `talk::VISIT`: to the app, or why not.
