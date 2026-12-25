@@ -47,7 +47,7 @@ fn every_action_is_declared_once_and_well() {
     }
     assert_eq!(
         (all().count(), functions.len(), routes.len()),
-        (201, 181, 1)
+        (206, 186, 1)
     );
 }
 
@@ -61,6 +61,8 @@ fn what_asks_first() {
     assert_eq!(
         asks,
         [
+            "apps.put",
+            "apps.take_off",
             "host.request_reboot",
             "integrations.forget",
             "nodes.forget_node",
@@ -82,7 +84,7 @@ fn what_asks_first() {
         ]
     );
     let of = |m| all().filter(|a| a.mode == m).count();
-    assert_eq!((of(Mode::Read), of(Mode::Write)), (114, 69));
+    assert_eq!((of(Mode::Read), of(Mode::Write)), (116, 70));
 }
 
 #[test]
@@ -133,7 +135,7 @@ fn what_an_app_may_keep_is_a_read_that_says_so() {
             assert!(named || find(id).unwrap().kept.is_none(), "{id}");
         }
     }
-    assert_eq!(kept.len(), 49);
+    assert_eq!(kept.len(), 50);
 }
 
 #[test]

@@ -423,7 +423,7 @@ fn an_older_home_leaves_the_apps_of_a_computer_alone() {
     home.wait("placed", RUNS, 40);
     // The home goes back to a version from before, and the computer starts anew.
     home.kill();
-    let mut home = world.home_with(&[("OLDER", "1")]);
+    let home = world.home_with(&[("OLDER", "1")]);
     node.kill();
     let node = world.node("a", &a, &world.at());
     node.wait("way", "direct", 30);

@@ -438,7 +438,8 @@ impl Places {
             anyhow::ensure!(sent, "it was changed meanwhile");
         }
         let only = |app: &str| BTreeSet::from([app.to_string()]);
-        let none = || Plan {
+        let none = BTreeSet::new;
+        let nothing = || Plan {
             version: daedalus_plan::document::VERSION,
             machine: row.on.name.clone(),
             homes: BTreeMap::new(),
@@ -450,9 +451,13 @@ impl Places {
         let text = Order {
             by: Bytes32(*home.public_key().as_bytes()),
             number,
-            put: serde_json::to_value(order.put.clone().unwrap_or_else(none))?,
-            going: order.put.is_none().then(|| only(app)).unwrap_or_default(),
-            delete: order.delete.then(|| only(app)).unwrap_or_default(),
+            put: serde_json::to_value(order.put.clone().unwrap_or_else(nothing))?,
+            going: if order.put.is_none() {
+                only(app)
+            } else {
+                none()
+            },
+            delete: if order.delete { only(app) } else { none() },
             values: values.filter(|(_, v)| !v.is_empty()).into_iter().collect(),
         }
         .sign(&home, &row.on.key.0)?;
