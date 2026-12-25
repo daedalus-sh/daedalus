@@ -77,6 +77,7 @@ let
     "daedalus-apply@.service"
     "daedalus-apply-reconcile@.service"
     "daedalus-export-publish.service"
+    "daedalus-registry-snapshot.service"
     "podman-rootless-ready.service"
     "state-paths.service"
   ];

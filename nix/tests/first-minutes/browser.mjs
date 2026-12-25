@@ -43,7 +43,7 @@ async function open(url) {
       await cdp.send('WebAuthn.addCredential', { authenticatorId, credential })
   page.keep = async () => {
     const { credentials } = await cdp.send('WebAuthn.getCredentials', { authenticatorId })
-    writeFileSync(kept, JSON.stringify(credentials))
+    writeFileSync(kept, JSON.stringify(credentials), { flush: true })
   }
   await page.goto(url, { timeout: within })
   return page

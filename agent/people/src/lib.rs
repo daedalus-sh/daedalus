@@ -201,8 +201,8 @@ impl Refusal {
     pub fn sentence(&self) -> &'static str {
         match self {
             Self::Credentials => "Wrong username or password.",
-            Self::Code => "That setup code is not valid. Mint a new one on the host.",
-            Self::OwnerExists => "This site already has an owner. Sign in instead.",
+            Self::Code => "This code has ended. On the home computer, open your home from Daedalus again, or make a new code.",
+            Self::OwnerExists => "This home has an owner already. Sign in instead.",
             Self::UsernameTaken => "That username is taken.",
             Self::InvalidUsername => "A username is 2 to 32 characters: a-z, 0-9, dot, dash or underscore, starting with a letter or digit.",
             Self::WeakPassword => "A password is at least 12 characters.",
