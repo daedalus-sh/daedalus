@@ -632,11 +632,7 @@ impl<M: Machine> Containers<M> {
     fn added(&self, plan: &Plan) -> (Added, u64) {
         let memory = |a: &App| -> u64 {
             let limits = a.runs.values().filter_map(|r| r.limits.as_ref());
-            limits
-                .filter_map(|l| l.memory_mb)
-                .map(u64::from)
-                .sum::<u64>()
-                * MB
+            limits.filter_map(|l| l.memory_mb).sum::<u64>() * MB
         };
         let images =
             |a: &App| -> BTreeSet<String> { a.runs.values().map(|r| r.image.clone()).collect() };

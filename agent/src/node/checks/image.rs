@@ -69,36 +69,41 @@ struct Registry {
 
 impl Registry {
     fn get(&mut self, url: &str) -> Result<String, String> {
-        let ask = |r: &Self| {
-            let q = r.http.get(url).timeout(LIMIT).set("Accept", KINDS);
-            match &r.token {
-                Some(t) => q.set("Authorization", &format!("Bearer {t}")),
-                None => q,
+        let ask = |r: &Self| -> Result<_, Box<ureq::Error>> {
+            let mut q = r.http.get(url).timeout(LIMIT).set("Accept", KINDS);
+            if let Some(t) = &r.token {
+                q = q.set("Authorization", &format!("Bearer {t}"));
             }
-            .call()
+            Ok(q.call()?)
         };
-        let got = match ask(self) {
-            Err(ureq::Error::Status(401, r)) if self.token.is_none() => {
+        let mut got = ask(self);
+        if self.token.is_none() {
+            if let Err(ureq::Error::Status(401, r)) = got.as_ref().map_err(|e| &**e) {
                 let at = r.header("WWW-Authenticate").and_then(leave);
                 self.token = Some(self.token(&at.ok_or("it asks for a password")?)?);
-                ask(self)
+                got = ask(self);
             }
-            got => got,
-        };
+        }
         read(got.map_err(|e| said(&e))?)
     }
 
     fn token(&self, at: &str) -> Result<String, String> {
-        #[derive(Deserialize)]
-        struct Leave {
-            #[serde(alias = "access_token")]
-            token: String,
-        }
         let got = self.http.get(at).timeout(LIMIT).call();
-        let text = read(got.map_err(|e| said(&e))?)?;
-        let leave: Leave = serde_json::from_str(&text).map_err(|e| e.to_string())?;
-        Ok(leave.token)
+        token(&read(got.map_err(|e| said(&e))?)?)
     }
+}
+
+/// Under one name, the other, or both.
+fn token(text: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Leave {
+        token: Option<String>,
+        access_token: Option<String>,
+    }
+    let l: Leave = serde_json::from_str(text).map_err(|_| "it gave no leave")?;
+    l.token
+        .or(l.access_token)
+        .ok_or_else(|| "it gave no leave".into())
 }
 
 fn said(e: &ureq::Error) -> String {
@@ -179,6 +184,18 @@ mod tests {
         );
         assert_eq!(leave(r#"Bearer realm="http://a/token""#), None);
         assert_eq!(leave("Basic realm=\"x\""), None);
+    }
+
+    #[test]
+    fn leave_comes_under_one_name_the_other_or_both() {
+        for text in [
+            r#"{"token":"a"}"#,
+            r#"{"access_token":"a","expires_in":300}"#,
+            r#"{"token":"a","access_token":"a"}"#,
+        ] {
+            assert_eq!(token(text).unwrap(), "a", "{text}");
+        }
+        assert!(token("{}").is_err() && token("no").is_err());
     }
 
     #[test]

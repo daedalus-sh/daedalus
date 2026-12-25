@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AllowSwitch, Check } from '../../host/controller/generated'
-import { checksOf, stops } from './checks'
+import { checksOf, needs, stops } from './checks'
 
 const check = (id: string, wrong: string | null): Check => ({
   id,
@@ -29,5 +29,11 @@ describe('what a computer needs', () => {
     const { checks: _, ...old } = row([])
     expect(checksOf(old as AllowSwitch)).toEqual([])
     expect(stops(old as AllowSwitch)).toBeNull()
+    expect(needs([old as AllowSwitch])).toEqual([])
+  })
+  it('lists once what two need alike', () => {
+    const chip = [check('chip', null)]
+    const two = [row(chip), { ...row(chip), label: 'Run models' }, row([check('disk', null)])]
+    expect(needs(two).map((x) => x.label)).toEqual(['Run apps, Run models', 'Run apps'])
   })
 })

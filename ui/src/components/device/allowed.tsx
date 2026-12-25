@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { AllowSwitch, StatusDocument } from '../../host/controller/generated'
 import { deviceTo } from '../shell/open'
 import { Switch } from '../ui/switch'
-import { checksOf, stops } from './checks'
+import { needs, stops } from './checks'
 import { Fold, Group, Lines, PLACE, Setting } from './kit'
 import type { View } from './view'
 
@@ -52,7 +52,16 @@ export function Allowed({ v: { d, here } }: { v: View }) {
           <Setting
             key={x.entry}
             name={x.label}
-            what={x.on || stop === null ? what : `${what} ${stop}`}
+            what={
+              x.on || stop === null ? (
+                what
+              ) : (
+                <>
+                  {what}
+                  <span className="mt-1 block text-foreground">{stop}</span>
+                </>
+              )
+            }
             {...(failed === null ? {} : { wrong: failed })}
           >
             {here === null ? (
@@ -75,15 +84,15 @@ export function Allowed({ v: { d, here } }: { v: View }) {
 
 /** All that was looked at, with what was found. */
 function Needs({ switches }: { switches: AllowSwitch[] }) {
-  const looked = switches.filter((x) => checksOf(x).length > 0)
+  const looked = needs(switches)
   if (looked.length === 0) return null
   return (
     <Fold title="What they need" className="border-border border-t pt-2">
-      {looked.map((x) => (
-        <section key={x.entry} className="mt-3">
-          <h3 className="m-0 text-ui text-muted-foreground">{x.label}</h3>
+      {looked.map(({ label, checks }) => (
+        <section key={label} className="mt-3">
+          <h3 className="m-0 text-ui text-muted-foreground">{label}</h3>
           <Lines
-            rows={checksOf(x).map((c) => ({
+            rows={checks.map((c) => ({
               id: c.id,
               k: c.name,
               v: c.found ?? 'Could not be read',

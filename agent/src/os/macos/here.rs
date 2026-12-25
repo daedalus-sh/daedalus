@@ -82,6 +82,6 @@ mod tests {
         assert!(h.arch.is_some() && h.chip.is_some() && h.system.is_some());
         assert!(h.memory.is_some() && h.disk.is_some() && h.home_disk.is_some());
         assert!(h.virtualization.is_some());
-        assert_eq!(free_at(Path::new("/Users/not-there/x")).is_some(), true);
+        assert!(free_at(Path::new("/Users/not-there/x")).is_some());
     }
 }
