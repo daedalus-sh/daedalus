@@ -82,6 +82,9 @@ struct Row {
     runs: bool,
     /// Something it kept may be there.
     data: bool,
+    /// The last order it carried out.
+    #[serde(default)]
+    done: u64,
     /// Which of its secrets a person entered and the computer has.
     #[serde(default)]
     entered: BTreeSet<String>,
@@ -253,6 +256,7 @@ impl Places {
             only: put.only,
             runs: had.is_some_and(|r| r.runs),
             data: had.is_some_and(|r| r.data),
+            done: had.map_or(0, |r| r.done),
             entered: had.map(|r| r.entered.clone()).unwrap_or_default(),
             mark: mark(&put.plan, &put.app),
             on: put.on,
@@ -397,6 +401,7 @@ impl Places {
                 (Stand::Later, _) => row.said = words,
                 (Stand::Done, Some(order)) => {
                     row.runs = order.put.is_some();
+                    row.done = said.number;
                     row.data = row.runs || kept;
                     if row.runs {
                         row.entered.extend(order.values.keys().cloned());
@@ -416,6 +421,45 @@ impl Places {
             }
             true
         });
+    }
+
+    /// What a person took off at the computer itself: `left`, each app with the
+    /// last order that computer had then, and those whose data is still there.
+    pub fn left_there(&self, computer: &[u8; 32], left: &BTreeMap<String, u64>, kept: &[String]) {
+        let mut held = self.held();
+        let Ok(mut rows) = held.rows().cloned() else {
+            return;
+        };
+        let mut changed = false;
+        rows.retain(|app, row| {
+            let since = left.get(app).is_some_and(|number| *number >= row.done);
+            if !since || !row.runs || row.order.is_some() || row.on.key.0 != *computer {
+                return true;
+            }
+            tracing::info!(app, computer = %row.on.id, "placed: taken off at its computer");
+            (row.runs, row.data, row.said) = (false, kept.contains(app), None);
+            changed = true;
+            row.data
+        });
+        if changed {
+            if let Err(e) = self.keep(&mut held, rows) {
+                tracing::warn!(error = %e, "placed");
+            }
+        }
+    }
+
+    /// What the computers say was taken off at them.
+    fn hear(&self, registry: &Registry) {
+        for node in registry.list() {
+            let apps = node.status.as_ref().and_then(|s| s.containers.as_ref());
+            let Some(apps) = apps.filter(|c| !c.left.is_empty()) else {
+                continue;
+            };
+            let key = hex::decode(&node.public_key).ok();
+            if let Some(key) = key.and_then(|k| k.try_into().ok()) {
+                self.left_there(&key, &apps.left, &apps.kept);
+            }
+        }
     }
 
     /// Says one order, and hears what becomes of it.
@@ -497,10 +541,15 @@ impl Places {
         });
         let this = self.clone();
         let run = move || {
+            let mut heard = Instant::now();
             while !stop.wait(LOOK) {
                 let Some(registry) = registry.upgrade() else {
                     return;
                 };
+                if heard.elapsed() >= AGAIN {
+                    heard = Instant::now();
+                    this.hear(&registry);
+                }
                 for (app, row) in this.due() {
                     let key = row.on.key.0;
                     let line = registry.line();

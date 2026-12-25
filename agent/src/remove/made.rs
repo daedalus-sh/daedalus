@@ -79,6 +79,7 @@ const MADE: &[(&str, usize, &str)] = &[
     ("src/node/front/hosts.rs", 1, "app-names"),
     ("src/node/front/mod.rs", 1, "data"),
     ("src/node/jobs.rs", 1, "data"),
+    ("src/node/orders.rs", 2, "orders"),
     ("src/node/providers/install.rs", 3, "providers"),
     ("src/node/providers/power.rs", 2, "providers"),
     ("src/node/runners/mod.rs", 4, "runners"),
@@ -113,6 +114,15 @@ const MADE: &[(&str, usize, &str)] = &[
     ("src/remove/mod.rs", 4, "marker made"),
     ("src/service/mod.rs", 2, "data"),
     ("src/session.rs", 2, "user"),
+    ("src/tools/keep.rs", 1, "tools"),
+    ("src/tools/mod.rs", 2, "tools"),
+    (
+        "tools/src/found.rs",
+        3,
+        "= tests, or the words of an installer",
+    ),
+    ("tools/src/place.rs", 9, "tools"),
+    ("tools/src/unpack.rs", 6, "tools"),
     ("src/ts.rs", 2, "= a test writes it, in the repository"),
     (
         "src/util.rs",
@@ -168,7 +178,7 @@ fn everything_that_is_made_is_on_the_list() {
         here.join("install.ps1"),
         here.join("macos/linux/helper.swift"),
     ];
-    for dir in ["src", "app/src", "core/src"] {
+    for dir in ["src", "app/src", "core/src", "tools/src"] {
         sources(&here.join(dir), &mut files);
     }
     let mut found = BTreeMap::new();

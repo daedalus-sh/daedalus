@@ -142,9 +142,6 @@ pub trait Machine {
     }
     /// A secret's lines, `NAME=value`; None when it is not on this machine.
     fn secret(&mut self, app: &str, name: &str) -> Result<Option<String>, String>;
-    /// Everything `secret` and `made` know of an app, gone.
-    fn forget_secrets(&mut self, app: &str) -> Result<(), String>;
-    /// Make a secret's value and keep it, on the disk when this returns.
     fn mint(&mut self, app: &str, name: &str, variable: &str) -> Result<(), String>;
     /// When it was made here (RFC 3339, or empty when the note does not
     /// say); None when nothing says that it ever was.
@@ -155,6 +152,11 @@ pub trait Machine {
     /// The apps that have secrets here, and all of one app's gone.
     fn with_secrets(&mut self) -> Vec<String>;
     fn forget_secrets(&mut self, app: &str) -> Result<(), String>;
+    /// A person takes an app off here: what the home ordered hears it, so that
+    /// it does not come back (node/orders.rs).
+    fn left(&mut self, _app: &str) -> Result<(), String> {
+        Ok(())
+    }
     /// Whether a container's port is also one of the 127.0.0.1 it runs beside:
     /// inside a Mac's small Linux, where no person's program is. On Linux the
     /// front goes into the app's own network, and nothing leads there else.
@@ -1212,7 +1214,8 @@ impl<M: Machine> Containers<M> {
                 let runs = self.state.current.iter().flat_map(|p| p.apps.keys());
                 let runs: BTreeSet<_> = runs.cloned().collect();
                 for id in c.fresh.difference(&runs) {
-                    if let Err(e) = self.delete(id) {
+                    let gone = self.empty(id).and_then(|()| self.m.forget_secrets(id));
+                    if let Err(e) = gone {
                         tracing::warn!(app = %id, error = %e, "containers: a start that failed left something");
                     }
                 }
@@ -1222,8 +1225,7 @@ impl<M: Machine> Containers<M> {
         c.delete.iter().try_for_each(|id| self.delete(id))
     }
 
-    /// The folders made here for an app that is off, and its secrets, gone.
-    /// A folder a person recorded is theirs and stays.
+    /// An app that is off, and all it kept, gone (goes.rs).
     fn delete(&mut self, app: &str) -> Result<(), String> {
         // Nothing goes back to an app whose data is gone.
         let had = self.state.previous.as_ref();
@@ -1234,17 +1236,16 @@ impl<M: Machine> Containers<M> {
                 self.prune(&plan)?;
             }
         }
-        self.empty(app)?;
-        self.m.forget_secrets(app)
+        self.wipe(app)
     }
 
-    /// The folders made here for an app that is off, gone.
+    /// The folders made here for an app that never ran, gone.
     fn empty(&mut self, app: &str) -> Result<(), String> {
         let within = format!("{}/", self.m.root());
         let made = self.state.folders.iter();
         let made = made.filter(|(path, made)| made.app == app && path.starts_with(&within));
         for path in made.map(|(path, _)| path.clone()).collect::<Vec<_>>() {
-            let args = words(&["unshare", "rm", "-rf", "--", &path]);
+            let args = words(&["unshare", "rm", "-rf", "--one-file-system", "--", &path]);
             self.m
                 .podman(&args, None, PULL)
                 .map_err(|e| format!("its data is not all gone: {e}"))?;

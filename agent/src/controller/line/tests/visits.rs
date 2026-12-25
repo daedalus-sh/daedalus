@@ -308,6 +308,17 @@ fn a_front_that_starts_again_ends_the_upload_and_takes_the_next() {
     drop(at);
 }
 
+/// What an open answer still says until it ends, which it does in time.
+fn ends(open: &mut impl Read, secs: u64) -> String {
+    let started = Instant::now();
+    let (mut rest, mut part) = (Vec::new(), [0; 4096]);
+    while let Ok(n @ 1..) = open.read(&mut part) {
+        assert!(started.elapsed() < Duration::from_secs(secs), "it goes on");
+        rest.extend(&part[..n]);
+    }
+    String::from_utf8_lossy(&rest).into_owned()
+}
+
 #[test]
 fn an_app_removed_while_it_is_open_ends_and_says_so() {
     let mut t = Three::new("removed", false, &[]);
@@ -318,8 +329,7 @@ fn an_app_removed_while_it_is_open_ends_and_says_so() {
     open.read_exact(&mut [0; 200]).unwrap();
     t.with.1.tell("remove photos");
     // What was open ends; no page of ours is put in the middle of it.
-    let mut rest = String::new();
-    let _ = open.read_to_string(&mut rest);
+    let rest = ends(&mut open, 10);
     assert!(!rest.contains("<html"), "{rest}");
     t.with.1.wait("removed", "photos", 10);
     // At once from where the app was, and once the home has heard, from here.
@@ -374,9 +384,7 @@ fn a_computer_that_left_the_home_opens_nothing() {
     open.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
     open.read_exact(&mut [0; 200]).unwrap();
     t.home.tell(&known(&[(&t.with.0, "studio")]));
-    let started = Instant::now();
-    let _ = std::io::copy(&mut open, &mut std::io::sink());
-    assert!(started.elapsed() < Duration::from_secs(4));
+    ends(&mut open, 4);
     assert_ne!(t.ask("photos", "/").unwrap().number, 200);
 }
 

@@ -274,6 +274,9 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
                 shared.settings.set_allow(list);
                 continue;
             }
+            if what == "takes_off" {
+                ordered.left(n).unwrap();
+            }
             if alone.told(what, n) || apps.told(&shared.front, what, n) {
                 continue;
             }

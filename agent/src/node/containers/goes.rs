@@ -167,6 +167,7 @@ impl<M: Machine> Containers<M> {
         let Some(Removing { app, data }) = self.state.removing.clone() else {
             return Ok(false);
         };
+        self.m.left(&app)?;
         if self.runs(&app) {
             let was = self.state.current.take().unwrap_or_else(|| nothing(""));
             let mut plan = was.clone();
@@ -191,7 +192,8 @@ impl<M: Machine> Containers<M> {
         Ok(true)
     }
 
-    fn wipe(&mut self, app: &str) -> Result<(), String> {
+    /// Everything an app that is off kept here.
+    pub(super) fn wipe(&mut self, app: &str) -> Result<(), String> {
         self.stands(app)?;
         for dir in self.own_folders(app)? {
             if self.m.look(&dir) != Look::Nothing {

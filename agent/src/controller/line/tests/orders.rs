@@ -78,6 +78,12 @@ pub fn told(
         ("off", [app]) => placed.take_off(app, false),
         ("delete", [app]) => placed.take_off(app, true),
         ("forget", [app]) => placed.forget(registry, app),
+        // What that computer says was taken off there, after which order.
+        ("left", [app, on, number]) => {
+            let left = [(app.to_string(), number.parse().unwrap())].into();
+            placed.left_there(&computer(on).key.0, &left, &[]);
+            Ok(())
+        }
         // An order by hand: its number, and whose key signs it.
         ("order", [app, on, number, by]) => {
             let on = computer(on);
@@ -222,6 +228,35 @@ fn an_app_is_started_stopped_and_removed_on_the_computer_a_person_picked() {
     let before = home.all("put").len();
     home.tell(&format!("put notes {}", on(&b, "laptop")));
     assert_eq!(home.answer("put", before, 5), "done");
+}
+
+/// Its owner has the last word: what they remove at the computer stays away.
+#[test]
+fn an_app_removed_at_its_computer_does_not_come_back() {
+    let (world, mut home, a, mut node) = two("taken-off");
+    let studio = on(&a, "studio");
+    home.tell(&format!("put notes {studio}"));
+    home.wait("placed", RUNS, 30);
+    node.tell("takes_off notes");
+    let gone = "runs  folders  secrets  made 1";
+    node.wait("apps", gone, 10);
+    // Neither when apps are allowed again, nor when Daedalus starts again.
+    node.tell("apps_off -");
+    node.tell("apps_on -");
+    std::thread::sleep(Duration::from_secs(1));
+    node.kill();
+    let node = world.node("a", &a, &world.at());
+    node.wait("way", "direct", 30);
+    std::thread::sleep(Duration::from_secs(1));
+    assert!(node.is("apps", gone), "{:?}", node.all("apps"));
+    // The home hears it; what is older than its last order says nothing.
+    home.tell(&format!("left notes {studio} 0"));
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(home.is("placed", RUNS));
+    home.tell(&format!("left notes {studio} {}", u64::MAX));
+    home.wait("placed", "", 5);
+    home.tell(&format!("put notes {studio}"));
+    home.wait("placed", RUNS, 30);
 }
 
 #[test]

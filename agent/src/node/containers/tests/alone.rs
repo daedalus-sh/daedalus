@@ -49,6 +49,8 @@ impl Alone {
                 }
                 fake(&self.dir).runner().off().unwrap();
             }
+            // A person removes it there, with what it kept.
+            "takes_off" => drop(fake(&self.dir).runner().remove_app(with, true).unwrap()),
             // What this computer has too little of, or is not.
             "lacks" => std::fs::write(mark("lacks"), with).unwrap(),
             _ => return false,

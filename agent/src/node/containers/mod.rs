@@ -232,21 +232,6 @@ fn put_secret_at(dir: &Path, app: &str, name: &str, lines: &str) -> Result<(), S
     Ok(())
 }
 
-/// The values an app had here, and the notes that they were made. The app
-/// is an ID of a plan that was checked.
-pub fn forget_secrets(app: &str) -> Result<(), String> {
-    forget_secrets_at(&dir(), app)
-}
-
-fn forget_secrets_at(dir: &Path, app: &str) -> Result<(), String> {
-    match std::fs::remove_dir_all(dir.join("secrets").join(app)) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
-            Err(format!("the secrets of {app} were not removed: {e}"))
-        }
-        _ => Ok(()),
-    }
-}
-
 /// One value that was brought here for nothing.
 pub fn drop_secret(app: &str, name: &str) {
     let _ = std::fs::remove_file(secret_file(&dir(), app, name));
@@ -394,6 +379,10 @@ pub struct ContainersReport {
     /// Apps that are gone, and whose data is still here.
     #[serde(default)]
     pub kept: Vec<String>,
+    /// Apps the home put here that a person took off here, each with the last
+    /// order this computer had then (node/orders.rs).
+    #[serde(default)]
+    pub left: BTreeMap<String, u64>,
     pub can_undo: bool,
     pub last: Option<ContainersLast>,
 }
@@ -499,6 +488,7 @@ impl ContainersHub {
     fn publish(&self, report: ContainersReport) {
         self.0.lock_ok().report = Some(ContainersReport {
             takes_orders: true,
+            left: crate::node::orders::left_here(),
             ..report
         });
     }

@@ -15,7 +15,7 @@
 //! never turns them on. What the home put here comes back when they are
 //! turned on again (`Kept::runs`); that goes with the home (`forget`).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -120,6 +120,9 @@ struct Kept {
     apps: BTreeSet<String>,
     /// What the home put here and did not take off.
     runs: Option<Plan>,
+    /// Of those, what a person took off here, each with the last order there
+    /// was: the home hears it with how this computer is (`left_here`).
+    left: BTreeMap<String, u64>,
 }
 
 pub struct Orders {
@@ -138,6 +141,29 @@ pub fn forget(dir: &Path) {
         *orders.now.lock_ok() = Ok(Kept::default());
     }
 }
+
+/// A person takes `app` off here (containers/goes.rs). What the home put here
+/// is not started again without a new order.
+pub fn left(app: &str) -> Result<(), String> {
+    if let Some(orders) = HERE.get() {
+        return orders.left(app);
+    }
+    // Before the home was listened to: `open` reads what is written now.
+    let dir = containers::dir();
+    match read(&dir).ok().and_then(|kept| without(&kept, app)) {
+        Some(next) => write(&dir, &next),
+        None => Ok(()),
+    }
+}
+
+/// What a person took off here of what the home put, for the home.
+pub fn left_here() -> BTreeMap<String, u64> {
+    let Some(orders) = HERE.get() else {
+        return BTreeMap::new();
+    };
+    let now = orders.now.lock_ok();
+    now.as_ref().map(|k| k.left.clone()).unwrap_or_default()
+}
 static HERE: OnceLock<Arc<Orders>> = OnceLock::new();
 
 /// A name a file can have.
@@ -155,6 +181,24 @@ fn read(dir: &Path) -> Result<Kept, String> {
     }
 }
 
+fn write(dir: &Path, kept: &Kept) -> Result<(), String> {
+    let text = serde_json::to_vec(kept).map_err(|e| e.to_string())?;
+    std::fs::create_dir_all(dir)
+        .and_then(|()| write_atomic(&dir.join(FILE), &text, Access::Private))
+        .map_err(|e| format!("the order was not kept: {e}"))
+}
+
+/// What there is once a person took `app` off here; None when the home did not
+/// put it here.
+fn without(kept: &Kept, app: &str) -> Option<Kept> {
+    let mut next = kept.clone();
+    let plan = next.runs.as_mut()?;
+    plan.apps.remove(app)?;
+    plan.homes.remove(app);
+    next.left.insert(app.into(), kept.number);
+    Some(next)
+}
+
 impl Orders {
     pub fn open(dir: PathBuf, me: [u8; 32], runs: Box<dyn Runs>) -> Arc<Self> {
         let now = Mutex::new(read(&dir));
@@ -169,11 +213,20 @@ impl Orders {
 
     fn keep(&self, kept: &Kept) -> Result<(), String> {
         step();
-        let text = serde_json::to_vec(kept).map_err(|e| e.to_string())?;
-        std::fs::create_dir_all(&self.dir)
-            .and_then(|()| write_atomic(&self.dir.join(FILE), &text, Access::Private))
-            .map_err(|e| format!("the order was not kept: {e}"))?;
+        write(&self.dir, kept)?;
         step();
+        Ok(())
+    }
+
+    /// `app` was taken off by a person here. A record that cannot be read
+    /// starts nothing either.
+    pub fn left(&self, app: &str) -> Result<(), String> {
+        let mut now = self.now.lock_ok();
+        let Ok(kept) = &mut *now else { return Ok(()) };
+        if let Some(next) = without(kept, app) {
+            self.keep(&next)?;
+            *kept = next;
+        }
         Ok(())
     }
 
@@ -231,11 +284,14 @@ impl Orders {
             answer: None,
             apps: BTreeSet::new(),
             runs: kept.runs.clone(),
+            left: kept.left.clone(),
         };
         let asks = self.may(&order);
         if let Ok(carry) = &asks {
             let all = carry.put.apps.keys().chain(&carry.going);
             next.apps = all.chain(&carry.delete).cloned().collect();
+            // A newer word of the home on them.
+            next.left.retain(|app, _| !next.apps.contains(app));
         }
         let refused = match asks {
             Ok(carry) if self.runs.on().is_some() => match self.values(&order) {

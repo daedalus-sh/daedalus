@@ -567,7 +567,8 @@ keep and, on a home, the home's own data, which a later install finds again;
 `everything` leaves nothing. What goes is one list for each system
 (`src/remove/list.rs`), and a test fails when the code makes something that is
 not on it (`src/remove/made.rs`). What a person put in a folder of ours, or
-picked for an app, is never touched. Cut short, it goes on to the end when it
+picked for an app, is never touched. Tools it brought go; a copy that was there
+before and was handed to it comes back. Cut short, it goes on to the end when it
 is asked again. `nix build .#vmtest-remove` compares a whole clean Debian before
 and after; `macos/before-after.sh` and `before-after.ps1` do it by hand on a
 Mac and on Windows.
@@ -811,6 +812,8 @@ home's end and `src/node/orders.rs` the computer's.
 - **The computer has the last word.** Its owner lets it run apps or it refuses,
   and what a plan cannot have there is refused before anything is pulled, in the
   same words the page shows. A refused first start leaves nothing.
+  What a person removes at the computer itself stays away, and the home hears of
+  it (`Orders::left`).
 - **What a person enters** goes with the order to that computer alone and is not
   kept at the home. A secret Daedalus makes is made where the app runs.
 - **An app has one home.** With data at the server or on another computer it

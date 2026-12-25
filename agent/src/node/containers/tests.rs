@@ -530,14 +530,6 @@ impl Machine for Fake {
         })
     }
     fn sleep(&mut self, _: Duration) {}
-    fn forget_secrets(&mut self, app: &str) -> Result<(), String> {
-        let of = format!("{app}/");
-        self.step(|w| {
-            w.secrets.retain(|k, _| !k.starts_with(&of));
-            w.notes.retain(|k, _| !k.starts_with(&of));
-        });
-        Ok(())
-    }
     fn stopping(&self) -> bool {
         false
     }

@@ -4,6 +4,7 @@
 //! <root>/<tool>/<version>/…     each version whole, in a folder of its own
 //! <root>/new/<tool>/            a download and what it unpacks to
 //! <root>/aside/<tool>/<n>/      a copy a person handed over, given back later
+//! <root>/bin-made              <bin> was not there: how many folders it took
 //! <bin>/<command>               the starter: one small file of ours
 //! ```
 //!
@@ -72,6 +73,7 @@ pub struct Hands<'a> {
 const MARK: &str = "Put here from the list of tools:";
 /// In `aside/<tool>`: the hand-over is behind us.
 const DONE: &str = "done";
+const BIN_MADE: &str = "bin-made";
 
 impl Spot {
     pub fn starter(&self, tool: &Tool) -> PathBuf {
@@ -201,7 +203,7 @@ impl Spot {
             _ => None,
         };
         let text = self.text(tool, &program, version, before.as_deref())?;
-        fs::create_dir_all(&self.bin).map_err(|e| said(&e))?;
+        self.make_bin().map_err(|e| said(&e))?;
         if let Stands::Others(files) = &stands {
             self.set_aside(tool, files)?;
             (hands.step)(Step::Switching);
@@ -324,6 +326,32 @@ impl Spot {
         let _ = fs::remove_file(aside.join(DONE));
         let _ = fs::remove_dir(aside);
         self.tidy(tool, busy);
+        Ok(())
+    }
+
+    /// The folder of the starters, and a word on what it took to make it.
+    fn make_bin(&self) -> std::io::Result<()> {
+        let above = self.bin.ancestors().take(2);
+        let new = above.filter(|d| fs::symlink_metadata(d).is_err()).count();
+        if new > 0 {
+            fs::write(self.root.join(BIN_MADE), new.to_string())?;
+        }
+        fs::create_dir_all(&self.bin)
+    }
+
+    /// Daedalus leaves the computer: every one of `tools` as `remove` does it,
+    /// and the folder of the starters if it was made for them and holds nothing.
+    pub fn leave(&self, tools: &[Tool]) -> Result<(), String> {
+        for tool in tools {
+            self.remove(tool, &|_| false)?;
+        }
+        let made = self.root.join(BIN_MADE);
+        let new = fs::read_to_string(&made).ok().and_then(|n| n.parse().ok());
+        for dir in self.bin.ancestors().take(new.unwrap_or(0).min(2)) {
+            // Gone only when empty.
+            let _ = fs::remove_dir(dir);
+        }
+        let _ = fs::remove_file(made);
         Ok(())
     }
 

@@ -643,10 +643,6 @@ impl Machine for Podman {
         secret(app, name)
     }
 
-    fn forget_secrets(&mut self, app: &str) -> Result<(), String> {
-        forget_secrets(app)
-    }
-
     fn mint(&mut self, app: &str, name: &str, variable: &str) -> Result<(), String> {
         mint_secret(app, name, variable)
     }
@@ -661,6 +657,10 @@ impl Machine for Podman {
 
     fn secret_path(&self, app: &str, name: &str) -> String {
         secret_path(app, name)
+    }
+
+    fn left(&mut self, app: &str) -> Result<(), String> {
+        crate::node::orders::left(app)
     }
 
     fn with_secrets(&mut self) -> Vec<String> {

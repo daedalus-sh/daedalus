@@ -50,6 +50,14 @@ pub enum Is {
     Link(PathBuf, PathBuf),
     /// A folder others use too.
     Shared(PathBuf),
+    /// The tools of the home's list, and the folder their starters are in.
+    /// They go as one that left the list does: a copy that was handed over is
+    /// back (daedalus-tools `place.rs`).
+    Tools {
+        root: PathBuf,
+        bin: PathBuf,
+        windows: bool,
+    },
     /// The system's own, which `os::svc::Leaving` takes away.
     System,
 }
@@ -74,8 +82,12 @@ pub const LOGS: &str = "Its logs";
 pub const APPS: &str = "The programs your apps ran with";
 pub const DATA: &str = "What your apps keep";
 pub const WINDOW: &str = "What the Daedalus window kept";
+pub const TOOLS: &str = "The tools Daedalus put here";
 pub const RUNNERS: &str = "What builds for GitHub left here";
 pub const SHARED: &str = "Folders that were made for it";
+
+/// Beside the tools themselves.
+const TOOL_FILES: &[&str] = &["lock", "picked.json", HALF];
 
 /// What is written beside a file before it takes its place (util.rs).
 const HALF: &str = ".*.tmp";
@@ -143,6 +155,7 @@ struct List<'a> {
     w: &'a Where,
     all: Vec<Thing>,
     home: Option<PathBuf>,
+    windows: bool,
 }
 
 impl List<'_> {
@@ -170,6 +183,15 @@ impl List<'_> {
             for dir in ["gcroots", "jobs", "holder", "kept"] {
                 self.put("user", WINDOW, Is::Folder(state.join(dir)));
             }
+            let tools = state.join("tools");
+            let bin = home.join(".local").join("bin");
+            let is = Is::Tools {
+                root: tools.clone(),
+                bin,
+                windows: self.windows,
+            };
+            self.put("tools", TOOLS, is);
+            self.put("tools", TOOLS, Is::Files(tools, TOOL_FILES));
             let logs = home.join(logs);
             self.put("user", WINDOW, Is::Files(logs.clone(), USER_FILES));
             if logs != state {
@@ -188,6 +210,8 @@ impl List<'_> {
         let apps = data.join("containers");
         self.put("apps-switch", APPS, Is::File(apps.join("on")));
         self.put("apps-switch", APPS, Is::File(apps.join("remove")));
+        // They go with the home that gave them.
+        self.put("orders", SETTINGS, Is::File(apps.join("orders.json")));
         // The secrets, their notes, and where each folder is.
         self.put("apps-secrets", DATA, Is::Folder(apps.join("secrets")))
             .data = true;
@@ -264,6 +288,7 @@ pub fn linux(w: &Where) -> Vec<Thing> {
         w,
         all: vec![],
         home: None,
+        windows: false,
     };
     const UNIT: &str = concat!(names::service!(), ".service");
     const SESSION: &str = concat!(names::service!(), "-session.service");
@@ -350,6 +375,7 @@ pub fn macos(w: &Where) -> Vec<Thing> {
         w,
         all: vec![],
         home: None,
+        windows: false,
     };
     const APP: &str = concat!(names::app!(), ".app");
     l.system(JOBS, STARTS);
@@ -427,6 +453,7 @@ pub fn windows(w: &Where) -> Vec<Thing> {
         w,
         all: vec![],
         home: None,
+        windows: true,
     };
     l.system(JOBS, STARTS);
     l.system("registry", STARTS);
@@ -470,7 +497,12 @@ pub fn here(w: &Where) -> Vec<Thing> {
 /// The path a thing is at, if it has one.
 pub fn path(is: &Is) -> Option<&Path> {
     match is {
-        Is::File(p) | Is::Link(p, _) | Is::Folder(p) | Is::Files(p, _) | Is::Shared(p) => Some(p),
+        Is::File(p)
+        | Is::Link(p, _)
+        | Is::Folder(p)
+        | Is::Files(p, _)
+        | Is::Shared(p)
+        | Is::Tools { root: p, .. } => Some(p),
         Is::System => None,
     }
 }

@@ -26,4 +26,9 @@ notes: Array<string>, apps: Array<ContainerApp>,
 /**
  * Apps that are gone, and whose data is still here.
  */
-kept: Array<string>, can_undo: boolean, last: ContainersLast | null, };
+kept: Array<string>, 
+/**
+ * Apps the home put here that a person took off here, each with the last
+ * order this computer had then (node/orders.rs).
+ */
+left: { [key in string]: number }, can_undo: boolean, last: ContainersLast | null, };

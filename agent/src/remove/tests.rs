@@ -107,6 +107,9 @@ fn disk(which: &str) -> Disk {
     ] {
         write(&root.join(d), "theirs");
     }
+    // She had a tool of the list, which she handed over.
+    let codex = ["codex", "codex.cmd"][usize::from(which == "windows")];
+    write(&homes[0].join(".local/bin").join(codex), "hers");
     std::fs::create_dir_all(&homes[1]).unwrap();
     let mut w = Where {
         config: root.join(config),
@@ -141,6 +144,27 @@ fn disk(which: &str) -> Disk {
     disk
 }
 
+/// A tool of the list, in place of the copy that was there.
+fn put_codex(root: &Path, bin: &Path, windows: bool) {
+    let spot = daedalus_tools::place::Spot {
+        root: root.into(),
+        bin: bin.into(),
+        windows,
+        local: None,
+    };
+    let tool = daedalus_tools::find("codex").unwrap();
+    let system = daedalus_tools::file::here().unwrap();
+    write(&spot.program(tool, system, "1.0.0").unwrap(), "ours");
+    let mut hands = daedalus_tools::place::Hands {
+        fetch: &mut |_| panic!("it is there"),
+        ask: &|_| Some("1.0.0".into()),
+        busy: &|_| false,
+        step: &mut |_| {},
+    };
+    let over = matches!(spot.stands(tool), daedalus_tools::place::Stands::Others(_));
+    spot.put(tool, system, "1.0.0", over, &mut hands).unwrap();
+}
+
 impl Disk {
     fn things(&self) -> Vec<Thing> {
         (self.list)(&self.w)
@@ -170,6 +194,7 @@ impl Disk {
                         write(&p.join(n.replace('*', "x")), "ours");
                     }
                 }
+                Is::Tools { root, bin, windows } => put_codex(root, bin, *windows),
                 Is::Shared(_) | Is::System => {}
             }
         }
@@ -253,6 +278,29 @@ fn everything_leaves_what_was_there_before_and_nothing_else() {
         assert_eq!(out, Outcome::default(), "{which}");
         assert_eq!(d.left(), Vec::<String>::new(), "{which}");
         assert!(d.before().is_subset(&d.all()), "{which}: a person's went");
+    }
+}
+
+/// The copy a person handed over is hers again, whichever answer she gave; one
+/// she put in its place since stays, and the older one with it.
+#[test]
+fn a_tool_that_was_there_before_comes_back() {
+    for which in SYSTEMS {
+        let bin = |d: &Disk| {
+            let mut all = std::fs::read_dir(d.w.homes[0].join(".local/bin")).unwrap();
+            all.next().unwrap().unwrap().path()
+        };
+        let d = disk(which);
+        assert_ne!(std::fs::read_to_string(bin(&d)).unwrap(), "hers");
+        d.go(Choice::KeepData, &mut Fake::default()).unwrap();
+        assert_eq!(std::fs::read_to_string(bin(&d)).unwrap(), "hers", "{which}");
+        let d = disk(which);
+        let at = bin(&d);
+        std::fs::write(&at, "her newer one").unwrap();
+        let out = d.go(Choice::Everything, &mut Fake::default()).unwrap();
+        assert_eq!((out.failed.len(), out.stays.len()), (0, 1), "{out:?}");
+        assert!(out.stays[0].1.contains("the copy you had of codex"));
+        assert_eq!(std::fs::read_to_string(&at).unwrap(), "her newer one");
     }
 }
 

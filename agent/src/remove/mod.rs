@@ -296,7 +296,9 @@ fn look(w: &Where, things: &[Thing], until: Option<Instant>) -> Preview {
         // A shared folder is only named once it is known to be empty.
         let all: Vec<PathBuf> = match &t.is {
             Is::System | Is::Shared(_) => continue,
-            Is::File(at) | Is::Link(at, _) | Is::Folder(at) => vec![at.clone()],
+            Is::File(at) | Is::Link(at, _) | Is::Folder(at) | Is::Tools { root: at, .. } => {
+                vec![at.clone()]
+            }
             Is::Files(at, names) => files(at, names),
         };
         let all: Vec<PathBuf> = all.into_iter().filter(|p| wipe::there(p)).collect();
@@ -446,7 +448,7 @@ fn stays(w: &Where) -> Vec<String> {
                 .into(),
         );
     }
-    all.push("Claude Code, its settings and your sign-in there.".into());
+    all.push("Claude Code and the other tools you installed yourself, and the settings and sign-ins of all of them.".into());
     all
 }
 
@@ -516,6 +518,7 @@ fn take(t: &Thing, keep: bool, things: &[Thing], system: &mut dyn System) -> Res
         // Somebody else may use it by now.
         Is::Shared(p) if wipe::is_link(p) => Ok(()),
         Is::Shared(p) => wipe::empty(p).map(drop),
+        Is::Tools { root, bin, windows } => tools(root, bin, *windows, t.home.as_deref()),
         Is::Files(dir, names) => {
             if !wipe::is_link(dir) {
                 for file in files(dir, names) {
@@ -537,6 +540,51 @@ fn take(t: &Thing, keep: bool, things: &[Thing], system: &mut dyn System) -> Res
     }
 }
 
+/// The tools of the list gone, and what a person had before them back.
+fn tools(root: &Path, bin: &Path, windows: bool, home: Option<&Path>) -> Result<(), Why> {
+    if !wipe::there(root) {
+        return Ok(());
+    }
+    let all = daedalus_tools::file::all();
+    let folder = |p: &Path| -> Vec<PathBuf> {
+        let all = std::fs::read_dir(p).into_iter().flatten().flatten();
+        all.map(|e| e.path()).collect()
+    };
+    // Files are moved here, by root: through no link.
+    let mut ways = vec![root.to_path_buf(), root.join("aside"), bin.to_path_buf()];
+    for t in all {
+        let aside = root.join("aside").join(&t.id);
+        ways.extend(folder(&aside));
+        ways.extend([aside, root.join(&t.id)]);
+    }
+    ways.extend(home.and_then(|h| wipe::link_on_the_way(h, bin)));
+    if let Some(link) = ways.iter().find(|p| wipe::is_link(p)) {
+        return Err(Why::Theirs(format!(
+            "{} is a link to somewhere else",
+            link.display()
+        )));
+    }
+    let spot = daedalus_tools::place::Spot {
+        root: root.into(),
+        bin: bin.into(),
+        windows,
+        local: None,
+    };
+    spot.leave(all).map_err(Why::Failed)?;
+    for t in all {
+        wipe::all(&root.join(&t.id))?;
+    }
+    wipe::all(&root.join("new"))?;
+    let left = wipe::empty(&root.join("aside"))?;
+    if left.is_empty() {
+        return Ok(());
+    }
+    Err(Why::Theirs(format!(
+        "it holds the copy you had of {}, and another one has taken its place since",
+        left.join(", ")
+    )))
+}
+
 fn strange(names: &[String]) -> String {
     format!("Daedalus did not make what is in it: {}", names.join(", "))
 }
@@ -556,6 +604,7 @@ fn expected(path: &Path, keep: bool, things: &[Thing]) -> bool {
                 || (path.parent() == Some(dir) && wipe::named(&name, names) && (keep || !t.data))
         }
         Is::File(p) | Is::Link(p, _) | Is::Folder(p) => p.starts_with(path),
+        Is::Tools { root, .. } => root.starts_with(path) || path == root.join("aside"),
         Is::Shared(_) | Is::System => false,
     })
 }
