@@ -193,7 +193,7 @@ impl Keep {
     }
 
     /// The work under way, waited for (a test's).
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(super) fn finish(&mut self) {
         while self.work.as_ref().is_some_and(|w| !w.is_finished()) {
             std::thread::sleep(Duration::from_millis(5));

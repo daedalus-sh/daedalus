@@ -170,5 +170,5 @@ pub(super) fn reach(
     }
 }
 
-#[cfg(all(test, unix))]
+#[cfg(test)]
 pub(super) mod tests;
