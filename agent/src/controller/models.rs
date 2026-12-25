@@ -490,7 +490,7 @@ impl Router {
             };
             let mut words = nobody(name, &all);
             if seen.wake {
-                match self.wake(&all) {
+                match self.wake(name, &all) {
                     Ok(true) => {
                         missed.clear();
                         std::thread::sleep(self.limits.look);
@@ -539,7 +539,7 @@ impl Router {
     /// Whether waiting for a computer to wake up is worth it: the first in
     /// the person's order that sleeps is called, once for everybody who
     /// waits. Err: it was tried.
-    fn wake(&self, all: &[Candidate]) -> Result<bool, String> {
+    fn wake(&self, name: &str, all: &[Candidate]) -> Result<bool, String> {
         let limits = &self.limits;
         let mut waking = self.waking.lock_ok();
         let mut tried = None;
@@ -589,7 +589,8 @@ impl Router {
             }
             if w.called.elapsed() >= limits.call {
                 w.called = now;
-                if up {
+                // It may have come, or gone from the list, since it was looked at.
+                if up || self.world.still(name, c) != Err(Not::Asleep) {
                     return Ok(true);
                 }
                 if let Err(why) = self.world.wake(&c.machine) {

@@ -142,7 +142,10 @@ impl World for Stage {
     fn still(&self, _: &str, c: &Candidate) -> Result<(), Not> {
         let home = self.0.lock_ok();
         let one = home.all.iter().find(|o| o.c.machine == c.machine);
-        one.map_or(Err(Not::Left), |o| o.still)
+        one.map_or(Err(Not::Left), |o| match o.c.able {
+            Err(Not::Asleep) => o.still.and(Err(Not::Asleep)),
+            _ => o.still,
+        })
     }
     fn open(&self, c: &Candidate) -> Result<Way, Not> {
         let home = self.0.lock_ok();
@@ -446,6 +449,10 @@ fn waking_only_with_its_switch() {
     }
     t.home(|h| assert_eq!(h.called, ["studio"]));
     assert!(t.router.waking.lock_ok().is_empty());
+    // One that looked before it woke calls nobody.
+    let before = computer("Studio", ASLEEP, None).c;
+    assert_eq!(t.router.wake("chat", &[before]), Ok(true));
+    t.home(|h| assert_eq!(h.called.len(), 1));
 }
 
 #[test]
