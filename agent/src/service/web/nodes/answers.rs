@@ -16,20 +16,17 @@ use super::gateway::{inputs_for, stored_bindings, with_store, Http, Inputs};
 use crate::api::wire::NodeSummary;
 use crate::controller::decisions::exec::routes;
 use crate::controller::link::Registry;
-use crate::controller::models::{Limits, Outside, Router, Seen, Way, World};
+use crate::controller::models::{by_line, Limits, Outside, Router, Seen, Way, World};
 use crate::core::allow::Entry;
 use crate::line::talk;
 use crate::link::wire::NodeState;
 use crate::net::Sock;
-use crate::node::front;
-use crate::node::models::{Ask, Said};
 use crate::util::{write_atomic, Access, LockExt};
 use anyhow::Context as _;
 use daedalus_controller_core::litellm::{self, permits, Policies, Read, STALE_MS};
 use daedalus_controller_core::models::{Candidate, Memory, Not};
 use daedalus_controller_core::render::nodes::{Binding, BOX};
 use std::collections::HashMap;
-use std::io::Write;
 use std::net::{TcpStream, ToSocketAddrs, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -259,17 +256,7 @@ impl Home {
     /// None: it has no line, or an agent that does not know this talk.
     fn by_line(&self, node: &NodeSummary, kind: &str) -> Option<Result<Sock, Not>> {
         let held = self.registry.line()?.held(&key_of(node)?)?;
-        let mut to = Sock::Line(held.open(talk::MODEL, WAY).ok()?);
-        to.set_write_timeout(Some(WAY)).ok()?;
-        to.write_all(&front::one_line(&Ask { kind: kind.into() }))
-            .ok()?;
-        let said = front::line(&mut to, 64, DIAL).ok()?;
-        to.set_write_timeout(None).ok()?;
-        Some(match serde_json::from_str(&said).ok()? {
-            Said::Go => Ok(to),
-            Said::Refused => Err(Not::Refused),
-            Said::Silent => Err(Not::Silent),
-        })
+        by_line(held.open(talk::MODEL, WAY).ok()?, kind)
     }
 }
 

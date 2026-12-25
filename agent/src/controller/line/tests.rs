@@ -23,6 +23,7 @@ use crate::core::shared::Shared;
 use crate::identity::{digest, format_fingerprint};
 use crate::link::Way;
 
+mod models;
 mod visits;
 mod who;
 
@@ -89,6 +90,7 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
                 state: DesiredState::Approved,
                 policy: crate::link::wire::Policy {
                     santree: true,
+                    providers: models::at(),
                     ..Default::default()
                 },
                 kind: crate::link::wire::NodeKind::Agent,
@@ -143,6 +145,11 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
                     address: at.into(),
                     public_key: "00".repeat(32),
                 }),
+                ("model", with) => {
+                    let (key, talk) = with.split_once(' ').unwrap();
+                    let key = hex::decode(key).unwrap().try_into().unwrap();
+                    models::ask(open.0.held(&key), talk);
+                }
                 (what, with) => who::told(what, with, &keys, &registry),
             }
         }
@@ -235,6 +242,12 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
         for line in std::io::stdin().lines() {
             let line = line.unwrap();
             let (what, n) = line.split_once(' ').unwrap();
+            if what == "allow" {
+                let list = n.split_whitespace().map(String::from).collect::<Vec<_>>();
+                let list = crate::core::allow::Allow::of(Some(&list));
+                shared.settings.set_allow(list);
+                continue;
+            }
             if apps.told(&shared.front, what, n) {
                 continue;
             }

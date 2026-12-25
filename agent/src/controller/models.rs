@@ -26,11 +26,14 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use daedalus_controller_core::models::{choose, nobody, Candidate, Not};
+use daedalus_core::net::line::Stream;
 use serde::Serialize;
 use serde_json::json;
 
 use crate::net::Sock;
+use crate::node::front;
 use crate::node::front::http::{chunk, Body, Head, Reader};
+use crate::node::models::{self as there, Said};
 use crate::util::LockExt;
 
 /// What a name is called at the gateway when it only asks whether it can
@@ -148,6 +151,23 @@ pub struct Other {
     pub machine: String,
     pub name: String,
     pub why: &'static str,
+}
+
+/// The way to a computer's models on its own line, where the computer asks
+/// its owner's settings itself. None: its agent does not know this talk.
+pub fn by_line(talk: Stream, kind: &str) -> Option<Result<Sock, Not>> {
+    let limit = Some(Duration::from_secs(3));
+    let mut to = Sock::Line(talk);
+    to.set_write_timeout(limit).ok()?;
+    to.write_all(&front::one_line(&there::Ask { kind: kind.into() }))
+        .ok()?;
+    let said = front::line(&mut to, 64, Duration::from_secs(3)).ok()?;
+    to.set_write_timeout(None).ok()?;
+    Some(match serde_json::from_str(&said).ok()? {
+        Said::Go => Ok(to),
+        Said::Refused => Err(Not::Refused),
+        Said::Silent => Err(Not::Silent),
+    })
 }
 
 /// The choice that was made last for a name.
