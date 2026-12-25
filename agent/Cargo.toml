@@ -38,6 +38,8 @@ testing = []
 
 [dependencies]
 daedalus-names = { path = "names" }
+# The tools of the home's list: their files, finding them, putting them in place.
+daedalus-tools = { path = "tools" }
 daedalus-redact = { path = "redact" }
 daedalus-queries = { path = "queries", optional = true }
 chrono = { version = "0.4", default-features = false, features = ["clock"], optional = true }

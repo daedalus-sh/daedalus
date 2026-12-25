@@ -156,7 +156,7 @@ pub(super) fn kind_of(verb: &str) -> Option<Kind> {
         "image-update" => Kind::Image,
         "version-update" => Kind::Version,
         "engine-update" => Kind::Engine,
-        "claude-code-update" => Kind::ClaudeCode,
+        "tools-update" => Kind::Tools,
         _ => return None,
     })
 }
@@ -298,9 +298,7 @@ pub(super) fn settle(
 /// uncertain and its kind held.
 fn reconcile_once(verbs_dir: &std::path::Path) -> anyhow::Result<bool> {
     let mut store = open().map_err(|e| anyhow::anyhow!(e.msg))?;
-    if !store.updates_installed()? {
-        store.begin_updates()?;
-    }
+    store.begin_updates()?;
     // Inspect only outstanding attempts. Do not reread the entire update
     // history on each retry.
     let mut after = 0;

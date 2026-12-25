@@ -1,26 +1,22 @@
-//! Version updates and the Claude pin run inside the existing root units.
-//! The latter still hands an acknowledged pin to the engine watchdog.
+//! The engine, a version and the list of tools each move inside a root unit.
 //! Keep a separate, root-only write-ahead journal even with tracing off.
 //! It is a log for a person: an interrupted run is never picked up again.
 use super::*;
-use daedalus_updates::{claude, version};
+use daedalus_updates::{tools, version};
 use serde_json::Value;
 use std::path::Path;
 
-mod candidate;
 mod engine;
 pub mod site_migration;
 #[cfg(all(test, unix))]
 mod tests;
 
 struct Run<S> {
-    candidate: Option<candidate::Guard>,
     host: StepHost<S>,
     journal: File,
     workspaces: PathBuf,
     workspace_lock: Option<File>,
     site_lock: Option<File>,
-    check_only: bool,
 }
 
 fn append(file: &mut File, value: &impl serde::Serialize) -> Result<()> {
@@ -87,21 +83,7 @@ impl<S: Steps> Run<S> {
         let mut phase = Phase::Validating;
         self.publish(status(driver.machine()), "running", phase.as_str(), "")?;
         let outcome = loop {
-            if phase == Phase::Validating && self.candidate.as_ref().is_some_and(|c| !c.matches()) {
-                break Outcome::Failed {
-                    phase,
-                    error: "Missing or changed release candidate. Refresh before updating.".into(),
-                };
-            }
-            if let Next::Do(effect) = driver.machine().next() {
-                if self.check_only
-                    && !matches!(effect, Effect::InspectClaude | Effect::LatestRelease)
-                {
-                    break Outcome::Failed {
-                        phase: Phase::Resolving,
-                        error: "The published Claude Code version differs from the pin. Verification only, nothing changed.".into(),
-                    };
-                }
+            if let Next::Do(_) = driver.machine().next() {
                 let next = driver.machine().phase();
                 if next != phase {
                     phase = next;
@@ -146,13 +128,6 @@ impl<S: Steps> Host for Run<S> {
             }
             self.site_lock = Some(file);
         }
-        // Re-check immediately before publishing. A timer may have replaced
-        // the resolver file while waiting for the lock or preparing bindings.
-        if matches!(effect, Effect::Commit { .. })
-            && self.candidate.as_ref().is_some_and(|c| !c.matches())
-        {
-            return Ok(Reply::Err("release candidate changed".into()));
-        }
         let mut reply = self.host.perform(effect)?;
         if matches!(effect, Effect::AcquireWorkspaceLock)
             && reply.is_ok()
@@ -173,8 +148,7 @@ impl<S: Steps> Host for Run<S> {
                     | Effect::ZfsRollback { .. }
                     | Effect::Revert { .. }
                     | Effect::SwitchBack
-                    | Effect::RestoreManifest
-                    | Effect::Push { .. }
+                    | Effect::Push
             )
         );
         let unsafe_to_continue = recovery_or_push && matches!(entry, Entry::Replied(Reply::Err(_)));
@@ -191,22 +165,20 @@ fn anchored(pattern: &str, value: &str) -> bool {
 }
 
 pub fn run(args: &[String]) -> Result<()> {
-    let [kind, script, dir, mode] = args else {
+    let [kind, script, dir] = args else {
         bail!("expected update kind, unit script and journal directory")
     };
     let header: Header = serde_json::from_reader(std::io::stdin().lock())?;
     let site = match (&header, kind.as_str()) {
         (Header::Engine { site, .. }, "engine")
         | (Header::Version { site, .. }, "version")
-        | (Header::ClaudeCode { site, .. }, "claude-code") => site,
+        | (Header::Tools { site, .. }, "tools") => site,
         _ => bail!("wrong request kind"),
     };
     let stamp = chrono::Utc::now().format("%Y%m%dT%H%M%SZ").to_string();
     let journal_dir = Path::new(dir);
     let engine_dir = journal_dir.join("engine");
     let journal_dir = if kind == "engine" {
-        // A Claude pin starts the engine unit with the same request ID.
-        // Keep both journals, including the first acknowledgement.
         std::fs::create_dir_all(&engine_dir)?;
         File::open(journal_dir)?.sync_all()?;
         &engine_dir
@@ -214,17 +186,11 @@ pub fn run(args: &[String]) -> Result<()> {
         journal_dir
     };
     let mut run = Run {
-        candidate: candidate::Guard::from_header(&header),
         host: StepHost::new(Script(script.into()), site.lockfile.clone().into()),
         journal: create_journal(journal_dir, &header, &stamp)?,
         workspaces: site.workspaces.clone().into(),
         workspace_lock: None,
         site_lock: None,
-        check_only: match (kind.as_str(), mode.as_str()) {
-            ("claude-code", "check") => true,
-            (_, "update") => false,
-            _ => bail!("unknown maintenance mode"),
-        },
     };
     match header {
         Header::Engine { id, request, site, url } => run.execute(
@@ -250,16 +216,17 @@ pub fn run(args: &[String]) -> Result<()> {
                 })
             })
         }
-        Header::ClaudeCode {
-            id, request, site, ..
-        } => run.execute(claude::Pin::new(request, site), |m| {
-            json!({
-                "id": id,
-                "from": m.from(),
-                "to": m.to(),
-                "commit": m.commit().unwrap_or_default(),
+        Header::Tools { id, request, site } => {
+            run.execute(tools::ToolsUpdate::new(request, site), |m| {
+                json!({
+                    "id": id,
+                    "what": m.what(),
+                    "tools": m.tools(),
+                    "commit": m.commit().unwrap_or_default(),
+                    "rolledBack": m.rolled_back(),
+                })
             })
-        }),
+        }
         _ => unreachable!(),
     }
 }

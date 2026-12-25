@@ -16,12 +16,13 @@ pub(crate) enum Asked {
     ProviderPower,
     RunnerStart,
     RunnerStop,
+    ToolUpdate,
     Integration,
 }
 
 impl Asked {
     /// In the enum's order; the test holds it to every variant.
-    pub(crate) const ALL: [Asked; 9] = [
+    pub(crate) const ALL: [Asked; 10] = [
         Asked::Rotate,
         Asked::Command,
         Asked::ClaudeSession,
@@ -30,6 +31,7 @@ impl Asked {
         Asked::ProviderPower,
         Asked::RunnerStart,
         Asked::RunnerStop,
+        Asked::ToolUpdate,
         Asked::Integration,
     ];
 
@@ -44,6 +46,7 @@ impl Asked {
             Asked::ProviderPower => name::PROVIDER_POWER,
             Asked::RunnerStart => name::RUNNER_START,
             Asked::RunnerStop => name::RUNNER_STOP,
+            Asked::ToolUpdate => name::TOOL_UPDATE,
             Asked::Integration => name::INTEGRATION,
         }
     }

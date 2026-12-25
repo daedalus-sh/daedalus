@@ -117,9 +117,11 @@ fn behind(pending: &Value, games: &Value, own: Option<&Ownership>) -> Vec<String
     if ahead {
         names.push("Daedalus".into());
     }
-    if pending["claudeCode"]["behind"].as_u64() > Some(0) {
-        names.push("Claude Code".into());
-    }
+    names.extend(
+        list(&pending["tools"])
+            .iter()
+            .filter_map(|t| t["name"].as_str().map(str::to_owned)),
+    );
     for (id, game) in games.as_object().into_iter().flatten() {
         if !list(&game["moves"]).is_empty() {
             names.push(service(id).unwrap_or_else(|| id.clone()));
@@ -286,13 +288,13 @@ mod tests {
     fn what_is_behind_is_read_from_every_list() {
         let pending = json!({"images": [{"container": "unheard-of", "updatable": true},
             {"container": "fixed", "updatable": false}],
-            "engine": {"verdict": "current"}, "claudeCode": {"behind": 2}});
+            "engine": {"verdict": "current"}, "tools": [{"id": "claude-code", "name": "Claude Code"}]});
         let games = json!({"game": {"moves": [{}]}, "still": {"moves": []}});
         assert_eq!(
             behind(&pending, &games, Some(&ownership())),
             ["Claude Code", "game", "unheard-of"]
         );
-        let ahead = json!({"engine": {"verdict": "unpinned"}, "claudeCode": null});
+        let ahead = json!({"engine": {"verdict": "unpinned"}, "tools": null});
         assert_eq!(behind(&ahead, &Value::Null, None), ["Daedalus"]);
     }
 

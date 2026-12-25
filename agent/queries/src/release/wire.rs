@@ -45,6 +45,10 @@ pub enum Request {
     /// nothing else. The reply is a [`PlayerLookup`]; none when Mojang did
     /// not answer.
     Player(PlayerQuery),
+    /// The newest version of every tool there is a file for
+    /// (`agent/tools/files`), by its id; one whose maker did not answer is
+    /// missing. No parameter: the files name the addresses.
+    Tools,
 }
 
 /// The name to look up: Mojang's rule for a Java name, 1 to 16 letters,

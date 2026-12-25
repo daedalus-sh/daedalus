@@ -101,7 +101,12 @@ pub enum Asked {
     },
     /// One of its apps is open to the home network, or not.
     AppNetwork(NetworkParams),
-    UpdateClaude,
+    /// Which file a tool is here; none forgets the one picked.
+    PickTool {
+        tool: String,
+        #[serde(default)]
+        file: Option<std::path::PathBuf>,
+    },
     RestartClaude,
     Prefs {
         change: prefs::Change,
@@ -171,7 +176,11 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
             return switch(&LocalRequest::AllowSet(AllowParams { entry, on }));
         }
         Asked::AppNetwork(p) => return switch(&LocalRequest::FrontNetwork(p)),
-        Asked::UpdateClaude => app.ask(Ask::UpdateClaude),
+        // The person's own file, in the person's own process.
+        Asked::PickTool { tool, file } => {
+            use daedalus_agent::tools;
+            return tools::pick(&tools::root(), &tool, file.as_deref()).map(|()| None);
+        }
         Asked::RestartClaude => app.ask(Ask::RestartClaude),
         Asked::Prefs { change } => crate::set_prefs(handle, app, &change)?,
         Asked::OpenLogs => os::open(&logs().to_string_lossy()),

@@ -1,5 +1,5 @@
-//! The Updates page's twelve operations (area 6.7, wave 6.7.7): the four
-//! verb statuses, the image, engine, Claude Code and version updates, the
+//! The Updates page's operations (area 6.7, wave 6.7.7): the four
+//! verb statuses, the image, engine and version updates, the
 //! queue's three edits and the box's restart, as the browser calls them
 //! (`server/updates.ts`, `versions.ts`, `claude.ts`, `host.ts`).
 //!
@@ -15,13 +15,13 @@
 use super::super::{
     machine_writes::GRANT,
     machines,
-    operations::{read_bounded, Context, OpError, Reply},
+    operations::{Context, OpError, Reply},
     reports::{self, J},
 };
 use super::{
     status,
     tools::{obj, s},
-    writes::{self, Flow, Item, PinRun},
+    writes::{self, Flow, Item},
 };
 use crate::api::wire::{ApiRequest, RootRun};
 use serde_json::{value::RawValue, Value};
@@ -29,12 +29,12 @@ use std::{future::Future, pin::Pin};
 
 type Entry<'a> = Pin<Box<dyn Future<Output = Reply> + Send + 'a>>;
 
-fn reply(value: &J) -> Reply {
+pub(in crate::service::web) fn reply(value: &J) -> Reply {
     RawValue::from_string(reports::stringify(Some(value))).map_err(|_| OpError::Failed)
 }
 
 /// A flow's outcome as `defineFlow` returns it to the browser.
-fn outcome(flow: Flow) -> Result<J, OpError> {
+pub(in crate::service::web) fn outcome(flow: Flow) -> Result<J, OpError> {
     match flow {
         Flow::Value(J::Obj(fields)) => {
             let mut out = vec![("ok".encode_utf16().collect(), J::Bool(true))];
@@ -63,7 +63,7 @@ fn queue(flow: Flow) -> Result<J, OpError> {
 }
 
 /// The write's actor, with the `[audit]` line.
-fn writer(id: &str) -> Result<String, OpError> {
+pub(in crate::service::web) fn writer(id: &str) -> Result<String, OpError> {
     let actor = GRANT
         .try_with(|g| g.actor.clone())
         .ok()
@@ -87,8 +87,8 @@ pub(in crate::service::web) fn image_status_entry(_: &Context, _: Value) -> Entr
 pub(in crate::service::web) fn engine_status_entry(_: &Context, _: Value) -> Entry<'_> {
     Box::pin(status_reply(status::ENGINE))
 }
-pub(in crate::service::web) fn claude_status_entry(_: &Context, _: Value) -> Entry<'_> {
-    Box::pin(status_reply(status::CLAUDE))
+pub(in crate::service::web) fn tools_status_entry(_: &Context, _: Value) -> Entry<'_> {
+    Box::pin(status_reply(status::TOOLS))
 }
 pub(in crate::service::web) fn version_status_entry(_: &Context, _: Value) -> Entry<'_> {
     Box::pin(status_reply(status::VERSION))
@@ -201,12 +201,12 @@ pub(in crate::service::web) fn queue_clear_entry(ctx: &Context, v: Value) -> Ent
     })
 }
 
-// ── the engine and Claude Code pins ─────────────────────────────────────────
+// ── the engine ─────────────────────────────────────────
 
 pub(in crate::service::web) fn engine_update_entry(_: &Context, _: Value) -> Entry<'_> {
     Box::pin(async move {
         let actor = writer("engine.update")?;
-        reply(&outcome(writes::pin_flow(PinRun::Engine, actor).await?)?)
+        reply(&outcome(writes::engine_flow(actor).await?)?)
     })
 }
 /// `updates.check`: the daily look for newer versions, now. It takes minutes, so
@@ -238,33 +238,8 @@ fn check_answer(answer: Result<Box<RawValue>, crate::ipc::rpc::ApiError>) -> J {
         }
     }
 }
-pub(in crate::service::web) fn claude_code_update_entry(_: &Context, _: Value) -> Entry<'_> {
-    Box::pin(async move {
-        let actor = writer("claude_code.update")?;
-        reply(&outcome(
-            writes::pin_flow(PinRun::ClaudeCode, actor).await?,
-        )?)
-    })
-}
-
 // ── version.update (requestVersionUpdateFn) ─────────────────────────────────
 
-/// What a T3 Code Update sends, held to the offer the host published:
-/// `confirmedT3Pin` against the status file read now.
-async fn t3_pin(values: &[(String, String)]) -> Result<Option<Vec<(String, String)>>, OpError> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_err(|_| OpError::Failed)?
-        .as_millis() as f64;
-    let bytes = match std::env::var_os("DAEDALUS_T3CODE_STATUS_FILE")
-        .map(std::path::PathBuf::from)
-        .filter(|p| p.is_absolute())
-    {
-        Some(path) => read_bounded(&path, reports::MAX_FILE).await,
-        None => None,
-    };
-    Ok(reports::t3::confirmed_pin(bytes.as_deref(), now, values))
-}
 pub(in crate::service::web) fn version_update_entry(_: &Context, v: Value) -> Entry<'_> {
     Box::pin(async move {
         // `{ target: str, values: stringMapField }`.
@@ -283,19 +258,6 @@ pub(in crate::service::web) fn version_update_entry(_: &Context, v: Value) -> En
             .collect::<Option<_>>()
             .ok_or(OpError::Invalid)?;
         let actor = writer("version.update")?;
-        let values = if target == "t3code" {
-            match t3_pin(&values).await? {
-                Some(values) => values,
-                None => {
-                    return reply(&refusal(
-                        "refused",
-                        "Refresh the T3 Code release before updating.",
-                    ))
-                }
-            }
-        } else {
-            values
-        };
         reply(&outcome(
             writes::version_flow(&target, &values, &actor).await?,
         )?)

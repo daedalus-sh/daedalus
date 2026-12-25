@@ -49,6 +49,9 @@ fn export_all(cfg: &Config) -> Result<(), ts_rs::ExportError> {
     RootRunOk::export_all(cfg)?;
     RootFollowOk::export_all(cfg)?;
     SantreeStatus::export_all(cfg)?;
+    HomeTools::export_all(cfg)?;
+    ToolCopyAsked::export_all(cfg)?;
+    ToolCopyUpdate::export_all(cfg)?;
     ActionOutcome::export_all(cfg)?;
     NodesFileWritten::export_all(cfg)?;
     MachineRows::export_all(cfg)?;

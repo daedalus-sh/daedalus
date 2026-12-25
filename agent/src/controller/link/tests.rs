@@ -643,17 +643,7 @@ fn commands_are_delivered_with_an_ack_or_queued() {
     let answer = shared
         .claude
         .take_report(Report::default(), &shared.settings.policy());
-    assert!(answer.restart && !answer.update);
-    assert!(ctl
-        .registry
-        .command(&nid.node_id(), Command::ClaudeUpdate)
-        .is_ok());
-    assert!(
-        shared
-            .claude
-            .take_report(Report::default(), &shared.settings.policy())
-            .update
-    );
+    assert!(answer.restart);
     node.stop();
 
     // A pending machine is not approved: nothing to deliver to.
@@ -2725,8 +2715,7 @@ fn every_request() -> Vec<(Asked, serde_json::Value)> {
     // A new command does not compile here until it follows another.
     let after = |c: Option<Command>| match c {
         None => Some(Command::CheckUpdate),
-        Some(Command::CheckUpdate) => Some(Command::ClaudeUpdate),
-        Some(Command::ClaudeUpdate) => Some(Command::ClaudeRestart),
+        Some(Command::CheckUpdate) => Some(Command::ClaudeRestart),
         Some(Command::ClaudeRestart) => None,
     };
     let mut out = vec![];
@@ -2830,3 +2819,50 @@ mod grants;
 #[cfg(target_os = "linux")]
 #[cfg(not(windows))]
 mod meeting;
+
+#[test]
+fn a_computer_that_slept_through_a_change_of_the_tools_gets_it_when_it_wakes() {
+    use crate::controller::tools::tests::list;
+    let ctl = controller(fast());
+    let nid = id(77);
+    let me = nid.node_id();
+    approve(&ctl.registry, &nid, Default::default());
+    let wake = || {
+        spawn_node(
+            target(&ctl, pin_of(&ctl.id)),
+            nid.clone(),
+            node_shared(),
+            "tools",
+        )
+    };
+    let versions = |n: &Node| {
+        let lines = n.shared.settings.policy().tools?;
+        Some(lines.into_iter().map(|w| w.version).collect::<Vec<_>>())
+    };
+    let node = wake();
+    wait_for("the link", 5, || {
+        summary(&ctl, &nid).is_some_and(|s| s.connected && s.status.is_some())
+    });
+    // A home without a list, or an older one, says nothing of them.
+    assert_eq!(versions(&node), None);
+    ctl.registry.set_tools(Some(list("1.0.0", &[&me])));
+    wait_for("its lines", 5, || {
+        versions(&node) == Some(vec!["1.0.0".into()])
+    });
+    node.stop();
+    wait_for("the disconnect", 5, || {
+        summary(&ctl, &nid).is_some_and(|s| !s.connected)
+    });
+    let reach = || ctl.registry.tools_reports()[0].state;
+    assert_eq!(reach(), crate::api::wire::ToolsReach::Away);
+
+    ctl.registry.set_tools(Some(list("2.0.0", &[&me])));
+    let node = wake();
+    wait_for("the change it slept through", 5, || {
+        versions(&node) == Some(vec!["2.0.0".into()])
+    });
+    // Off the list, it is told so.
+    ctl.registry.set_tools(Some(list("2.0.0", &["home"])));
+    wait_for("an empty list", 5, || versions(&node) == Some(vec![]));
+    node.stop();
+}

@@ -94,6 +94,10 @@ api_methods! {
     "root.run" => RootRun(RootRun): RootRunOk,
     "root.follow" => RootFollow(RootFollow): RootFollowOk,
     "santree.status" => SantreeStatus: SantreeStatus,
+    /// The home's list of tools, and how they stand on every computer.
+    "tools.list" => ToolsList: HomeTools,
+    /// A copy found on a computer, updated by the installer that brought it.
+    "tools.update_copy" => ToolsUpdateCopy(ToolCopyUpdate): ToolCopyAsked,
 }
 
 /// An event, handed to whoever in the controller subscribed (ipc/rpc.rs
@@ -1221,6 +1225,82 @@ pub struct RootFollowOk {
 
 // ── the session host (session_host.rs) ──────────────────────────────────────
 
+/// `tools.list`'s answer.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HomeTools {
+    /// Why the list does not read.
+    pub problem: Option<String>,
+    /// Every tool there is a file for, on the list or not.
+    pub tools: Vec<HomeTool>,
+    /// The home first.
+    pub computers: Vec<ToolComputer>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct HomeTool {
+    pub id: String,
+    pub name: String,
+    pub command: String,
+    pub notes: String,
+    /// The systems its maker builds it for.
+    pub systems: Vec<String>,
+    /// The version every computer is to have; null while it is on no list.
+    pub version: Option<String>,
+    pub before: Option<String>,
+    /// The computers that are to have it, by id; true where a person handed
+    /// over the copy that was there.
+    pub computers: std::collections::BTreeMap<String, bool>,
+}
+
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ToolComputer {
+    /// `home`, or the machine's.
+    pub id: String,
+    pub name: String,
+    pub os: Option<String>,
+    pub state: ToolsReach,
+    /// What it last reported; of one that sleeps, how it was then.
+    pub report: Option<crate::tools::ToolsReport>,
+}
+
+/// Whether the home can look after a computer's tools.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ToolsReach {
+    Here,
+    /// Not connected: it follows when it is back.
+    Away,
+    /// Its switch for the tools is off, at the computer.
+    Off,
+    /// Its agent is from before the list.
+    Old,
+    /// Nobody is signed in there: the tools are a person's.
+    Nobody,
+}
+
+/// `tools.update_copy`'s parameters: the computer (`home`, or its id), the tool
+/// and the copy's path as that computer reported it.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ToolCopyUpdate {
+    pub computer: String,
+    pub tool: String,
+    pub path: String,
+}
+
+/// The computer took it; how it went is in its report's `updates`, under
+/// `request`.
+#[cfg_attr(test, derive(ts_rs::TS))]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ToolCopyAsked {
+    pub request: String,
+}
+
 /// `santree.status`'s answer: the session host as its status file tells it,
 /// and the allow-list the controller keeps for it.
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -1437,7 +1517,7 @@ pub(crate) mod tests {
                 r#""os":{"os":"linux","name":"NixOS","version":"25.11","arch":"x86_64","cpu":"AMD Ryzen 7","memory_bytes":64},"#,
                 r#""uptime_secs":5,"os_uptime_secs":100,"booted_at":"2026-09-27T10:00:00Z","#,
                 r#""role":{"settings":true,"link":false,"self_update":false,"keep_awake":false,"#,
-                r#""installer":false,"session":true,"session_in_service":true,"claude_update":false,"#,
+                r#""installer":false,"session":true,"session_in_service":true,"#,
                 r#""tray":false,"metrics_page":true,"node_listener":true},"#,
                 r#""telemetry":"minimal","capabilities":["claude.remote_control","telemetry.minimal","nodes"],"#,
                 r#""controller":{"public_key":"abababababababababababababababababababababababababababababababab","#,
@@ -1738,7 +1818,7 @@ pub(crate) mod tests {
             wire(&live),
             concat!(
                 r#"{"reporting":true,"wanted":true,"report":{"#,
-                r#""path":null,"install_method":null,"cli_version":null,"last_update":null,"#,
+                r#""path":null,"cli_version":null,"#,
                 r#""state":"running","detail":null,"pid":4242,"started_at":null,"restarts":0,"#,
                 r#""last_exit":null,"#,
                 r#""server":{"version":null,"environment_id":null,"spawn_mode":null,"max_sessions":null},"#,

@@ -232,19 +232,37 @@ pub(super) fn pidinfo<T>(pid: u32, flavor: libc::c_int) -> Option<T> {
     }
 }
 
-/// Every process's parent, from libproc (no `ps`): pid → ppid.
-pub fn process_table() -> std::collections::HashMap<u32, u32> {
+/// Every process's pid, from libproc (no `ps`).
+fn all_pids() -> Vec<libc::c_int> {
     // SAFETY: a null buffer asks for the count; the second call fills at
     // most the buffer's size and says how many it wrote.
-    let pids = unsafe {
+    unsafe {
         let n = libc::proc_listallpids(std::ptr::null_mut(), 0);
         let mut pids = vec![0 as libc::c_int; usize::try_from(n).unwrap_or(0) + 64];
         let bytes = libc::c_int::try_from(std::mem::size_of_val(pids.as_slice())).unwrap_or(0);
         let got = libc::proc_listallpids(pids.as_mut_ptr().cast(), bytes);
         pids.truncate(usize::try_from(got).unwrap_or(0));
         pids
-    };
-    pids.into_iter()
+    }
+}
+
+/// Whether a program started from below `dir` still runs.
+pub fn runs_from(dir: &std::path::Path) -> bool {
+    use std::os::unix::ffi::OsStrExt;
+    let dir = std::fs::canonicalize(dir).unwrap_or_else(|_| dir.to_path_buf());
+    all_pids().into_iter().any(|p| {
+        let mut buf = [0u8; 4096];
+        // SAFETY: at most the buffer's size is written, and it says how much.
+        let n = unsafe { libc::proc_pidpath(p, buf.as_mut_ptr().cast(), 4096) };
+        let n = usize::try_from(n).unwrap_or(0);
+        n > 0 && std::path::Path::new(std::ffi::OsStr::from_bytes(&buf[..n])).starts_with(&dir)
+    })
+}
+
+/// Every process's parent: pid → ppid.
+pub fn process_table() -> std::collections::HashMap<u32, u32> {
+    all_pids()
+        .into_iter()
         .filter_map(|p| u32::try_from(p).ok().filter(|p| *p > 0))
         .filter_map(|p| {
             pidinfo::<libc::proc_bsdinfo>(p, libc::PROC_PIDTBSDINFO).map(|i| (p, i.pbi_ppid))

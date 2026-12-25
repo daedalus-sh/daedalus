@@ -319,18 +319,22 @@ impl Spot {
                 }
                 let _ = fs::remove_dir(&dir);
             }
-            let _ = fs::remove_file(aside.join(DONE));
-            let _ = fs::remove_dir(aside);
         }
+        let aside = self.aside(tool);
+        let _ = fs::remove_file(aside.join(DONE));
+        let _ = fs::remove_dir(aside);
         self.tidy(tool, busy);
         Ok(())
     }
 
-    /// Whether anything of ours is left of a tool.
+    /// Whether anything of ours is left of a tool, or a copy to give back. One
+    /// set aside whose place another took since is neither: it stays where it is.
     pub fn holds(&self, tool: &Tool) -> bool {
-        matches!(self.stands(tool), Stands::Ours { .. })
+        let stands = self.stands(tool);
+        matches!(stands, Stands::Ours { .. })
             || self.root.join(&tool.id).exists()
-            || self.aside(tool).exists()
+            || self.handed_over(tool)
+            || (stands == Stands::Nothing && !self.asides(tool).is_empty())
     }
 
     /// Away with what a cut or an older version left: every version but the

@@ -309,9 +309,12 @@ const HANDLERS: &[(&str, Handler)] = &[
         super::mcp::browser::engine_status_entry,
     ),
     (
-        "claude.claude_code_update_status",
-        super::mcp::browser::claude_status_entry,
+        "tools.update_status",
+        super::mcp::browser::tools_status_entry,
     ),
+    ("tools.page", super::tools::page_entry),
+    ("tools.change", super::tools::change_entry),
+    ("tools.update_copy", super::tools::copy_entry),
     (
         "versions.version_update_status",
         super::mcp::browser::version_status_entry,
@@ -328,10 +331,6 @@ const HANDLERS: &[(&str, Handler)] = &[
     ),
     ("engine.update", super::mcp::browser::engine_update_entry),
     ("updates.check", super::mcp::browser::check_entry),
-    (
-        "claude_code.update",
-        super::mcp::browser::claude_code_update_entry,
-    ),
     ("version.update", super::mcp::browser::version_update_entry),
     ("host.request_reboot", super::mcp::browser::reboot_entry),
     ("communications.bridge_report", bridge_report_entry),

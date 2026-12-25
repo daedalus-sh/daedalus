@@ -53,6 +53,7 @@ pub mod integrations;
 pub mod link;
 pub mod meeting;
 pub mod telemetry;
+pub mod tools;
 
 // The machine underneath: its OS (os/), processes, network and keys.
 pub mod discover;

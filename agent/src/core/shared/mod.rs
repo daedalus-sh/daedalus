@@ -91,6 +91,8 @@ pub struct Shared {
     pub state: Arc<StateStore>,
     pub settings: Arc<SettingsBook>,
     pub claude: Arc<ClaudeHub>,
+    /// The tools on this machine (tools/).
+    pub tools: Arc<crate::tools::ToolsHub>,
     pub telemetry: Arc<TelemetryHub>,
     pub providers: Arc<ProvidersHub>,
     /// The GitHub Actions runners on this machine (node/runners/).
@@ -130,6 +132,7 @@ impl Shared {
             state: Arc::new(StateStore::new(state)),
             settings: Arc::new(SettingsBook::new(policy, stop.clone())),
             claude: Arc::default(),
+            tools: Arc::default(),
             telemetry: Arc::default(),
             providers: Arc::default(),
             runners: Arc::default(),

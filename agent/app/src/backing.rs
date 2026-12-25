@@ -20,7 +20,6 @@ pub enum Ask {
     /// Install this release, which the menu showed as ready.
     Update(String),
     RestartClaude,
-    UpdateClaude,
     /// A switch, and the value asked for.
     Set(Key, bool),
 }
@@ -109,10 +108,6 @@ fn answer(backing: &mut dyn Backing, a: Ask) {
             backing.poll_now();
         }
         Ask::RestartClaude => backing.restart_claude(),
-        Ask::UpdateClaude => {
-            let _ = call::<String>(&LocalRequest::ClaudeUpdate);
-            backing.poll_now();
-        }
         Ask::Set(key, value) => {
             let said = call::<SetAnswer>(&LocalRequest::SettingsSet(SetParams { key, value }));
             // santree ON is confirmed by an admin on a page of the box.

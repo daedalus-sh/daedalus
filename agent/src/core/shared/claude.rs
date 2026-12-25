@@ -28,10 +28,6 @@ struct Live {
     /// aside): what the link compares to push on change (node/link.rs).
     report_generation: u64,
     /// Raised by the controller's command or the local socket's
-    /// `claude.update`; the session takes it with its next report. Separate
-    /// from the restart below (claude/mod.rs says why).
-    update_requested: bool,
-    /// Raised by the controller's command or the local socket's
     /// `claude.restart`; the session takes it with its next report.
     restart_requested: bool,
     /// Verb requests for the sessions (claude/sessions/), accepted by the
@@ -57,7 +53,7 @@ impl ClaudeHub {
     /// The session's report; answers with `policy`'s word and takes the
     /// pending instructions. `mem::take` on each, so an instruction is
     /// handed out exactly once — a session that reports every five seconds
-    /// must not be told to update five seconds later all over again.
+    /// must not be told to restart five seconds later all over again.
     pub fn take_report(&self, r: Report, policy: &Policy) -> ReportAnswer {
         let mut l = self.0.lock_ok();
         // The clock aside: the previous report is replaced just below.
@@ -74,7 +70,6 @@ impl ClaudeHub {
         l.report = Some((r, Instant::now()));
         ReportAnswer {
             wanted: policy.claude_remote_control,
-            update: std::mem::take(&mut l.update_requested),
             restart: std::mem::take(&mut l.restart_requested),
             workdir: policy.claude_workdir.clone(),
             sessions: std::mem::take(&mut l.sessions),
@@ -100,27 +95,21 @@ impl ClaudeHub {
     }
 
     /// The status page's view of the session: its summary while fresh,
-    /// whether it reports, when it last did, and the two instructions
-    /// waiting.
+    /// whether it reports, when it last did, and the restart waiting.
     pub fn view(&self) -> View {
         let l = self.0.lock_ok();
         View {
             summary: l.fresh().map(Report::summary),
             last_report: l.report.as_ref().map(|(r, _)| r.reported_at.clone()),
-            update_requested: l.update_requested,
             restart_requested: l.restart_requested,
         }
     }
 
-    /// Whether an update, a restart or a session verb waits for the
+    /// Whether a restart or a session verb waits for the
     /// session's next report.
     pub fn instruction_waiting(&self) -> bool {
         let l = self.0.lock_ok();
-        l.update_requested || l.restart_requested || !l.sessions.is_empty()
-    }
-
-    pub fn request_update(&self) {
-        self.0.lock_ok().update_requested = true;
+        l.restart_requested || !l.sessions.is_empty()
     }
 
     pub fn request_restart(&self) {
@@ -182,6 +171,5 @@ impl ClaudeHub {
 pub struct View {
     pub summary: Option<crate::claude::Summary>,
     pub last_report: Option<String>,
-    pub update_requested: bool,
     pub restart_requested: bool,
 }

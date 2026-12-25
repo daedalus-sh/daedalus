@@ -256,7 +256,6 @@ impl Machine for EngineUpdate {
             },
             Stage::Build => Effect::Build,
             Stage::Commit => Effect::Commit {
-                repo: crate::Repo::Config,
                 paths: vec!["flake.lock".into()],
                 message: self.message(),
             },
@@ -270,10 +269,7 @@ impl Machine for EngineUpdate {
                 from: self.from.clone(),
                 probes: PROBES,
             }),
-            Stage::Push(_) => Effect::Push {
-                repo: crate::Repo::Config,
-                branch: None,
-            },
+            Stage::Push(_) => Effect::Push,
             Stage::Restore(_) => Effect::RestoreLock,
         })
     }

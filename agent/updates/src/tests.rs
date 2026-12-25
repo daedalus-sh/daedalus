@@ -4,11 +4,11 @@
 //! at every step of it (and a second one in each compensation that follows),
 //! with the outcome and the steps after it; then the answer lost at every
 //! step, which interrupts the run: nothing more is asked for.
-use crate::claude::{self, Pin as ClaudePin};
 use crate::engine::{self, EngineUpdate, Watchdog};
 use crate::fake::{name, Fake, Script};
 use crate::image::{self, ImageUpdate, Target};
 use crate::policy::{Pin, PinnedIn, Pins, Site};
+use crate::tools::{self, ToolsUpdate};
 use crate::version::{self, VersionUpdate};
 use crate::*;
 use std::collections::BTreeMap;
@@ -75,23 +75,12 @@ fn locked(log: &[Effect]) {
             | Switch { .. }
             | SwitchBack
             | Watchdog(_)
-            | Commit {
-                repo: Repo::Config, ..
+            | PublishToolsList { .. }
+            | Commit { .. }
+            | Push => assert!(rebuild, "{e:?} without the rebuild lock"),
+            FetchClone { .. } | FastForward { .. } => {
+                assert!(workspace, "{e:?} without the workspace lock")
             }
-            | Push {
-                repo: Repo::Config, ..
-            } => assert!(rebuild, "{e:?} without the rebuild lock"),
-            FetchClone { .. }
-            | FastForward { .. }
-            | WriteManifest
-            | RestoreManifest
-            | UndoCommit { .. }
-            | Commit {
-                repo: Repo::Engine, ..
-            }
-            | Push {
-                repo: Repo::Engine, ..
-            } => assert!(workspace, "{e:?} without the workspace lock"),
             _ => {}
         }
     }
@@ -111,9 +100,6 @@ const COMPENSATIONS: &[&str] = &[
     "stop-container",
     "zfs-rollback",
     "restore-lock",
-    "restore-manifest",
-    "head-is",
-    "undo-commit",
 ];
 
 type Expect = dyn Fn(&str, usize, &Reply) -> (&'static str, Vec<&'static str>);
@@ -640,15 +626,14 @@ fn flow_check_and_ceremony_are_the_apps() {
 
 fn ere_digits(pattern: &str, value: &str) -> bool {
     assert_eq!(pattern, "[0-9]+\\.[0-9]+\\.[0-9]+");
-    policy::release_version(value)
+    let parts: Vec<_> = value.split('.').collect();
+    parts.len() == 3 && parts.iter().all(|p| p.parse::<u32>().is_ok())
 }
 
 fn version_pins(dataset: bool, verify: bool) -> BTreeMap<String, version::Pin> {
     BTreeMap::from([(
         "factorio".to_string(),
         version::Pin {
-            candidate: None,
-            stop_for_rollback: true,
             container: "factorio".into(),
             dataset: dataset.then(|| "tank/factorio".into()),
             fields: BTreeMap::from([(
@@ -837,7 +822,6 @@ fn version_plan_and_refusals() {
     assert_eq!(
         at("commit"),
         Effect::Commit {
-            repo: Repo::Config,
             paths: vec!["/srv/config/modules/factorio/factorio.nix".into()],
             message: vec![
                 "versions: factorio: version 2.0.72 → 2.0.73".into(),
@@ -918,38 +902,10 @@ fn engine_script() -> Script {
             lock_changed: true,
             release: None,
         }),
-        Effect::Commit {
-            repo: Repo::Config, ..
-        } => Reply::Sha("1234567".into()),
+        Effect::Commit { .. } => Reply::Sha("1234567".into()),
         Effect::RebootCheck => Reply::Reboot(None),
         Effect::Watchdog(_) => Reply::Watch(engine::Report::Healthy),
         Effect::Probe { .. } => Reply::Text("200".into()),
-        // The Claude Code pin's half.
-        Effect::InspectClaude => Reply::Claude(claude::Facts {
-            node: Some(claude::InputNode {
-                kind: "git".into(),
-                url: "file:///srv/projects/daedalus".into(),
-                reference: None,
-            }),
-            clone_is_git: true,
-            manifest: Some(claude::Manifest {
-                version: "2.1.89".into(),
-                binary: "claude.zst".into(),
-            }),
-            branch: "main".into(),
-            manifest_clean: true,
-        }),
-        Effect::LatestRelease => Reply::Text("2.1.90\n".into()),
-        Effect::FetchManifest { .. } => Reply::Release(claude::Release {
-            version: "2.1.90".into(),
-            binary: "claude.zst".into(),
-        }),
-        Effect::KeyFingerprints => Reply::List(vec!["0000".into(), claude::RELEASE_FPR.into()]),
-        Effect::ReadManifestVersion => Reply::Text("2.1.89".into()),
-        Effect::Commit {
-            repo: Repo::Engine, ..
-        } => Reply::Sha("f".repeat(40)),
-        Effect::HeadIs { .. } => Reply::Flag(true),
         _ => Reply::Ok,
     })
 }
@@ -984,26 +940,6 @@ fn engine_failures(e: &Effect) -> Vec<Reply> {
                 ..engine_facts()
             }),
         ],
-        // Pin half.
-        Effect::LatestRelease => vec![
-            err(),
-            Reply::Text("garbage".into()),
-            Reply::Text("2.1.89".into()),
-        ],
-        Effect::FetchManifest { .. } => vec![
-            err(),
-            Reply::Release(claude::Release {
-                version: "2.1.90".into(),
-                binary: "claude".into(),
-            }),
-            Reply::Release(claude::Release {
-                version: "2.1.91".into(),
-                binary: "claude.zst".into(),
-            }),
-        ],
-        Effect::KeyFingerprints => vec![Reply::List(vec!["0000".into()])],
-        Effect::ReadManifestVersion => vec![Reply::Text("2.1.95".into())],
-        Effect::InspectClaude => vec![err()],
         _ => vec![err()],
     }
 }
@@ -1125,7 +1061,6 @@ fn engine_plan_and_refusals() {
     assert_eq!(
         f.log[10],
         Effect::Commit {
-            repo: Repo::Config,
             paths: vec!["flake.lock".into()],
             message: vec![
                 "engine: daedalus aaaaaaa → bbbbbbb".into(),
@@ -1300,121 +1235,230 @@ fn watchdog_matrix() {
     assert_eq!(f.names()[121..], ["revert", "switch-back"]);
 }
 
-// ── Claude Code ───────────────────────────────────────────────────────────
+// ── the list of tools ─────────────────────────────────────────────────────
 
-fn claude_make() -> ClaudePin {
-    ClaudePin::new(
-        claude::Request {
+const LAPTOP: &str = "00112233445566aa";
+
+/// GitHub's page about Codex `v`, with one build.
+fn codex_page(v: &str) -> String {
+    serde_json::json!({
+        "tag_name": format!("rust-v{v}"),
+        "assets": [{
+            "name": daedalus_tools::find("codex").unwrap().builds["linux-x64"].name(v),
+            "digest": format!("sha256:{}", "ab".repeat(32)),
+            "size": 7,
+        }],
+    })
+    .to_string()
+}
+
+/// Claude Code's page: its maker signs it.
+fn claude_page(v: &str) -> String {
+    let build = &daedalus_tools::find("claude-code").unwrap().builds["linux-x64"];
+    let url = build.url(v);
+    serde_json::json!({
+        "version": v,
+        "platforms": { build.name(v): {
+            "binary": url.rsplit('/').next().unwrap(),
+            "checksum": "cd".repeat(32),
+            "size": 9,
+        }},
+    })
+    .to_string()
+}
+
+/// Codex 1.0.0 on `computers`, Claude Code 2.0.0 on the home.
+fn tools_list(computers: &[&str]) -> String {
+    use daedalus_tools::{find, list::*, maker::builds};
+    let release = |id: &str, v: &str, page: String| Release {
+        version: v.into(),
+        builds: builds(find(id).unwrap(), v, page.as_bytes()).unwrap(),
+    };
+    let entry = |now, on: &[&str]| Entry {
+        now,
+        before: None,
+        computers: on.iter().map(|c| (c.to_string(), Mode::Install)).collect(),
+    };
+    let codex = release("codex", "1.0.0", codex_page("1.0.0"));
+    let claude = release("claude-code", "2.0.0", claude_page("2.0.0"));
+    let list = List {
+        tools: BTreeMap::from([
+            ("codex".into(), entry(codex, computers)),
+            ("claude-code".into(), entry(claude, &[HOME])),
+        ]),
+        ..Default::default()
+    };
+    String::from_utf8(list.write()).unwrap()
+}
+
+fn tools_script(computers: &'static [&'static str]) -> Script {
+    Box::new(move |e| match e {
+        Effect::ReadToolsList => Reply::Text(tools_list(computers)),
+        Effect::FetchPage { url, .. } => Reply::Text(if url.contains("codex") {
+            codex_page("1.1.0")
+        } else {
+            claude_page("2.1.0")
+        }),
+        Effect::Commit { .. } => Reply::Sha("abc1234".into()),
+        Effect::RebootCheck => Reply::Reboot(None),
+        Effect::VerifyTools { .. } => Reply::List(vec![]),
+        _ => Reply::Ok,
+    })
+}
+
+fn tools_make(to: &[(&str, &str)]) -> ToolsUpdate {
+    let tools = to
+        .iter()
+        .map(|(id, v)| (id.to_string(), v.to_string()))
+        .collect();
+    ToolsUpdate::new(
+        tools::Request {
+            change: daedalus_tools::list::Change::Update { tools },
             actor: "alice".into(),
         },
         site(),
     )
 }
 
-const PIN_PLAN: &[&str] = &[
-    "inspect-claude",
-    "latest-release",
-    "fetch-manifest",
-    "fetch-signature",
-    "fetch-key",
-    "import-key",
-    "key-fingerprints",
-    "verify-signature",
-    "acquire-workspace-lock",
-    "fetch-clone",
-    "ahead",
-    "fast-forward",
-    "read-manifest-version",
-    "write-manifest",
-    "commit",
-    "push",
-];
+fn tools_failures(e: &Effect) -> Vec<Reply> {
+    match e {
+        Effect::ReadToolsList => vec![err(), Reply::Text("{".into())],
+        // No answer, another version's page, no page at all, and one whose
+        // fingerprint is none.
+        Effect::FetchPage { .. } => vec![
+            err(),
+            Reply::Text(codex_page("9.9.9")),
+            Reply::Text("<html>".into()),
+            Reply::Text(codex_page("1.1.0").replace(&"ab".repeat(32), "ab")),
+        ],
+        Effect::RebootCheck => vec![Reply::Reboot(Some("initrd changed".into()))],
+        Effect::VerifyTools { .. } => vec![err(), Reply::List(vec!["Codex is not there".into()])],
+        _ => vec![err()],
+    }
+}
 
-fn claude_expect(n: &str, _occ: usize, r: &Reply) -> (&'static str, Vec<&'static str>) {
+fn tools_expect(n: &str, occ: usize, r: &Reply) -> (&'static str, Vec<&'static str>) {
     match (n, r) {
-        ("inspect-claude", _) => ("failed/validating", vec![]),
-        ("latest-release", Reply::Text(v)) if v == "2.1.89" => ("done/no-change", vec![]),
-        // A manifest of the wrong shape is caught after the key is fetched, as
-        // the verb checks it (claude-code-update.sh: fetch three, then compare).
-        ("fetch-manifest", Reply::Release(_)) => {
-            ("failed/resolving", vec!["fetch-signature", "fetch-key"])
-        }
-        ("latest-release" | "fetch-manifest" | "fetch-signature" | "fetch-key", _) => {
-            ("failed/resolving", vec![])
-        }
-        ("import-key" | "key-fingerprints" | "verify-signature", _) => ("failed/verifying", vec![]),
-        (
-            "acquire-workspace-lock"
-            | "fetch-clone"
-            | "ahead"
-            | "fast-forward"
-            | "read-manifest-version",
-            _,
-        ) => ("failed/committing", vec![]),
-        ("write-manifest" | "commit", _) => ("failed/committing", vec!["restore-manifest"]),
-        ("push", _) => (
-            "failed/committing",
-            vec!["head-is", "undo-commit", "restore-manifest"],
-        ),
+        ("acquire-rebuild-lock", _) => ("failed/waiting", vec![]),
+        // Claude Code's page is looked at once its signature is known good.
+        ("fetch-page", Reply::Text(_)) if occ == 1 => ("failed/resolving", vec!["check-signature"]),
+        ("read-tools-list" | "fetch-page" | "check-signature", _) => ("failed/resolving", vec![]),
+        ("publish-tools-list", _) => ("failed/writing", vec![]),
+        ("commit", _) => ("failed/committing", vec![]),
+        ("build", _) => ("failed/building", vec!["revert"]),
+        ("reboot-check", _) => ("done/reboot-required", vec!["revert"]),
+        ("switch", _) if occ == 1 => ("done/complete", vec!["switch", "verify-tools", "push"]),
+        ("verify-tools", _) => ("failed/verifying", vec!["revert", "switch-back"]),
+        ("push", _) => ("done/complete", vec![]),
         other => panic!("no expectation for {other:?}"),
     }
 }
 
 #[test]
-fn claude_code_update_matrix() {
+fn tools_update_matrix() {
     let runs = matrix(
-        &claude_make,
-        &engine_script,
-        &engine_failures,
-        &claude_expect,
-        ("done/complete", PIN_PLAN),
+        &|| tools_make(&[("codex", "1.1.0"), ("claude-code", "2.1.0")]),
+        &|| tools_script(&["home", LAPTOP]),
+        &tools_failures,
+        &tools_expect,
+        (
+            "done/complete",
+            &[
+                "acquire-rebuild-lock",
+                "read-tools-list",
+                "fetch-page",
+                "check-signature",
+                "fetch-page",
+                "publish-tools-list",
+                "commit",
+                "build",
+                "reboot-check",
+                "switch",
+                "verify-tools",
+                "push",
+            ],
+        ),
     );
     assert!(runs > 100, "{runs}");
 }
 
+/// The home does not have it: nothing is built, the computers follow.
 #[test]
-fn claude_code_plan_and_push_refusal() {
-    let mut f = Fake::new(engine_script());
-    let mut d = Driver::start(claude_make());
-    finish(&mut d, &mut f);
+fn a_tool_the_home_does_not_have_moves_without_a_rebuild() {
+    let mut f = Fake::new(tools_script(&[LAPTOP]));
+    let o = drive(tools_make(&[("codex", "1.1.0")]), &mut f);
+    assert_eq!(sp(&o), "done/complete");
     assert_eq!(
-        f.log[14],
+        f.names()[2..],
+        ["fetch-page", "publish-tools-list", "commit", "push"]
+    );
+    let Effect::PublishToolsList { before, after } = &f.log[3] else {
+        panic!()
+    };
+    assert_eq!(*before, tools_list(&[LAPTOP]));
+    let next = daedalus_tools::list::List::read(after.as_bytes()).unwrap();
+    assert_eq!(next.tools["codex"].now.version, "1.1.0");
+    assert_eq!(
+        next.tools["codex"].before.as_ref().unwrap().version,
+        "1.0.0"
+    );
+    assert_eq!(
+        f.log[4],
         Effect::Commit {
-            repo: Repo::Engine,
-            paths: vec![claude::MANIFEST_REL.into()],
+            paths: vec![tools::LIST.into()],
             message: vec![
-                "claude-code: pin 2.1.89 → 2.1.90".into(),
-                format!("The release manifest for 2.1.90, signature-verified against\n{} before it was written.", claude::RELEASE_FPR),
-                "Pinned from daedalus by alice.".into()
+                "tools: Codex 1.1.0".into(),
+                "Applied from daedalus by alice.".into()
             ],
         }
     );
-    assert_eq!(
-        f.log[15],
-        Effect::Push {
-            repo: Repo::Engine,
-            branch: Some("main".into())
-        }
-    );
-    assert_eq!(d.machine().commit().as_deref(), Some("fffffff"));
-    // A refused push whose commit is no longer HEAD is left alone.
-    let mut f = Fake::new(engine_script());
-    f.fail = vec![
-        ("push".into(), 1, Reply::Err("rejected".into())),
-        ("head-is".into(), 1, Reply::Flag(false)),
-    ];
-    let o = drive(claude_make(), &mut f);
-    assert_eq!(o, Outcome::failed(Phase::Committing, "could not push main to origin — rejected. The pin commit fffffff is still in /srv/projects/daedalus (HEAD moved under this run, so it was left alone) — push or drop it by hand."));
-    assert_eq!(f.names()[15..], ["push", "head-is"]);
-    let mut f = Fake::new(engine_script());
-    f.fail = vec![("push".into(), 1, Reply::Err("rejected".into()))];
-    let o = drive(claude_make(), &mut f);
-    assert_eq!(o, Outcome::failed(Phase::Committing, "could not push main to origin — rejected. The pin commit was undone; nothing is pinned and nothing else in /srv/projects/daedalus was touched."));
-    // The flow: an engine update running refuses the pin.
-    assert_eq!(
-        claude::check(&site(), Some("building")).unwrap_err(),
-        "an engine update is already running (building) — this pin ends by asking for one, so wait for it to finish"
-    );
+    // Asked for the version it has: nothing is done, and no maker is asked.
+    let mut f = Fake::new(tools_script(&[LAPTOP]));
+    let o = drive(tools_make(&[("codex", "1.0.0")]), &mut f);
+    assert_eq!((sp(&o).as_str(), f.log.len()), ("done/no-change", 2));
+}
+
+/// Both switches fail: the list goes back, and the system with it.
+#[test]
+fn a_home_that_cannot_switch_keeps_the_version_it_had() {
+    let mut f = Fake::new(tools_script(&["home"]));
+    f.fail = vec![("switch".into(), 1, err()), ("switch".into(), 2, err())];
+    let o = drive(tools_make(&[("codex", "1.1.0")]), &mut f);
+    assert_eq!(sp(&o), "failed/switching");
+    assert_eq!(f.names()[8..], ["switch", "revert", "switch-back"]);
+}
+
+#[test]
+fn what_is_no_change_to_the_list_never_starts() {
+    use daedalus_tools::list::{Change, Mode};
+    let add = |tool: &str, computer: &str| Change::Add {
+        tool: tool.into(),
+        computer: computer.into(),
+        mode: Mode::Install,
+        version: None,
+    };
+    let update = |id: &str, v: &str| Change::Update {
+        tools: [(id.to_string(), v.to_string())].into(),
+    };
+    for c in [
+        update("codex", "../1.0.0"),
+        update("https://example.org", "1.0.0"),
+        Change::Update {
+            tools: Default::default(),
+        },
+        add("nothing", LAPTOP),
+        add("codex", "the laptop"),
+    ] {
+        assert!(tools::check(&c).is_err(), "{c:?}");
+        let r = tools::Request {
+            change: c,
+            actor: "alice".into(),
+        };
+        let mut f = Fake::new(tools_script(&[]));
+        let o = drive(ToolsUpdate::new(r, site()), &mut f);
+        assert_eq!((sp(&o).as_str(), f.log.len()), ("failed/validating", 0));
+    }
+    assert!(tools::check(&add("codex", LAPTOP)).is_ok());
 }
 
 // ── the log ───────────────────────────────────────────────────────────────

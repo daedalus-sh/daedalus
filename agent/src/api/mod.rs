@@ -31,10 +31,10 @@ pub fn capabilities(cfg: &Config, serves: Serves) -> Vec<Capability> {
     let claude = !role.settings || cfg.controller.claude_remote_control;
     if role.session && claude {
         c.push(Capability::ClaudeRemoteControl);
-        if role.claude_update {
-            c.push(Capability::ClaudeUpdate);
-        }
         c.push(Capability::ClaudeSessions);
+    }
+    if role.session && role.link {
+        c.push(Capability::Tools);
     }
     match cfg.telemetry {
         TelemetryLevel::Full => c.push(Capability::TelemetryFull),
@@ -109,8 +109,8 @@ mod tests {
             capabilities(&cfg(""), Serves::default()),
             [
                 "claude.remote_control",
-                "claude.update",
                 "claude.sessions",
+                "tools",
                 "telemetry.full",
                 "providers.residency",
                 "providers.lifecycle"
@@ -121,14 +121,14 @@ mod tests {
             capabilities(&cfg("telemetry = \"off\""), nodes),
             [
                 "claude.remote_control",
-                "claude.update",
                 "claude.sessions",
+                "tools",
                 "providers.residency",
                 "providers.lifecycle"
             ]
         );
         // The controller offers Claude only when nix turned it on, and never
-        // `claude.update`: nix pins Claude there.
+        // `tools`: that is for what a home sends to another computer.
         let on = "mode = \"controller\"\n[controller]\nclaude_remote_control = true\n";
         assert_eq!(
             capabilities(&cfg(on), Serves::default()),

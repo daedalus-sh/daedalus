@@ -144,49 +144,6 @@ fn a_restart_reads_the_helper_as_power_ts_does() {
     );
 }
 
-#[test]
-fn a_t3_pin_must_be_the_offer_still_fresh() {
-    // 40 s after the reading below.
-    const NOW: f64 = 1_765_000_000_000.0;
-    let rev = "a".repeat(40);
-    let hash = "b".repeat(52);
-    let cargo = format!("0{}", "c".repeat(51));
-    let values = json!({
-        "version": "0.0.21", "rev": rev, "srchash": hash, "pnpmhash": hash,
-        "cargohash": cargo, "chromeversion": "131.0.6778.85", "chromehash": hash,
-    });
-    let doc = |at: &str, update: serde_json::Value| {
-        json!({"schemaVersion":1,"generatedAt":at,"reachable":true,"update":update}).to_string()
-    };
-    let offer = |current: bool, blocked: serde_json::Value| json!({"version":"0.0.21","current":current,"blocked":blocked,"values":values});
-    let supplied: Vec<(String, String)> = values
-        .as_object()
-        .unwrap()
-        .iter()
-        .map(|(k, v)| (k.clone(), v.as_str().unwrap().to_owned()))
-        .collect();
-    let fresh = doc("2025-12-06T05:46:00Z", offer(false, json!(null)));
-    let pin = reports::t3::confirmed_pin(Some(fresh.as_bytes()), NOW, &supplied).expect(&fresh);
-    assert_eq!(pin.len(), 7);
-    assert_eq!(pin[0], ("version".into(), "0.0.21".into()));
-    for stale in [
-        doc("2025-12-06T05:30:00Z", offer(false, json!(null))),
-        doc("2025-12-06T05:46:00Z", offer(true, json!(null))),
-        doc("2025-12-06T05:46:00Z", offer(false, json!("needs Node 26"))),
-        doc("2025-12-06T05:46:00Z", json!(null)),
-    ] {
-        assert!(
-            reports::t3::confirmed_pin(Some(stale.as_bytes()), NOW, &supplied).is_none(),
-            "{stale}"
-        );
-    }
-    let mut other = supplied.clone();
-    other[0].1 = "c".repeat(40);
-    assert!(reports::t3::confirmed_pin(Some(fresh.as_bytes()), NOW, &other).is_none());
-    assert!(reports::t3::confirmed_pin(Some(fresh.as_bytes()), NOW, &supplied[1..]).is_none());
-    assert!(reports::t3::confirmed_pin(None, NOW, &supplied).is_none());
-}
-
 #[tokio::test]
 async fn a_queue_edit_writes_the_store_and_answers_the_queue() {
     let dir = std::env::temp_dir().join(crate::util::mint_id());

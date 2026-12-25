@@ -286,7 +286,13 @@ fn moved(kind: &str, request: &Value, status: &Value, own: Option<&Ownership>) -
     let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
     match kind {
         "engine" => vec![daedalus("Daedalus")],
-        "claude-code" => vec![daedalus("Claude Code")],
+        // What the run says it changes ("Codex 0.180.0 on every computer").
+        "tools" => vec![About {
+            owner: None,
+            name: text(&status["what"]).unwrap_or_else(|| "the tools".into()),
+            from: None,
+            to: None,
+        }],
         "version" => {
             let target = text(&status["target"]).or_else(|| text(&request["target"]));
             let Some(target) = target else { return vec![] };
@@ -325,8 +331,8 @@ fn moved(kind: &str, request: &Value, status: &Value, own: Option<&Ownership>) -
 /// `a`, `a and b`, `a, b and 3 more`.
 fn names(about: &[About]) -> String {
     let name = |a: &About| match &a.owner {
-        Some(o) if a.name != "Claude Code" => o.name.clone(),
-        _ => a.name.clone(),
+        Some(o) => o.name.clone(),
+        None => a.name.clone(),
     };
     let mut all: Vec<String> = about.iter().map(name).collect();
     all.dedup();
@@ -689,9 +695,9 @@ mod tests {
             (Went::Failed, "The update of Daedalus failed.")
         );
         assert_eq!(failed.why.as_deref(), Some("it did not build"));
-        let refused = update("cancelled", "claude-code", json!({"state": "refused"}));
+        let refused = update("cancelled", "tools", json!({"state": "refused"}));
         assert_eq!((refused.went, refused.why), (Went::Stopped, None));
-        assert_eq!(refused.says, "The update of Claude Code did not start.");
+        assert_eq!(refused.says, "The update of the tools did not start.");
         assert_eq!(update("lost", "version", Value::Null).went, Went::Unknown);
         let later = update(
             "applied",

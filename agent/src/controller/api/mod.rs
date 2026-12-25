@@ -44,6 +44,8 @@
 //! | `updates.list.write` | `UpdatesListWritten`: a list as last computed, kept `{name, body, checked_at}` | `updates.store` |
 //! | `root.run`         | `RootRunOk`: one root verb `{verb, selectors?, payload?, detach?}` run by the root helper to its end — `done`, `refused` or `failed` with a detail; with `detach`, answered once its unit has started (outcome null); `status` lists the verbs (root/) | `root` |
 //! | `root.follow`      | `RootFollowOk`: a run's lines past `{run, after?}` and how it stands, from the controller's run store (root/runs.rs); `not_found` for a run it does not hold | `root` |
+//! | `tools.list`       | `HomeTools`: the home's list of tools and how they stand on every computer (tools.rs) | `nodes` |
+//! | `tools.update_copy` | A copy found on a computer, updated by the installer that brought it | `nodes` |
 //! | `santree.status`   | `SantreeStatus`: the session host from its status file — `running`, `stale`, `stopped` or `missing`, its version, whether a restart would apply a newer build, its live PTYs and connections by machine, and why the controller cannot read it or write its allow-list (session_host.rs) | `santree` |
 //!
 //! `root.run` answers when the verb's unit has finished, which can be
@@ -55,8 +57,8 @@
 //! The `nodes.*` methods read and steer the machines connected to the
 //! controller (controller/link/). Their selector is a node id — sixteen
 //! lowercase hex characters, checked before anything else — and their
-//! parameters are exact; `command` is one of `check_update`,
-//! `claude_update`, `claude_restart`. A session verb (`claude.session`
+//! parameters are exact; `command` is `check_update` or
+//! `claude_restart`. A session verb (`claude.session`
 //! and `nodes.claude_session`) is `resume`, `stop` or `remove` with the
 //! selector each takes — a canonical lowercase uuid for `resume`, that or a
 //! background agent's eight hex digits for `stop`, the eight digits for
@@ -78,8 +80,7 @@
 //! `claude.remote_control` where a session runs and may run Claude — on the
 //! controller only when `[controller] claude_remote_control` says so, and
 //! `claude.sessions` beside it (the roster and the session verbs);
-//! `claude.update` where the role lets the agent update Claude Code — never
-//! on the controller, whose Claude nix pins; `telemetry.full` or
+//! `tools` on a node with a session, which keeps the site's tools there; `telemetry.full` or
 //! `telemetry.minimal` as `telemetry` says (nothing at `off`); `nodes` where
 //! the controller listens for machines (`[controller] listen`); `root`
 //! where `[controller] root_socket` names the helper; `santree` where it
@@ -434,6 +435,29 @@ impl Api {
                     .and_then(|c| c.session_host.as_ref())
                     .ok_or_else(|| ApiError::new(ErrorCode::Unsupported, "no session host here"))?;
                 to_value(&host.status())
+            }
+            R::ToolsList => {
+                let file = crate::controller::tools::file();
+                to_value(&crate::controller::tools::home_tools(
+                    &self.shared,
+                    self.nodes()?,
+                    file.as_deref(),
+                ))
+            }
+            R::ToolsUpdateCopy(p) => {
+                let ask = crate::link::wire::ToolUpdateParams {
+                    request: crate::util::mint_id(),
+                    tool: p.tool,
+                    path: p.path,
+                };
+                let request = ask.request.clone();
+                if p.computer == daedalus_tools::list::HOME {
+                    let refused = |e| ApiError::new(ErrorCode::Refused, e);
+                    self.shared.tools.update(ask).map_err(refused)?;
+                } else {
+                    self.nodes()?.tool_update(checked_id(&p.computer)?, &ask)?;
+                }
+                to_value(&wire::ToolCopyAsked { request })
             }
             R::NodesWriteFile(p) => {
                 self.has(Capability::NodesFile)?;

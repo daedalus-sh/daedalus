@@ -8,7 +8,7 @@
 //! service's status document through the local socket (ipc/local/), sends
 //! the service a report of the supervisor (`claude.report`), and applies
 //! the `ReportAnswer` —
-//! run it or not, where, and the one-shot update and restart. The service
+//! run it or not, where, and the one-shot restart. The service
 //! (session 0 on Windows, root on macOS and Linux) could do neither.
 //!
 //! Beside the server it keeps the roster of Claude sessions and runs the
@@ -19,6 +19,9 @@
 //! of sessions that are open, so that after it starts the server again —
 //! the restart verb, a new directory, the server dying, the machine
 //! coming back — it resumes them by itself (claude/recovery.rs; `recover`).
+//!
+//! The tools of the home's list are kept from here too, on a thread of their
+//! own (tools/): they are the person's programs.
 //!
 //! It also notices an update of its own: when the page reports a release
 //! above its own, the binaries were swapped under it, and it says so
@@ -50,6 +53,7 @@ use crate::core::shared::Shared;
 use crate::core::status::StatusDocument;
 use crate::ipc::local::LocalRequest;
 use crate::link::wire::Policy;
+use crate::tools::{Door, Keeper, Setup, ToolsAnswer, ToolsReport};
 use crate::VERSION;
 
 /// How often the page is read and the report sent.
@@ -166,6 +170,21 @@ impl Link {
     }
 }
 
+impl Door for Link {
+    fn tell(&self, r: &ToolsReport) -> Option<ToolsAnswer> {
+        match self {
+            Link::Socket => {
+                crate::ipc::local::call(&LocalRequest::ToolsReport(Box::new(r.clone()))).ok()
+            }
+            Link::InProcess(shared) => Some(
+                shared
+                    .tools
+                    .take_report(r.clone(), &shared.settings.policy()),
+            ),
+        }
+    }
+}
+
 /// The supervisor, the sessions' thread, the recovery set, and when to look
 /// at the page next. Dropping it leaves Claude running in its jobs and
 /// releases the lock.
@@ -179,6 +198,8 @@ pub struct Session {
     /// The supervisor's start count the last recovery answered
     /// (`Supervisor::starts`): a start past it wants one.
     recovered_for: u64,
+    /// The tools of the home's list, on a thread of their own.
+    _tools: Option<Keeper>,
     /// The roster generation last handed to the service, and when.
     roster_sent: Option<(u64, Instant)>,
     next_poll: Instant,
@@ -267,6 +288,7 @@ impl Session {
             places.state_dir.join("gcroots"),
         );
         Ok(Self {
+            _tools: Setup::here(false).map(|s| Keeper::start(s, Box::new(Link::Socket))),
             link: Link::Socket,
             sessions,
             recovery: Recovery::load(places.state_dir.join("claude-recovery.json")),
@@ -294,7 +316,10 @@ impl Session {
             places.state_dir.join("gcroots"),
         );
         sup.set_off_reason("config.toml's [controller] claude_remote_control is off");
+        let nix = shared.role.session_in_service;
+        let door = Link::InProcess(Arc::clone(&shared));
         Ok(Self {
+            _tools: Setup::here(nix).map(|s| Keeper::start(s, Box::new(door))),
             link: Link::InProcess(shared),
             sup,
             sessions,
@@ -347,13 +372,6 @@ impl Backing for Session {
         if let Some(answer) = self.link.report(&report) {
             self.sup.set_named_workdir(answer.workdir);
             self.sup.set_wanted(answer.wanted);
-            // The update only starts here: it runs on its own thread
-            // (`Supervisor::update_claude` says why), so a restart in the
-            // same answer does not wait for it and comes back up on the
-            // binary that was already installed.
-            if answer.update {
-                self.sup.update_claude();
-            }
             if answer.restart {
                 self.sup.restart();
             }

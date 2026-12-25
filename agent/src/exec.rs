@@ -1,7 +1,7 @@
 //! Running a command with a deadline and capturing its output: the shared
 //! bounded shell-out of the telemetry tiers (PowerShell on Windows, Apple's
 //! tools on macOS, systemctl, smartctl and the package managers on Linux)
-//! and of Claude Code's version probe and `claude update`, `launchctl` and
+//! and of a tool's version and the update its installer does, `launchctl` and
 //! the Windows service's `reg` and `taskkill`.
 //!
 //! Every command starts with a closed stdin, no console window on Windows
@@ -19,7 +19,7 @@
 //!   `read_to_string` leaves it) or lossily (a stray code-page character
 //!   cannot throw a whole PowerShell document away) — `Text` says which.
 //! - `both`: stdout and stderr joined in the order each finished, and
-//!   whether it exited 0; `claude update` answers on either stream.
+//!   whether it exited 0; an installer answers on either stream.
 //! - `first_line`: the first line of stdout, stderr discarded; a version
 //!   probe.
 //! - `stdout_any`: the whole stdout and the exit code, whatever the code —

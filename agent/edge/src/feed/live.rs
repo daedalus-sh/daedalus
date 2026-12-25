@@ -32,6 +32,7 @@ mod player;
 mod swr;
 #[cfg(test)]
 mod tests;
+mod tools;
 mod vendors;
 use swr::Swr;
 
@@ -80,9 +81,12 @@ pub(super) enum Provider {
     Crafthead,
     /// Mojang's profile lookup: a roster name to its account.
     Profile,
+    /// The makers of the tools (`agent/tools/files`), where they are not on
+    /// GitHub, whose allowance is one.
+    Tools,
 }
 impl Provider {
-    const ALL: [Self; 19] = [
+    const ALL: [Self; 20] = [
         Self::GitHub,
         Self::Garage,
         Self::Calendar,
@@ -102,6 +106,7 @@ impl Provider {
         Self::Session,
         Self::Crafthead,
         Self::Profile,
+        Self::Tools,
     ];
     fn hosts(self) -> Vec<&'static str> {
         let hosts: &[&str] = match self {
@@ -134,6 +139,7 @@ impl Provider {
             Self::Crafthead => &["crafthead.net"],
             // The profile lookup alone (`player.rs`): a name to its account.
             Self::Profile => &["api.mojang.com"],
+            Self::Tools => return tools::hosts(),
         };
         hosts.to_vec()
     }
@@ -157,7 +163,7 @@ impl Provider {
             // One question per WireGuard tab read, uncached as in Node.
             Self::Doh => 120,
             Self::Garage | Self::Raw => 60,
-            Self::Datasets => 30,
+            Self::Datasets | Self::Tools => 30,
             // One read per roster account every six hours (`profileOf`); a
             // cold roster is one each, and the session server rations reads
             // per address.
@@ -340,6 +346,7 @@ pub(super) struct Live {
     heads: Swr<daedalus_queries::release::wire::Head>,
     newer: Swr<u64>,
     manuals: Swr<(Vec<Section>, bool)>,
+    tools: Swr<String>,
     vendors: vendors::Caches,
     grant: grant::Grants,
     actions: actions::State,
@@ -366,6 +373,7 @@ impl Live {
             heads: Swr::new(NIXOS_TTL, NIXOS_RETRY, STALE, 16),
             newer: Swr::new(NIXOS_TTL, NIXOS_RETRY, STALE, 64),
             manuals: Swr::new(NIXOS_TTL, NIXOS_RETRY, STALE, 16),
+            tools: Swr::new(FEED_TTL, FEED_RETRY, STALE, 64),
             vendors: vendors::Caches::new(),
             grant: grant::Grants::disk(),
             actions: actions::State::disk(),
@@ -459,6 +467,7 @@ impl Live {
             Request::Installer(query) => serde_json::to_vec(&self.installer(&query).ok()?),
             Request::Actions => serde_json::to_vec(&self.actions().ok()?),
             Request::Runners => serde_json::to_vec(&self.runners().ok()?),
+            Request::Tools => serde_json::to_vec(&self.newest_tools()),
             Request::Player(query) => serde_json::to_vec(&self.player(&query).ok()?),
         }
         .ok()?;

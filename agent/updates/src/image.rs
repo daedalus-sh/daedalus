@@ -577,7 +577,6 @@ impl Machine for ImageUpdate {
                 after: after.clone(),
             },
             Stage::Commit => Effect::Commit {
-                repo: crate::Repo::Config,
                 paths: vec![LOCK_PATH.into()],
                 message: self.message(),
             },
@@ -594,10 +593,7 @@ impl Machine for ImageUpdate {
                 baseline: self.baseline.clone().unwrap_or_default(),
                 wait_secs: HEALTH_WAIT,
             },
-            Stage::Push => Effect::Push {
-                repo: crate::Repo::Config,
-                branch: None,
-            },
+            Stage::Push => Effect::Push,
             Stage::Revert { .. } => Effect::Revert {
                 commit: self.commit.clone().unwrap_or_default(),
             },

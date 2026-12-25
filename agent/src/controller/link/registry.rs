@@ -281,6 +281,9 @@ pub(super) struct Reg {
     /// (session_host.rs): handed to every machine whose policy turns santree
     /// on (`effective`).
     session_host: Option<SessionHost>,
+    /// The home's list of tools (controller/tools.rs): each machine is sent its
+    /// own lines. None: the home says nothing of them.
+    tools: Option<daedalus_tools::list::List>,
     /// Unknown keys presented per address, within the last minute.
     pub(super) unknown_by_ip: HashMap<IpAddr, VecDeque<Instant>>,
     /// Addresses an owner said no to (`turn_away`), and when.
@@ -303,15 +306,17 @@ impl Reg {
             .collect()
     }
 
-    /// The policy a machine is sent: the app's, with the session host filled
-    /// in while santree is on (and never otherwise).
-    fn effective(&self, d: &Desired) -> Policy {
+    /// The policy machine `id` is sent: the app's, with the session host filled
+    /// in while santree is on (and never otherwise), and its lines of the list
+    /// of tools.
+    fn effective(&self, id: &str, d: &Desired) -> Policy {
         let mut p = d.policy.clone();
         p.session_host = if p.santree {
             self.session_host.clone()
         } else {
             None
         };
+        p.tools = (self.tools.as_ref()).map(|l| crate::controller::tools::lines(l, id));
         p
     }
 
@@ -686,9 +691,64 @@ impl Registry {
                 continue;
             }
             if let Some(e) = reg.nodes.get(id) {
-                e.send(wire::event(name::POLICY, &reg.effective(d)));
+                e.send(wire::event(name::POLICY, &reg.effective(id, d)));
             }
         }
+    }
+
+    /// The home's list of tools moved: each connected, approved machine whose
+    /// lines are others now gets its policy again. One that sleeps is sent them
+    /// when it connects.
+    pub fn set_tools(&self, list: Option<daedalus_tools::list::List>) {
+        let mut reg = self.lock();
+        if reg.tools == list {
+            return;
+        }
+        let before = std::mem::replace(&mut reg.tools, list);
+        for (id, d) in &reg.desired {
+            let same = match (&before, &reg.tools) {
+                (Some(a), Some(b)) => a.of(id) == b.of(id),
+                _ => false,
+            };
+            if same || reg.state_of(id) != NodeState::Approved || reg.light(id) {
+                continue;
+            }
+            if let Some(e) = reg.nodes.get(id) {
+                e.send(wire::event(name::POLICY, &reg.effective(id, d)));
+            }
+        }
+    }
+
+    /// Each approved computer and how its tools stand.
+    pub fn tools_reports(&self) -> Vec<crate::api::wire::ToolComputer> {
+        let nodes = (self.list().into_iter())
+            .filter(|n| n.state == NodeState::Approved && n.kind == NodeKind::Agent);
+        nodes
+            .map(|n| crate::api::wire::ToolComputer {
+                name: (self.node_name(&n.id)).unwrap_or_else(|| n.id.clone()),
+                state: crate::controller::tools::reach(n.connected, n.status.as_ref()),
+                report: n.status.and_then(|s| s.tools),
+                os: n.os,
+                id: n.id,
+            })
+            .collect()
+    }
+
+    /// Ask that a copy on the machine be updated by the installer that brought
+    /// it. The outcome rides its tools report under `request`.
+    pub fn tool_update(
+        &self,
+        id: &str,
+        params: &crate::link::wire::ToolUpdateParams,
+    ) -> Result<(), ApiError> {
+        self.deliver(
+            id,
+            Capability::Tools,
+            "an update of a tool",
+            "its agent is from before the list of tools",
+            Asked::ToolUpdate,
+            params,
+        )
     }
 
     /// What the pages call machine `id`: the app's name, else its hostname.
@@ -1321,7 +1381,7 @@ impl Registry {
             .desired
             .get(&id)
             .filter(|d| d.state == DesiredState::Approved && !light)
-            .map(|d| reg.effective(d));
+            .map(|d| reg.effective(&id, d));
         let queued = if state == NodeState::Approved {
             let queued = reg.take_queued(&id, grant);
             if light {
@@ -1703,7 +1763,7 @@ impl Registry {
         for id in ids {
             let was = before.get(&id).copied().unwrap_or(NodeState::Unknown);
             let now = reg.state_of(&id);
-            let policy = reg.desired.get(&id).map(|d| reg.effective(d));
+            let policy = reg.desired.get(&id).map(|d| reg.effective(&id, d));
             // What is no longer asked of it is told so: its messages stop,
             // whatever it was reading.
             for i in old.get(&id).iter().flat_map(|d| &d.policy.integrations) {
@@ -1771,7 +1831,7 @@ impl Registry {
                         ok.approved.push(id.clone());
                     }
                     (NodeState::Approved, NodeState::Approved) if !light => {
-                        let old_policy = old.get(&id).map(|d| reg.effective(d));
+                        let old_policy = old.get(&id).map(|d| reg.effective(&id, d));
                         if old_policy != policy {
                             entry.send(wire::event(name::POLICY, &policy));
                             ok.policy.push(id.clone());

@@ -1091,6 +1091,7 @@ dependencies = [
  "daedalus-queries",
  "daedalus-redact",
  "daedalus-store",
+ "daedalus-tools",
  "daedalus-updates",
  "ed25519-dalek 2.2.0",
  "hex",
@@ -1217,6 +1218,7 @@ dependencies = [
  "crc32fast",
  "daedalus-edge-protocol",
  "daedalus-queries",
+ "daedalus-tools",
  "flate2",
  "http-body-util",
  "hyper",
@@ -1323,6 +1325,7 @@ dependencies = [
 name = "daedalus-updates"
 version = "0.1.0"
 dependencies = [
+ "daedalus-tools",
  "serde",
  "serde_json",
 ]

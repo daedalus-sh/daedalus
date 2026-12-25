@@ -12,20 +12,16 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use super::cli::{cli_version, find_cli, install_method};
+use super::cli::{cli_version, find_cli};
 use super::profile::{
     claude_dir, forget_keychain, home_dir, read_credentials, read_session_files, read_sessions,
     read_settings,
 };
 use super::workdir::pick_workdir;
-use super::{gcroot, Banner, ClaudeState, Credentials, Report, Settings, UpdateResult};
+use super::{gcroot, Banner, ClaudeState, Credentials, Report, Settings};
 use crate::core::state::{now_rfc3339, rfc3339_ago};
 use crate::jobs::{self as job, JobState, Jobs, LogTail, ServerJob};
 use crate::os::jobs;
-
-mod update;
-
-use update::Updater;
 
 /// A run shorter than this counts as a failure and grows the backoff.
 const QUICK_EXIT: Duration = Duration::from_secs(60);
@@ -44,6 +40,19 @@ const JOB_POLL_CHANGING: Duration = Duration::from_secs(2);
 const REGISTER_WAIT: Duration = Duration::from_secs(30);
 /// How soon an attach whose job state could not be read is tried again.
 const ATTACH_RETRY: Duration = Duration::from_secs(3);
+
+/// How often the `claude` file is looked at: the list of tools, an installer or
+/// a person puts another version there while this runs.
+const CLI_CHECK: Duration = Duration::from_secs(30);
+
+/// Which file `claude` is now: another path, link or date is another version.
+type Stamp = (PathBuf, Option<std::time::SystemTime>, u64);
+
+fn stamp(cli: &Path) -> Option<Stamp> {
+    let real = std::fs::canonicalize(cli).ok()?;
+    let m = std::fs::metadata(&real).ok()?;
+    Some((real, m.modified().ok(), m.len()))
+}
 
 /// Where the supervisor reads the time: the monotonic clock, or a test's.
 type Clock = Box<dyn Fn() -> Instant + Send>;
@@ -132,8 +141,11 @@ pub struct Supervisor {
     job: String,
     /// Where the running `claude` is pinned from the garbage collector.
     roots: PathBuf,
+    find: Box<dyn Fn() -> Option<PathBuf> + Send>,
     cli: Option<PathBuf>,
     cli_version: Option<String>,
+    cli_stamp: Option<Stamp>,
+    cli_checked: Instant,
     /// The directory the policy names; None means pick one.
     named_workdir: Option<String>,
     /// What the running (or next) server uses, and how it was chosen.
@@ -153,10 +165,6 @@ pub struct Supervisor {
     next_start: Option<Instant>,
     last_exit: Option<String>,
     recent_lines: VecDeque<String>,
-    /// What the last `claude update` did, kept for the report.
-    last_update: Option<UpdateResult>,
-    /// The update running on its own thread, if one is (update.rs).
-    update: Updater,
     /// Why the server is off when it is not wanted, as the report words it:
     /// the box's policy on a node, config.toml on the controller.
     off_reason: &'static str,
@@ -186,17 +194,18 @@ impl Supervisor {
         job: String,
         roots: PathBuf,
     ) -> Self {
-        let cli = find_cli();
-        Self::with(
+        let mut sup = Self::with(
             Box::new(jobs::Os),
             Box::new(Instant::now),
-            cli,
+            find_cli(),
             named_workdir,
             log_path,
             wanted,
             job,
             roots,
-        )
+        );
+        sup.find = Box::new(find_cli);
+        sup
     }
 
     /// `new`, with the jobs, the clock and the `claude` it is handed.
@@ -219,6 +228,12 @@ impl Supervisor {
             clock,
             job,
             roots,
+            cli_stamp: cli.as_deref().and_then(stamp),
+            cli_checked: now,
+            find: {
+                let cli = cli.clone();
+                Box::new(move || cli.clone())
+            },
             cli,
             cli_version,
             named_workdir,
@@ -234,8 +249,6 @@ impl Supervisor {
             next_start: None,
             last_exit: None,
             recent_lines: VecDeque::new(),
-            last_update: None,
-            update: Updater::default(),
             off_reason: "your home's policy for this computer",
             foreign: None,
             foreign_checked: None,
@@ -368,12 +381,16 @@ impl Supervisor {
         self.wanted
     }
 
-    /// Look for the command again — for a machine where Claude Code was
-    /// installed after the tray came up.
+    /// Look for the command again: installed since, or another version there
+    /// now. The server keeps what it runs until it is restarted.
     pub fn rescan(&mut self) {
-        if self.cli.is_none() {
-            self.cli = find_cli();
-            self.cli_version = self.cli.as_deref().and_then(cli_version);
+        self.cli_checked = self.now();
+        let cli = (self.find)();
+        let now = cli.as_deref().and_then(stamp);
+        if cli != self.cli || now != self.cli_stamp {
+            self.cli_version = cli.as_deref().and_then(cli_version);
+            self.cli_stamp = now;
+            self.cli = cli;
         }
     }
 
@@ -425,39 +442,12 @@ impl Supervisor {
         self.next_start = Some(self.now());
     }
 
-    /// Update Claude Code on this machine, on a thread of its own, and
-    /// record what happened (update.rs says how and why). `tick` collects
-    /// the result when the thread ends (`collect_update`).
-    pub fn update_claude(&mut self) {
-        if self.update.running() {
-            tracing::info!("a claude update is already running; ignoring the request");
-            return;
-        }
-        let Some(cli) = self.cli.clone() else {
-            self.last_update = Some(UpdateResult {
-                at: now_rfc3339(),
-                ok: false,
-                from: None,
-                to: None,
-                detail: "no `claude` command on this computer to update".into(),
-            });
-            return;
-        };
-        self.update.start(cli, self.cli_version.clone());
-    }
-
-    /// A finished update's result, into the report.
-    fn collect_update(&mut self) {
-        if let Some(r) = self.update.collect(&self.cli_version) {
-            self.cli_version = r.to.clone();
-            self.last_update = Some(r);
-        }
-    }
-
     /// Advance: reap, wait, start. Cheap; call it often.
     pub fn tick(&mut self) {
-        self.collect_update();
         let now = self.now();
+        if now.saturating_duration_since(self.cli_checked) >= CLI_CHECK {
+            self.rescan();
+        }
         if now.saturating_duration_since(self.rotate_checked) >= ROTATE_CHECK {
             self.rotate_checked = now;
             rotate(&self.log_path);
@@ -654,9 +644,7 @@ impl Supervisor {
         };
         Report {
             path: self.cli.as_ref().map(|p| p.display().to_string()),
-            install_method: self.cli.as_deref().map(install_method),
             cli_version: self.cli_version.clone(),
-            last_update: self.last_update.clone(),
             state,
             detail,
             last_line,

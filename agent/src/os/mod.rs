@@ -22,7 +22,8 @@
 //! - update: the release's asset table — required and optional — and
 //!   making a download executable (update/);
 //! - processes: running a child without a console window, whether a pid
-//!   lives, every process's parent in one read (`process_table`), ending a
+//!   lives, every process's parent in one read (`process_table`), whether one
+//!   started from a folder (`runs_from`), ending a
 //!   process tree, and relaying Ctrl-C / SIGTERM;
 //! - the local sockets: the agent's own door for the tray, the session and
 //!   the verbs — a unix socket, a named pipe on Windows — with the peer the
@@ -96,7 +97,7 @@ pub use imp::{mark_executable, ASSETS, OPTIONAL_ASSETS};
 // processes, a single-instance lock, the monotonic clock
 pub use imp::{
     contain, hide_console, isolate, kill_tree, lock_exclusive, monotonic_usec, on_interrupt,
-    pid_alive, process_table, try_lock_exclusive, Tree,
+    pid_alive, process_table, runs_from, try_lock_exclusive, Tree,
 };
 // the local sockets: the controller's API (controller/api/) and the agent's own door (ipc/local/)
 pub use imp::{connect_local, local_allowed, local_socket_path, serve_local, LocalSocket};

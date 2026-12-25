@@ -86,7 +86,7 @@ impl Site {
     }
 }
 
-/// The override refusal, as image-, engine- and claude-code-update.sh word it.
+/// The override refusal, as every run words it.
 pub const OVERRIDE: &str = "clear the engine override first: the running system is built from the engine clone, not from the pinned engine (site.json developer.engineOverride, Settings › Developer)";
 
 // ── the ceremony (lib/image-ceremony.ts) ──────────────────────────────────
@@ -197,15 +197,6 @@ pub fn field_name(f: &str) -> bool {
     !f.is_empty() && f.bytes().all(|c| c.is_ascii_lowercase())
 }
 
-/// `^[0-9]+\.[0-9]+\.[0-9]+$`: a Claude Code release.
-pub fn release_version(v: &str) -> bool {
-    let parts: Vec<&str> = v.split('.').collect();
-    parts.len() == 3
-        && parts
-            .iter()
-            .all(|p| !p.is_empty() && p.bytes().all(|c| c.is_ascii_digit()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -221,9 +212,6 @@ mod tests {
         assert!(!well_formed_digest(&format!("sha256:{}", "A".repeat(64))));
         assert!(safe_value("2.0.73+b1"));
         assert!(!safe_value("1 2"));
-        assert!(release_version("2.1.89"));
-        assert!(!release_version("2.1"));
-        assert!(!release_version("2.1.x"));
     }
     #[test]
     fn ceremony() {
