@@ -7,6 +7,7 @@
 
 pub mod document;
 pub mod manifest;
+pub mod names;
 pub mod places;
 pub mod resolve;
 pub mod rows;

@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::ops::Not;
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -99,11 +99,82 @@ impl Folder {
     }
 }
 
+/// A value of the app's. The resolver filled in what it knows; the pieces are
+/// what only the machine does.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(untagged)]
+pub enum Filled {
+    Text(String),
+    Pieces(Vec<Piece>),
+}
+
+/// One word each, so no text can be taken for one.
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum Piece {
+    Text(String),
+    /// The value of one of the app's secrets, by its name. It is filled in
+    /// when the app starts, in memory.
+    Secret {
+        secret: String,
+    },
+    /// Where another app of this machine answers.
+    Peer {
+        peer: Peer,
+    },
+    Home {
+        home: Fact,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Fact {
+    /// The addresses a visit comes from: the machine's own proxy.
+    Proxy,
+}
+
+impl App {
+    /// One of its values is where its visits come from.
+    pub fn asks_for_proxy(&self) -> bool {
+        let variables = self.runs.values().flat_map(|r| r.environment.values());
+        let mut all = variables.chain(self.files.values().filter_map(|f| f.text.as_ref()));
+        all.any(|v| v.pieces().iter().any(|p| matches!(p, Piece::Home { .. })))
+    }
+}
+
+impl Filled {
+    pub fn pieces(&self) -> &[Piece] {
+        match self {
+            Filled::Text(_) => &[],
+            Filled::Pieces(all) => all,
+        }
+    }
+
+    pub fn secrets(&self) -> impl Iterator<Item = &str> {
+        self.pieces().iter().filter_map(|p| match p {
+            Piece::Secret { secret } => Some(secret.as_str()),
+            _ => None,
+        })
+    }
+
+    fn has_peer(&self) -> bool {
+        let peer = |p: &Piece| matches!(p, Piece::Peer { .. });
+        self.pieces().iter().any(peer)
+    }
+}
+
+impl PartialEq<&str> for Filled {
+    fn eq(&self, other: &&str) -> bool {
+        matches!(self, Filled::Text(text) if text == other)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Run {
     pub image: String,
-    pub environment: BTreeMap<String, String>,
+    pub environment: BTreeMap<String, Filled>,
     pub mounts: Vec<Mount>,
     /// Of the app's secrets, in order: a later one wins.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -126,12 +197,21 @@ pub struct Wait {
     pub path: String,
 }
 
-/// Another app on this machine, and where it answers.
+/// Another app on this machine, and which word of its address is meant.
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Peer {
     pub run: String,
     pub port: u16,
+    pub gives: Gives,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Gives {
+    Url,
+    Host,
+    Port,
 }
 
 /// A file of the app's own, read-only in the container.
@@ -139,14 +219,10 @@ pub struct Peer {
 #[serde(deny_unknown_fields)]
 pub struct File {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub text: Option<String>,
-    /// A file of the app's catalog entry.
+    pub text: Option<Filled>,
+    /// A file of the app's catalog entry, as it is there.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub asset: Option<String>,
-    /// Other apps it calls, by its own word for them: `@films@` in the file is
-    /// the URL.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub peers: BTreeMap<String, Peer>,
     /// Or one file, `path`, of a public repository at a commit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub repository: Option<String>,
@@ -162,7 +238,8 @@ pub struct File {
 #[serde(deny_unknown_fields)]
 pub struct Secret {
     pub source: Source,
-    /// The name its value goes by, where the machine writes the file.
+    /// The name its value goes by: in the file the machine writes, or in the
+    /// one a person sealed.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub variable: Option<String>,
     /// A new value restarts what reads it.
@@ -378,6 +455,8 @@ pub enum Need<'a> {
     Limits,
     WaitsFor,
     WaitsForSignIn,
+    /// Where another app of the machine answers.
+    OthersAddress,
     HealthKey,
     Isolated,
     Metrics,
@@ -408,11 +487,15 @@ impl Plan {
     /// The document, or why it is not one this version can read.
     pub fn read(document: &serde_json::Value) -> Result<Self, String> {
         // First, so a newer document is called that and not a bad field.
-        if document["version"] != VERSION {
-            return Err(format!(
-                "the plan is version {}, expected {VERSION}",
-                document["version"]
-            ));
+        match document["version"].as_u64() {
+            // Each version so far only added words to the one before.
+            Some(v) if (1..=VERSION.into()).contains(&v) => {}
+            Some(v) if v > VERSION.into() => {
+                return Err(format!(
+                    "the plan is version {v}, and this Daedalus reads {VERSION}. Update Daedalus on this computer first. Nothing was changed"
+                ))
+            }
+            _ => return Err(format!("the plan is version {}", document["version"])),
         }
         let plan =
             Plan::deserialize(document).map_err(|e| format!("the plan is not valid: {e}"))?;
@@ -445,13 +528,18 @@ impl Plan {
                 })
             });
             let secrets = app.runs.iter().flat_map(|(run, r)| {
-                r.secrets
-                    .iter()
-                    .filter(|s| !app.secrets.contains_key(*s))
-                    .map(move |s| {
-                        format!("apps.{id}.runs.{run} reads the secret {s}, which is not there")
-                    })
+                let named = r.environment.values().flat_map(Filled::secrets);
+                let all = r.secrets.iter().map(String::as_str).chain(named);
+                all.map(move |s| (format!("runs.{run}"), s))
             });
+            let in_files = app.files.iter().flat_map(|(file, f)| {
+                let all = f.text.iter().flat_map(Filled::secrets);
+                all.map(move |s| (format!("files.{file}"), s))
+            });
+            let secrets = secrets
+                .chain(in_files)
+                .filter(|(_, s)| !app.secrets.contains_key(*s))
+                .map(|(at, s)| format!("apps.{id}.{at} reads the secret {s}, which is not there"));
             let holders = app.clients.iter().filter_map(|(client, c)| {
                 let run = &c.credentials.as_ref()?.run;
                 (!app.runs.contains_key(run)).then(|| {
@@ -543,6 +631,20 @@ impl Plan {
                     r.waits_for_sign_in,
                     format!("runs.{name}.waitsForSignIn"),
                     Need::WaitsForSignIn,
+                );
+                for (variable, v) in &r.environment {
+                    need(
+                        v.has_peer(),
+                        format!("runs.{name}.environment.{variable}"),
+                        Need::OthersAddress,
+                    );
+                }
+            }
+            for (name, f) in &app.files {
+                need(
+                    f.text.as_ref().is_some_and(Filled::has_peer),
+                    format!("files.{name}.text"),
+                    Need::OthersAddress,
                 );
             }
             for (name, a) in &app.addresses {
@@ -765,6 +867,7 @@ mod tests {
                 "apps.janitorr.secrets.env",
                 "apps.janitorr.runs.janitorr.limits",
                 "apps.janitorr.runs.janitorr.waitsFor",
+                "apps.janitorr.files.config-application-yml.text",
                 "apps.metube.folders.downloads.owner",
                 "apps.metube.signIn.openGet",
                 "apps.myspeed.addresses.web.metrics",
@@ -777,6 +880,7 @@ mod tests {
                 "apps.recyclarr.files",
                 "apps.recyclarr.secrets.api-key",
                 "apps.recyclarr.secrets.env",
+                "apps.recyclarr.files.settings.text",
                 "apps.recyclarr.addresses.metrics.metrics",
                 "apps.recyclarr.dashboards",
                 "apps.ryot.secrets.admin",
@@ -836,9 +940,25 @@ mod tests {
         );
         assert!(refused("/extra", json!(1)).contains("unknown field `extra`"));
         assert_eq!(
-            refused("/version", json!(2)),
-            "the plan is version 2, expected 1"
+            refused("/version", json!(3)),
+            "the plan is version 3, and this Daedalus reads 2. Update Daedalus on this computer first. Nothing was changed"
         );
+        assert_eq!(refused("/version", json!(0)), "the plan is version 0");
+        for text in [
+            json!([{"secret": "none"}]),
+            json!(["a", {"secret": "none"}]),
+        ] {
+            assert!(refused("/apps/metube/runs/metube/environment/A", text)
+                .contains("apps.metube.runs.metube reads the secret none, which is not there"));
+        }
+        for piece in [
+            json!({"secret": "x", "default": "y"}),
+            json!({"if": "x"}),
+            json!({"home": "colour"}),
+        ] {
+            let why = refused("/apps/metube/runs/metube/environment/A", json!([piece]));
+            assert!(why.contains("the plan is not valid"), "{why}");
+        }
         assert!(refused("/apps/metube/route/address", json!("api"))
             .contains("apps.metube.route names the address api"));
         assert!(refused("/apps/metube/folders", json!({}))

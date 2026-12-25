@@ -2,6 +2,7 @@
 let
   inherit (pkgs) lib;
   reader = import ../lib/manifest { inherit lib; };
+  names = import ../lib/manifest/names.nix { inherit lib; };
   pdf = reader.load ../modules/stirling-pdf;
   game = reader.load ../modules/factorio;
   speed = reader.load ../modules/myspeed;
@@ -88,7 +89,22 @@ assert lib.all (
   in
   lib.assertMsg (fails (reader.read folder (builtins.toJSON changed))) "accepted: ${builtins.toJSON c}"
 ) (lib.importJSON ./manifest-refusals.json);
-assert reject { unknown = true; } && reject { version = 2; } && reject { id = "other"; };
+# A name an app has no value for, in the same words as that reader.
+assert lib.all (
+  c:
+  let
+    m = lib.updateManyAttrsByPath (map (w: {
+      path = builtins.elemAt w 0;
+      update = _: builtins.elemAt w 1;
+    }) c."with") (reader.load (../modules + "/${c.app}"));
+    newer = names.newer m;
+    why = if newer != null then newer else names.refusal m;
+  in
+  lib.assertMsg (why == c.why) "${toString why}, not ${c.why}"
+  && fails (reader.read c.app (builtins.toJSON m))
+) (lib.importJSON ./name-refusals.json);
+assert reject { unknown = true; } && reject { version = 3; } && reject { id = "other"; };
+assert reject { version = 0; };
 assert reject { runs = { }; } && reject { settings = { }; } && reject { components = { }; };
 assert reject {
   services.web = pdf.services.web // {

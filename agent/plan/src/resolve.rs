@@ -4,6 +4,7 @@
 
 use crate::document::*;
 use crate::manifest;
+use crate::names::{self, Name, Part};
 use crate::places::own_name;
 use crate::rows::{self, Home};
 use serde::{Deserialize, Serialize};
@@ -47,7 +48,14 @@ pub struct Choices {
     /// Also on my home network, for what cannot run Daedalus.
     #[serde(default)]
     pub home_network: bool,
+    /// The texts of its module's own files, as `resources` names them: a value
+    /// can be asked for in one.
+    #[serde(default)]
+    pub files: BTreeMap<String, String>,
 }
+
+/// What a secret goes by in its own file, when no container is handed it.
+const VALUE: &str = "VALUE";
 
 /// The machine's plan, or every reason there is none.
 pub fn resolve(input: &Input) -> Result<Plan, Vec<String>> {
@@ -82,6 +90,8 @@ pub fn resolve(input: &Input) -> Result<Plan, Vec<String>> {
             id,
             m,
             choices,
+            named: names::in_manifest(m),
+            secrets: BTreeMap::new(),
             refused: Vec::new(),
         };
         let entry = app.app();
@@ -170,6 +180,10 @@ struct Resolver<'a> {
     id: &'a str,
     m: &'a Value,
     choices: &'a Choices,
+    /// Every name its values ask for, its assets' too.
+    named: Vec<Name<'a>>,
+    /// The app's secrets here, with what its needs bring.
+    secrets: BTreeMap<String, Secret>,
     refused: Vec<String>,
 }
 
@@ -186,6 +200,7 @@ impl Resolver<'_> {
         self.unsupported();
         self.unknown_choices();
         self.away();
+        self.assets();
         let m = self.m;
         let web = &m["services"]["web"];
         let who = self.who(web);
@@ -201,6 +216,10 @@ impl Resolver<'_> {
             .filter(|(_, r)| r.get("kind").is_some())
             .map(|(name, r)| (folder_name(name, r).to_string(), self.folder(name, r)))
             .collect();
+        let without = self.without();
+        self.secrets = records(&m["secrets"])
+            .filter_map(|(name, s)| Some((name.clone(), self.secret(name, s)?)))
+            .collect();
         let files: BTreeMap<_, _> = records(&m["resources"])
             .filter(|(_, r)| {
                 ["text", "asset", "repository"]
@@ -209,15 +228,11 @@ impl Resolver<'_> {
             })
             .map(|(name, r)| (name.clone(), self.file(name, r)))
             .collect();
-        let without = self.without();
-        let secrets: BTreeMap<_, _> = records(&m["secrets"])
-            .filter_map(|(name, s)| Some((name.clone(), self.secret(name, s)?)))
-            .collect();
         App {
             name: text(&m["name"]).unwrap_or_default(),
             icon: text(&m["icon"]).unwrap_or_default(),
             runs: records(&m["runs"])
-                .map(|(name, r)| (name.clone(), self.run(name, r, &folders, &files, &secrets)))
+                .map(|(name, r)| (name.clone(), self.run(name, r, &folders, &files)))
                 .collect(),
             addresses: self.addresses(),
             sign_in: gate.then(|| self.sign_in(web)),
@@ -245,7 +260,7 @@ impl Resolver<'_> {
                 .collect(),
             folders,
             files,
-            secrets,
+            secrets: std::mem::take(&mut self.secrets),
             without,
         }
     }
@@ -330,7 +345,12 @@ impl Resolver<'_> {
                 "ingress" => continue,
                 // Only an app that asks it who somebody is needs its address;
                 // the gate in front of the others is `app`'s to check.
-                "sign-in" if records(&m["clients"]).next().is_none() => continue,
+                "sign-in"
+                    if records(&m["clients"]).next().is_none()
+                        && !names::asks_the_sign_in(m, &self.named) =>
+                {
+                    continue
+                }
                 "sign-in" => (
                     self.issuer().is_some(),
                     format!("{name} cannot run without the home's sign-in, which has no address yet. Give it a name under a domain of yours first"),
@@ -371,16 +391,188 @@ impl Resolver<'_> {
 
     /// The run and port behind one of the app's needs. Nothing, where the need
     /// is not met: `without` has said so.
-    fn peer(&mut self, need: &str) -> Option<Peer> {
+    fn peer(&mut self, need: &str) -> Option<(String, u16)> {
         let role = manifest::role(self.m, &need.into())?;
         let offer = self.provider(role)?;
         let (run, port) = (text(&offer["run"]), number(&offer["port"]));
         match (run, port) {
-            (Some(run), Some(port)) => Some(Peer { run, port }),
+            (Some(run), Some(port)) => Some((run, port)),
             _ => self.refuse(format!(
                 "needs.{need}: what does it here does not say where it answers (provides.{role})"
             )),
         }
+    }
+
+    /// The names in the app's assets, each one it has.
+    fn assets(&mut self) {
+        let (m, choices) = (self.m, self.choices);
+        if m.get("native").is_some() {
+            return;
+        }
+        for asset in records(&m["resources"]).filter_map(|(_, r)| r["asset"].as_str()) {
+            let Some(text) = choices.files.get(asset) else {
+                self.refuse::<()>(format!("{asset} is not there"));
+                continue;
+            };
+            let version = (m["version"] == 1)
+                .then(|| names::all(text).next())
+                .flatten();
+            let known = match version {
+                Some(name) => Err(format!(
+                    "{asset} asks for {name}, and names are version 2 of the words. Say \"version\": 2"
+                )),
+                None => names::check(m, asset, text, true),
+            };
+            match known {
+                Ok(()) => self.named.extend(names::all(text).filter_map(names::read)),
+                Err(why) => self.refuse(why),
+            }
+        }
+        for (name, _) in records(&m["secrets"]) {
+            let mut runs = records(&m["runs"]);
+            let handed = runs.any(|(_, r)| texts(&r["secrets"]).contains(name));
+            if !handed && !self.named.contains(&Name::Secret(name)) {
+                self.refuse::<()>(format!("nothing uses the secret {name}"));
+            }
+        }
+    }
+
+    /// `text` with every name's value in it. Nothing, while a need it asks for
+    /// is not met. `at` is where it is, for a refusal.
+    fn filled(&mut self, at: &str, text: &str, file: bool) -> Option<Filled> {
+        let mut all: Vec<Piece> = Vec::new();
+        let mut breaks = None;
+        for part in names::parts(text) {
+            let pieces = match part {
+                Part::Text(text) => vec![Piece::Text(text.into())],
+                Part::Name(name) => {
+                    let pieces = self.value(&names::read(name)?)?;
+                    let breaking =
+                        |p: &Piece| matches!(p, Piece::Text(v) if names::breaks_a_file(v));
+                    if file && pieces.iter().any(breaking) {
+                        breaks.get_or_insert(name);
+                    }
+                    pieces
+                }
+            };
+            for piece in pieces {
+                match (all.last_mut(), piece) {
+                    (Some(Piece::Text(before)), Piece::Text(more)) => before.push_str(&more),
+                    (_, piece) => all.push(piece),
+                }
+            }
+        }
+        if let Some(name) = breaks {
+            return self.refuse(format!(
+                "{at} asks for {name}, and its value here has a quote, a backslash or a line break. A file cannot hold that"
+            ));
+        }
+        let line = |p: &Piece| matches!(p, Piece::Text(v) if v.contains(['\n', '\r']));
+        let secret = all.iter().any(|p| matches!(p, Piece::Secret { .. }));
+        if !file && secret && all.iter().any(line) {
+            return self.refuse(format!("{at} has a secret in it, so it is one line"));
+        }
+        Some(match &mut all[..] {
+            [] => Filled::Text(String::new()),
+            [Piece::Text(text)] => Filled::Text(std::mem::take(text)),
+            _ => Filled::Pieces(all),
+        })
+    }
+
+    /// What a name is here; `names::check` said the app has it.
+    fn value(&mut self, name: &Name) -> Option<Vec<Piece>> {
+        let one = |v: String| Some(vec![Piece::Text(v)]);
+        match *name {
+            Name::AppHost => one(self.host()),
+            Name::AppUrl(_) => one(self.url("")),
+            Name::Timezone => one(self.here.timezone.clone()),
+            Name::HomeName => one(self.input.machine.clone()),
+            Name::Proxy => Some(vec![Piece::Home { home: Fact::Proxy }]),
+            Name::SignInUrl => one(self.issuer()?),
+            Name::Setting(id) => one(match self.setting(id) {
+                Value::String(text) => text,
+                other => other.to_string(),
+            }),
+            Name::Secret(id) => self.secrets.contains_key(id).then(|| {
+                vec![Piece::Secret {
+                    secret: id.to_string(),
+                }]
+            }),
+            // By the name its container has beside the others.
+            Name::PartHost(id) => one(id.into()),
+            Name::Need(need, gives) => self.given(need, gives),
+        }
+    }
+
+    fn given(&mut self, need: &str, gives: &str) -> Option<Vec<Piece>> {
+        let one = |v: String| Some(vec![Piece::Text(v)]);
+        let role = manifest::role(self.m, &need.into())?;
+        if gives == "on" {
+            let met = match role {
+                "database" => self.database().is_some(),
+                "mail" => self.home.mail.is_some(),
+                "sign-in" => self.issuer().is_some(),
+                _ => self.provider(role).is_some(),
+            };
+            return met.then(|| vec![Piece::Text("true".into())]);
+        }
+        match (role, gives) {
+            ("mail", "password") => {
+                self.home.mail.as_ref()?;
+                Some(vec![self.password(need, Source::Mail)])
+            }
+            ("mail", _) => {
+                let mail = self.home.mail.as_ref()?;
+                one(match gives {
+                    "host" => mail.host.clone(),
+                    "port" => mail.port.to_string(),
+                    _ => mail.sender.clone(),
+                })
+            }
+            // Its role and its database are both named after the app.
+            ("database", _) => {
+                let host = self.database()?;
+                match gives {
+                    "host" => one(host),
+                    "user" | "name" => one(self.id.into()),
+                    "password" => Some(vec![self.password(need, Source::Database)]),
+                    "port" => one(self.peer(need)?.1.to_string()),
+                    _ => {
+                        let (_, port) = self.peer(need)?;
+                        let id = self.id;
+                        Some(vec![
+                            Piece::Text(format!("postgresql://{id}:")),
+                            self.password(need, Source::Database),
+                            Piece::Text(format!("@{host}:{port}/{id}")),
+                        ])
+                    }
+                }
+            }
+            _ => {
+                let (run, port) = self.peer(need)?;
+                let gives = match gives {
+                    "host" => Gives::Host,
+                    "port" => Gives::Port,
+                    _ => Gives::Url,
+                };
+                Some(vec![Piece::Peer {
+                    peer: Peer { run, port, gives },
+                }])
+            }
+        }
+    }
+
+    /// The password a need gave: the app's own secret from there, else one by
+    /// the need's name, which no container is handed whole.
+    fn password(&mut self, need: &str, source: Source) -> Piece {
+        let own = self.secrets.iter().find(|(_, s)| s.source == source);
+        let secret = own.map_or(need, |(name, _)| name).to_string();
+        self.secrets.entry(secret.clone()).or_insert(Secret {
+            source,
+            variable: (source == Source::Mail).then(|| VALUE.into()),
+            restarts: false,
+        });
+        Piece::Secret { secret }
     }
 
     /// Words the plan has no place for: only a module's own code answers them,
@@ -492,15 +684,24 @@ impl Resolver<'_> {
 
     fn file(&mut self, name: &str, r: &Value) -> File {
         let mut commit = |key| r.get("repository").map(|_| self.option(name, r, key));
+        let (rev, hash) = (commit("rev"), commit("hash"));
+        let choices = self.choices;
+        let asset = r["asset"].as_str();
+        // One that asks for nothing stays the file it is.
+        let asks = asset
+            .filter(|_| self.m.get("native").is_none())
+            .and_then(|a| choices.files.get(a))
+            .filter(|t| names::all(t).next().is_some());
+        let filled = match (asks, r["text"].as_str()) {
+            (Some(t), _) => self.filled(asset.unwrap_or_default(), t, true),
+            (_, Some(t)) => self.filled(&format!("resources.{name}.text"), t, true),
+            _ => None,
+        };
         File {
-            rev: commit("rev"),
-            hash: commit("hash"),
-            text: text(&r["text"]),
-            asset: text(&r["asset"]),
-            peers: texts(&r["peers"])
-                .into_iter()
-                .filter_map(|need| self.peer(&need).map(|p| (need, p)))
-                .collect(),
+            rev,
+            hash,
+            asset: text(&r["asset"]).filter(|_| asks.is_none()),
+            text: filled,
             repository: text(&r["repository"]),
             path: text(&r["path"]),
         }
@@ -529,9 +730,12 @@ impl Resolver<'_> {
             Source::Mail => self.home.mail.is_some(),
             _ => true,
         };
+        // The machine writes one that is only asked for by name; no container
+        // sees what it goes by there.
+        let made = matches!(source, Source::Generated | Source::Mail);
         here.then(|| Secret {
             source,
-            variable: text(&s["variable"]),
+            variable: text(&s["variable"]).or_else(|| made.then(|| VALUE.into())),
             restarts: s["restarts"] == true,
         })
     }
@@ -542,16 +746,13 @@ impl Resolver<'_> {
         r: &Value,
         folders: &BTreeMap<String, Folder>,
         files: &BTreeMap<String, File>,
-        secrets: &BTreeMap<String, Secret>,
     ) -> Run {
-        let mut environment: BTreeMap<_, _> = records(&r["environment"])
-            .filter_map(|(k, v)| Some((k.clone(), text(v)?)))
+        let environment = records(&r["environment"])
+            .filter_map(|(k, v)| {
+                let at = format!("runs.{name}.environment.{k}");
+                Some((k.clone(), self.filled(&at, v.as_str()?, false)?))
+            })
             .collect();
-        for (variable, fact) in records(&r["environmentFrom"]) {
-            if let Some(value) = self.fact(fact.as_str().unwrap_or_default()) {
-                environment.insert(variable.clone(), value);
-            }
-        }
         Run {
             image: self.image(name, r),
             environment,
@@ -581,7 +782,7 @@ impl Resolver<'_> {
                 .collect(),
             secrets: texts(&r["secrets"])
                 .into_iter()
-                .filter(|s| secrets.contains_key(s))
+                .filter(|s| self.secrets.contains_key(s))
                 .collect(),
             limits: r.get("limits").map(|l| Limits {
                 memory_mb: number(&l["memoryMb"]),
@@ -611,7 +812,7 @@ impl Resolver<'_> {
     }
 
     fn wait(&mut self, run: &str, need: &Value) -> Option<Wait> {
-        let Peer { run: other, port } = self.peer(need.as_str()?)?;
+        let (other, port) = self.peer(need.as_str()?)?;
         let role = manifest::role(self.m, need)?;
         match self.provider(role).and_then(|o| text(&o["path"])) {
             Some(path) => Some(Wait {
@@ -622,31 +823,6 @@ impl Resolver<'_> {
             None => self.refuse(format!(
                 "runs.{run}.waitsFor: {other} does not say which path answers when it is ready (provides.{role}.path)"
             )),
-        }
-    }
-
-    /// A word of the schema's `facts`: what it is on this site. Nothing, for
-    /// one that comes with a need nobody meets here.
-    fn fact(&mut self, word: &str) -> Option<String> {
-        if let Some(path) = word.strip_prefix("url") {
-            return Some(self.url(path));
-        }
-        let mail = self.home.mail.as_ref();
-        match word {
-            "host" => Some(self.host()),
-            "boxName" => Some(self.input.machine.clone()),
-            "timezone" => Some(self.here.timezone.clone()),
-            "issuer" => self.issuer(),
-            "homeSignIn" => self.issuer().map(|_| "true".into()),
-            "databaseHost" => self.database(),
-            "mailHost" => mail.map(|m| m.host.clone()),
-            "mailPort" => mail.map(|m| m.port.to_string()),
-            "mailSender" => mail.map(|m| m.sender.clone()),
-            "mailMailbox" => mail.map(|m| {
-                let name = self.m["name"].as_str().unwrap_or_default();
-                format!("{name} <{}>", m.sender)
-            }),
-            other => self.refuse(format!("{other} is not something a site can answer")),
         }
     }
 
@@ -791,7 +967,14 @@ mod tests {
                 .filter(|(_, s)| s["source"] == "entered")
                 .map(|(name, _)| name)
                 .collect();
-            apps.insert(id.into(), json!({ "entered": entered }));
+            let files: BTreeMap<_, _> = records(&m["resources"])
+                .filter_map(|(_, r)| r["asset"].as_str())
+                .map(|a| {
+                    let path = catalog.join(id).join(a);
+                    (a, std::fs::read_to_string(path).unwrap())
+                })
+                .collect();
+            apps.insert(id.into(), json!({ "entered": entered, "files": files }));
             modules.insert(id.into(), m);
         }
         // What other apps here need: the manifests alone, by what they do.
@@ -877,9 +1060,14 @@ mod tests {
         let written = serde_json::to_value(answer(site()).unwrap()).unwrap();
         let expected: Value =
             serde_json::from_str(include_str!("../../../nix/tests/plan.json")).unwrap();
+        if std::env::var_os("DAEDALUS_WRITE_PLAN").is_some() {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+            let text = format!("{}\n", serde_json::to_string_pretty(&written).unwrap());
+            std::fs::write(path.join("../../nix/tests/plan.json"), text).unwrap();
+        }
         assert!(
             written == expected,
-            "nix/tests/plan.json is not what the resolver writes:\n{written}"
+            "nix/tests/plan.json is not what the resolver writes. Run DAEDALUS_WRITE_PLAN=1 cargo test -p daedalus-plan"
         );
         assert_eq!(
             serde_json::to_value(Plan::read(&expected).unwrap()).unwrap(),
@@ -1213,6 +1401,236 @@ mod tests {
         assert!(answer(alone("ryot")).unwrap().apps["ryot"]
             .goes_without()
             .is_empty());
+    }
+
+    /// Ryot alone, with this variable and these further changes.
+    fn asked(value: &str, more: &[(&str, Value)]) -> Result<App, Vec<String>> {
+        let mut s = alone("ryot");
+        s["modules"]["ryot"]["runs"]["ryot"]["environment"] = json!({"A": value});
+        for (path, value) in more {
+            let (parent, field) = path.rsplit_once('/').unwrap();
+            s.pointer_mut(parent).unwrap()[field] = value.clone();
+        }
+        Ok(answer(s)?.apps.remove("ryot").unwrap())
+    }
+
+    /// Every word of the closed list, and what the plan says for it.
+    #[test]
+    fn each_name_has_its_value() {
+        let port = json!({"type": "integer", "scope": "box", "label": "x", "default": 7});
+        let films = json!({"role": "films", "version": 1, "missing": "block", "reason": "x"});
+        let more = [
+            ("/modules/ryot/settings/port", port),
+            ("/modules/ryot/needs/films", films),
+        ];
+        let peer = |gives| json!([{"peer": {"run": "radarr", "port": 7878, "gives": gives}}]);
+        for (text, value) in [
+            ("@app.url@", json!("https://ryot.example.org")),
+            ("@app.web.url@/x", json!("https://ryot.example.org/x")),
+            ("@app.host@", json!("ryot.example.org")),
+            ("@home.timezone@", json!("Etc/UTC")),
+            ("@home.name@", json!("box")),
+            ("@home.sign-in.url@", json!("https://id.example.org")),
+            ("@home.proxy@,x", json!([{"home": "proxy"}, ",x"])),
+            ("@setting.port@", json!("7")),
+            ("@secret.admin@", json!([{"secret": "admin"}])),
+            ("@need.database.host@", json!("pg")),
+            ("@need.database.port@", json!("5432")),
+            ("@need.database.user@", json!("ryot")),
+            ("@need.database.name@", json!("ryot")),
+            ("@need.database.password@", json!([{"secret": "database"}])),
+            (
+                "@need.database.url@?ssl=no",
+                json!(["postgresql://ryot:", {"secret": "database"}, "@pg:5432/ryot?ssl=no"]),
+            ),
+            ("@need.mail.host@", json!("smtp.example.org")),
+            ("@need.mail.port@", json!("587")),
+            ("@need.mail.user@", json!("box@example.org")),
+            ("@need.mail.password@", json!([{"secret": "mail"}])),
+            ("@need.films.url@", peer("url")),
+            ("@need.films.host@", peer("host")),
+            ("@need.films.port@", peer("port")),
+            ("@need.single-sign-on.on@", json!("true")),
+            ("@part.ryot.host@", json!("ryot")),
+            // Text that only looks like one.
+            (
+                "a@example.org, b@example.org",
+                json!("a@example.org, b@example.org"),
+            ),
+            ("", json!("")),
+        ] {
+            let app = asked(text, &more).unwrap();
+            let said = serde_json::to_value(&app.runs["ryot"].environment["A"]).unwrap();
+            assert_eq!(said, value, "{text}");
+        }
+    }
+
+    /// What a person chose is text, whatever it looks like.
+    #[test]
+    fn a_setting_is_never_read_as_a_name() {
+        let title = json!({"type": "string", "scope": "box", "label": "x", "default": ""});
+        let app = asked(
+            "@setting.title@",
+            &[
+                ("/modules/ryot/settings/title", title),
+                ("/apps/ryot/settings", json!({"title": "@secret.admin@"})),
+            ],
+        );
+        assert_eq!(app.unwrap().runs["ryot"].environment["A"], "@secret.admin@");
+    }
+
+    /// The variable goes with its need; the app says what it does without.
+    #[test]
+    fn a_variable_is_left_out_with_its_need() {
+        let none = [("/home/mail", Value::Null)];
+        for text in [
+            "@need.mail.host@",
+            "x @need.mail.password@",
+            "@need.mail.on@",
+        ] {
+            let app = asked(text, &none).unwrap();
+            assert!(app.runs["ryot"].environment.is_empty(), "{text}");
+            assert!(!app.secrets.contains_key("mail"));
+        }
+        // Set, or not there: never empty.
+        let mut s = alone("ryot");
+        s["modules"]["ryot"]["secrets"]["env"]["variable"] = json!("KEY");
+        s["modules"]["ryot"]["runs"]["ryot"]["environment"] = json!({"A": "@secret.env@"});
+        let has = |s: &Value| {
+            let env = &answer(s.clone()).unwrap().apps["ryot"].runs["ryot"].environment;
+            env.contains_key("A")
+        };
+        assert!(has(&s));
+        s["apps"]["ryot"]["entered"] = json!([]);
+        assert!(!has(&s));
+        // One without a client of its own asks for the sign-in all the same.
+        let needs = "/modules/ryot/needs/single-sign-on/missing";
+        let why = asked(
+            "@home.sign-in.url@",
+            &[
+                ("/modules/ryot/clients", json!({})),
+                (needs, json!("block")),
+                (
+                    "/home/addresses",
+                    json!({"ryot.example.org": {"app": "ryot", "door": "box"}}),
+                ),
+            ],
+        );
+        assert_eq!(
+            why.unwrap_err(),
+            ["ryot: Ryot cannot run without the home's sign-in, which has no address yet. Give it a name under a domain of yours first"]
+        );
+    }
+
+    /// A secret only asked for by name is in the plan, and handed to nobody.
+    #[test]
+    fn a_secret_of_a_need_is_the_app_s_own_or_one_by_the_need_s_name() {
+        let mut s = alone("ryot");
+        let ryot = &mut s["modules"]["ryot"];
+        ryot["secrets"] = json!({"cache": {"source": "generated"}});
+        ryot["runs"]["ryot"]["secrets"] = json!([]);
+        ryot["runs"]["ryot"]["environment"] = json!({
+            "A": "@need.database.password@", "B": "@need.mail.password@", "C": "@secret.cache@",
+        });
+        let app = &answer(s.clone()).unwrap().apps["ryot"];
+        assert_eq!(
+            serde_json::to_value(&app.secrets).unwrap(),
+            json!({
+                "cache": {"source": "generated", "variable": "VALUE"},
+                "database": {"source": "database"},
+                "mail": {"source": "mail", "variable": "VALUE"},
+            })
+        );
+        assert!(app.runs["ryot"].secrets.is_empty());
+        // Its own, by its own name.
+        s["modules"]["ryot"]["secrets"]["db"] = json!({"source": "database"});
+        s["modules"]["ryot"]["runs"]["ryot"]["secrets"] = json!(["db"]);
+        let app = &answer(s).unwrap().apps["ryot"];
+        assert!(!app.secrets.contains_key("database"));
+        assert_eq!(
+            serde_json::to_value(&app.runs["ryot"].environment["A"]).unwrap(),
+            json!([{"secret": "db"}])
+        );
+    }
+
+    /// Seerr alone, whose own file says this.
+    fn file_says(text: &str, more: &[(&str, Value)]) -> Result<File, Vec<String>> {
+        let mut s = alone("seerr");
+        s["apps"]["seerr"]["files"]["assets/redact-stderr.cjs"] = json!(text);
+        for (path, value) in more {
+            let (parent, field) = path.rsplit_once('/').unwrap();
+            s.pointer_mut(parent).unwrap()[field] = value.clone();
+        }
+        let mut app = answer(s)?.apps.remove("seerr").unwrap();
+        Ok(app.files.remove("opt-redact-stderr-cjs").unwrap())
+    }
+
+    #[test]
+    fn a_file_has_its_values_or_is_refused() {
+        let said = |text: &str| {
+            let file = file_says(text, &[]).unwrap();
+            assert!(file.asset.is_none());
+            serde_json::to_value(file.text).unwrap()
+        };
+        assert_eq!(said("at: @app.host@\n"), "at: seerr.example.org\n");
+        assert_eq!(
+            said("a: \"@need.films.url@\"\nb: '@need.database.password@'\n"),
+            json!([
+                "a: \"", {"peer": {"run": "radarr", "port": 7878, "gives": "url"}},
+                "\"\nb: '", {"secret": "database"}, "'\n"
+            ])
+        );
+        // Asking for nothing, it stays the file it is.
+        let file = file_says("a@b.c\n", &[]).unwrap();
+        assert_eq!(file.asset.as_deref(), Some("assets/redact-stderr.cjs"));
+        assert!(file.text.is_none());
+
+        let title =
+            json!({"title": {"type": "string", "scope": "box", "label": "x", "default": "a"}});
+        let degrade = ("/modules/seerr/needs/films/missing", json!("degrade"));
+        let off = "That need can be off, and a file has only values that are always there";
+        for (text, more, why) in [
+            ("@home.colour@", vec![], "assets/redact-stderr.cjs asks for home.colour. There is no such value".to_string()),
+            ("@films@", vec![], "assets/redact-stderr.cjs asks for films. There is no such value".into()),
+            ("@need.films.url@", vec![degrade], format!("assets/redact-stderr.cjs asks for need.films.url. {off}")),
+            (
+                "@app.url@",
+                vec![
+                    ("/modules/seerr/version", json!(1)),
+                    ("/modules/seerr/runs/seerr/environment", json!({})),
+                ],
+                "assets/redact-stderr.cjs asks for app.url, and names are version 2 of the words. Say \"version\": 2".into(),
+            ),
+            (
+                "plain",
+                vec![("/modules/seerr/secrets/cache", json!({"source": "generated"}))],
+                "nothing uses the secret cache".into(),
+            ),
+            ("plain", vec![("/apps/seerr/files", json!({}))], "assets/redact-stderr.cjs is not there".into()),
+        ] {
+            assert_eq!(file_says(text, &more).unwrap_err(), [format!("seerr: {why}")]);
+        }
+        for bad in ["a\"b", "it's", "a\nb", "a\\"] {
+            let more = [
+                ("/modules/seerr/settings", title.clone()),
+                ("/apps/seerr/settings", json!({"title": bad})),
+            ];
+            assert_eq!(
+                file_says("title: \"@setting.title@\"", &more).unwrap_err(),
+                ["seerr: assets/redact-stderr.cjs asks for setting.title, and its value here has a quote, a backslash or a line break. A file cannot hold that"]
+            );
+        }
+    }
+
+    #[test]
+    fn a_variable_with_a_secret_is_one_line() {
+        let text = json!({"type": "string", "scope": "box", "label": "x", "default": "a\nA=b"});
+        let more = [("/modules/ryot/settings/note", text)];
+        assert!(asked("@setting.note@", &more).is_ok());
+        assert_eq!(
+            asked("@setting.note@ @secret.admin@", &more).unwrap_err(),
+            ["ryot: runs.ryot.environment.A has a secret in it, so it is one line"]
+        );
     }
 
     #[test]

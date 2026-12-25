@@ -77,6 +77,10 @@ assert lib.assertMsg (
               s.source == "entered" && builtins.pathExists (fleet.site.moduleVault + "/${id}/${name}.sops")
             ) m.secrets
           );
+          # The words of its own files, for the names in them.
+          files = lib.genAttrs (lib.concatMap (r: lib.optional (r ? asset) r.asset) (
+            lib.attrValues m.resources
+          )) (file: builtins.readFile (dir + "/${file}"));
         };
         fleet.daedalus.metricInputs = lib.mapAttrs' (
           name: input: lib.nameValuePair input name
@@ -106,10 +110,19 @@ assert lib.assertMsg (
           in
           # A private link where there is one, else the bridge they share.
           if link == null then
-            "http://${to.run}:${toString to.port}"
+            {
+              host = to.run;
+              inherit (to) port;
+            }
           else
             assert address.protocol == "tcp";
-            "http://${address.host}:${toString address.port}";
+            {
+              inherit (address) host port;
+            };
+        proxy =
+          bridge:
+          fleet.bridgeSubnets.${bridge}
+            or (throw "${id} asks for home.proxy, and its network ${bridge} has no subnet of its own. Say one (`subnet`).");
         secretPath = name: config.sops.secrets.${name}.path;
         vault = fleet.site.moduleVault;
         asset = file: dir + "/${file}";

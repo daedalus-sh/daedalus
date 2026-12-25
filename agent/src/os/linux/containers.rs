@@ -37,6 +37,8 @@ const FILES: &str = "/var/lib/daedalus-apps/files";
 const HOME: &str = "/var/lib/daedalus-apps/home";
 /// Where a run's secrets wait for podman to read them: memory, not a disk.
 const HANDOVER: &str = "/run/daedalus-agent-containers";
+/// The apps' files that have one in them.
+const PRIVATE: &str = "/run/daedalus-agent-containers/files";
 
 /// Podman 4 mounts over this where the apps' networks are, or over the first
 /// directory above it that is there: `/var/lib`, and its own store with it.
@@ -266,9 +268,11 @@ impl Podman {
         directory(CACHE, (a.uid, a.gid), 0o700)?;
         directory(FILES, (0, a.gid), 0o750)?;
         directory(HANDOVER, (0, a.gid), 0o750)?;
+        directory(PRIVATE, (0, a.gid), 0o750)?;
         // What is made in them later takes the same label.
         if Path::new("/sys/fs/selinux/enforce").exists() {
-            tool("chcon", &["--type=container_file_t", APPS, CACHE, FILES])?;
+            let all = ["--type=container_file_t", APPS, CACHE, FILES, PRIVATE];
+            tool("chcon", &all)?;
         }
         // Left to choose, podman may take the store that copies every layer.
         let config = format!("{HOME}/.config");
@@ -507,6 +511,10 @@ impl Machine for Podman {
         FILES.into()
     }
 
+    fn private(&self) -> String {
+        PRIVATE.into()
+    }
+
     fn places(&mut self) -> Result<Places, String> {
         places()
     }
@@ -554,8 +562,7 @@ impl Machine for Podman {
     }
 
     fn write_file(&mut self, path: &str, text: &str) -> Result<(), String> {
-        // Named by what is in it: there already is the same.
-        if Path::new(path).is_file() {
+        if std::fs::read(path).is_ok_and(|there| there == text.as_bytes()) {
             return Ok(());
         }
         write_atomic(Path::new(path), text.as_bytes(), Access::Mode(0o644))
@@ -563,9 +570,11 @@ impl Machine for Podman {
     }
 
     fn keep_files(&mut self, paths: &BTreeSet<String>) {
-        for e in std::fs::read_dir(FILES).into_iter().flatten().flatten() {
-            if !paths.contains(&e.path().display().to_string()) {
-                let _ = std::fs::remove_file(e.path());
+        for dir in [FILES, PRIVATE] {
+            for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+                if !paths.contains(&e.path().display().to_string()) {
+                    let _ = std::fs::remove_file(e.path());
+                }
             }
         }
     }

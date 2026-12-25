@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "janitorr",
   "kind": "app",
   "name": "Janitorr",
@@ -33,7 +33,6 @@
     "home": {"kind": "state", "uid": 0},
     "config-application-yml": {
       "asset": "assets/application.yml",
-      "peers": ["series", "films", "subtitles", "player", "requests"],
       "target": "/config/application.yml"
     },
     "logs": {"kind": "cache", "uid": 1002, "gid": 1001, "target": "/logs"},

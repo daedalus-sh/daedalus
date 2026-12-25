@@ -8,6 +8,7 @@ let
   names = builtins.attrNames;
   inherit (import ./here.nix { inherit lib fleet; }) appFolder;
   inherit (import ./folders.nix { inherit lib; }) folders folderName ownName;
+  asked = import ./names.nix { inherit lib; };
   # Writable is what a mount is without a word.
   writes = mode: if mode == "rw" then "" else mode;
   same = a: b: lib.sort builtins.lessThan a == lib.sort builtins.lessThan b;
@@ -27,6 +28,9 @@ let
       does = need: fleet.offers.${m.needs.${need}.role}.run;
       named =
         source: map (k: "${id}-${k}") (names (lib.filterAttrs (_: s: s.source == source) m.secrets));
+      # Where the secrets come from that a run's own values have in them.
+      within = asked.sources m (fleet.planned.${id}.files or { });
+      has = source: named source != [ ] || lib.any (r: lib.elem source (within r)) (names m.runs);
       # One the app can do without is there or it is not.
       optional = map (k: "${id}-${k}") (names (lib.filterAttrs (_: s: !(s.required or true)) m.secrets));
       # A folder by its name, or a path that is not the app's folder.
@@ -123,7 +127,10 @@ let
           )
         )
         && require "${key} environment" (
-          lib.all (k: r.environment.${k} or null == run.environment.${k}) (names run.environment)
+          # One with a value's name in it is the plan's to fill in.
+          lib.all (
+            k: asked.all run.environment.${k} != [ ] || r.environment.${k} or null == run.environment.${k}
+          ) (names run.environment)
         )
         && require "${key} dependencies" (
           same (map (d: if m.runs ? ${d} then d else does d) (run.dependsOn or [ ])) r.dependsOn
@@ -158,9 +165,7 @@ let
               lib.filterAttrs (key: r: r ? owner && !(given (folderName key r))) m.resources
             )
           )
-      && require "databases" (
-        same actual.databases (n.databases or (lib.optional (named "database" != [ ]) id))
-      )
+      && require "databases" (same actual.databases (n.databases or (lib.optional (has "database") id)))
       && require "secret slots" (
         same (lib.subtractLists optional actual.secretSlots) (
           lib.subtractLists optional (n.slots or (named "entered"))
@@ -174,11 +179,12 @@ let
       && require "services" (
         same (lib.unique (map unit actual.unitContributions)) (
           n.units or (
-            lib.optional (named "mail" != [ ]) "${id}-smtp-env"
+            lib.optional (has "mail") "${id}-smtp-env"
             ++ lib.concatMap (
               r:
               lib.optional (
                 m.runs.${r} ? waitsFor
+                || within r != [ ]
                 || lib.any (
                   s:
                   lib.elem m.secrets.${s}.source [

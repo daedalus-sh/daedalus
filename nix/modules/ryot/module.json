@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "ryot",
   "kind": "app",
   "name": "Ryot",
@@ -35,15 +35,13 @@
         "SERVER_OIDC_CLIENT_ID": "ryot-app",
         "FRONTEND_OIDC_BUTTON_LABEL": "Sign in with Pocket ID",
         "USERS_ALLOW_REGISTRATION": "true",
-        "DISABLE_TELEMETRY": "true"
-      },
-      "environmentFrom": {
-        "FRONTEND_URL": "url",
-        "SERVER_OIDC_ISSUER_URL": "issuer",
-        "USERS_DISABLE_LOCAL_AUTH": "homeSignIn",
-        "SERVER_SMTP_SERVER": "mailHost",
-        "SERVER_SMTP_USER": "mailSender",
-        "SERVER_SMTP_MAILBOX": "mailMailbox"
+        "DISABLE_TELEMETRY": "true",
+        "FRONTEND_URL": "@app.url@",
+        "SERVER_OIDC_ISSUER_URL": "@home.sign-in.url@",
+        "USERS_DISABLE_LOCAL_AUTH": "@need.single-sign-on.on@",
+        "SERVER_SMTP_SERVER": "@need.mail.host@",
+        "SERVER_SMTP_USER": "@need.mail.user@",
+        "SERVER_SMTP_MAILBOX": "Ryot <@need.mail.user@>"
       },
       "secrets": ["database", "admin", "mail", "env"],
       "waitsForSignIn": true

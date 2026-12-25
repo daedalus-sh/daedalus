@@ -50,6 +50,9 @@ impl Machine for Podman {
     fn files(&self) -> String {
         String::new()
     }
+    fn private(&self) -> String {
+        String::new()
+    }
     fn look(&mut self, _: &str) -> Look {
         Look::Nothing
     }

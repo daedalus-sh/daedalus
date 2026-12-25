@@ -3,6 +3,7 @@
 //! and the field. Nix has its own reader, because NixOS needs a module's
 //! options before there is a site to resolve; one list of cases
 //! (nix/tests/manifest-refusals.json) holds the two to the same refusals.
+use crate::names;
 use serde_json::{json, Value};
 
 type Result<T> = std::result::Result<T, String>;
@@ -36,6 +37,13 @@ pub fn parse(folder: &str, source: &str) -> Result<Value> {
 
 /// The same, already JSON.
 pub fn read(folder: &str, m: Value) -> Result<Value> {
+    let newest = schema()["version"].as_i64().unwrap_or_default();
+    // First, so a newer file is called that and not a bad field.
+    if let Some(version) = m["version"].as_i64().filter(|v| *v > newest) {
+        return Err(format!(
+            "{folder}: module.json uses version {version} of the words, and this Daedalus knows {newest}. Update Daedalus first. Nothing was changed"
+        ));
+    }
     check(folder, m).map_err(|why| format!("{folder}: {why}"))
 }
 
@@ -102,6 +110,53 @@ pub(crate) fn accepts(spec: &Value, x: &Value) -> bool {
     }
 }
 
+/// Names are only where a value is (names.rs): a variable, or the text of a
+/// file, of an app whose module has no code of its own to fill them in.
+fn named(m: &Value) -> Result<()> {
+    fn elsewhere(path: &str, v: &Value) -> Result<()> {
+        let inside = |key: &str, v: &Value| elsewhere(&format!("{path}.{key}"), v);
+        match v {
+            Value::String(text) => match names::all(text).next() {
+                None => Ok(()),
+                Some(name) => Err(refusal(
+                    path,
+                    &format!("asks for {name}. Only a variable or a file can"),
+                )),
+            },
+            Value::Array(all) => {
+                let mut all = all.iter().enumerate();
+                all.try_for_each(|(i, v)| inside(&i.to_string(), v))
+            }
+            Value::Object(all) => all.iter().try_for_each(|(key, v)| {
+                let at: Vec<&str> = path.split('.').skip(1).collect();
+                match (&at[..], key.as_str()) {
+                    (["runs", _], "environment") | (["resources", _], "text") => Ok(()),
+                    _ => inside(key, v),
+                }
+            }),
+            _ => Ok(()),
+        }
+    }
+    elsewhere("root", m)?;
+    for (at, text, file) in names::values(m) {
+        if names::all(text).next().is_none() {
+            continue;
+        }
+        if m.get("native").is_some() {
+            return Err(format!(
+                "{at} asks for a value by its name, and this app's own code fills in its values"
+            ));
+        }
+        if m["version"] == 1 {
+            return Err(format!(
+                "{at} asks for a value by its name, and those are version 2 of the words. Say \"version\": 2"
+            ));
+        }
+        names::check(m, &at, text, file)?;
+    }
+    Ok(())
+}
+
 fn validate(s: &Value, kind: &str, path: &str, v: &Value) -> Result<()> {
     let valid = match kind {
         "id" => v.as_str().is_some_and(id),
@@ -158,7 +213,7 @@ fn validate(s: &Value, kind: &str, path: &str, v: &Value) -> Result<()> {
 fn check(folder: &str, mut m: Value) -> Result<Value> {
     let s = schema();
     validate(&s, "manifest", "root", &m)?;
-    ensure!(m["version"] == s["version"], "root.version");
+    ensure!(m["version"].as_i64().is_some_and(|v| v > 0), "root.version");
     ensure!(m["id"] == folder, "root.id");
     ensure!(
         s["kinds"].as_array().unwrap().contains(&m["kind"]),
@@ -246,20 +301,6 @@ fn check(folder: &str, mut m: Value) -> Result<Value> {
                     == secrets.len(),
             "root.runs.{key}.secrets"
         );
-        for (name, fact) in r["environmentFrom"].as_object().into_iter().flatten() {
-            let fact = fact.as_str().unwrap();
-            let url = fact.strip_prefix("url");
-            let reads = |source: &str| secrets.iter().any(|k| m["secrets"][k]["source"] == source);
-            ensure!(
-                r["environment"].get(name).is_none()
-                    && (s["facts"].as_array().unwrap().contains(&json!(fact))
-                        || url.is_some_and(|u| accepts(&json!({"type":"path"}), &json!(u))))
-                    && (fact != "host" && url.is_none() || m["services"]["web"].is_object())
-                    && (fact != "databaseHost" || reads("database"))
-                    && (!fact.starts_with("mail") || reads("mail")),
-                "root.runs.{key}.environmentFrom.{name}"
-            );
-        }
         ensure!(
             r.get("waitsFor").is_none_or(|w| role(&m, w).is_some()),
             "root.runs.{key}.waitsFor"
@@ -279,19 +320,30 @@ fn check(folder: &str, mut m: Value) -> Result<Value> {
             "root.runs.{key}.limits"
         );
     }
+    named(&m)?;
+    let by_name = m["version"] != 1;
+    let said = names::in_manifest(&m);
+    // An asset can name one too; the resolver has its text.
+    let mut resources = m["resources"].as_object().unwrap().values();
+    let assets = by_name && resources.any(|r| r.get("asset").is_some());
     for (key, secret) in m["secrets"].as_object().unwrap() {
         let source = secret["source"].as_str().unwrap();
+        let mut all = m["runs"].as_object().unwrap().values();
+        let handed = all.any(|r| strings(&r["secrets"]).contains(key));
+        let says = secret.get("variable").is_some();
+        let variable_fits = match source {
+            "generated" | "mail" => says || !handed && by_name,
+            // The line of the file that is meant, where it is named.
+            "entered" => !says || by_name,
+            _ => !says,
+        };
         ensure!(
             matches!(source, "entered" | "generated" | "database" | "mail")
-                && secret.get("variable").is_some() == matches!(source, "generated" | "mail")
+                && variable_fits
                 && secret.get("variable").is_none_or(variable)
                 && (secret.get("required").or(secret.get("restarts")).is_none()
                     || source == "entered")
-                && m["runs"]
-                    .as_object()
-                    .unwrap()
-                    .values()
-                    .any(|r| strings(&r["secrets"]).contains(key))
+                && (handed || assets || said.contains(&names::Name::Secret(key)))
                 // What another gives it is a need, with what happens without.
                 && (!matches!(source, "database" | "mail") || needs(&m, source)),
             "root.secrets.{key}"
@@ -342,9 +394,6 @@ fn check(folder: &str, mut m: Value) -> Result<Value> {
                     .split_once('/')
                     .is_some_and(|(a, b)| id(a) && id(b))
                     && file(&r["path"]))
-                && r.get("peers").is_none_or(|p| has("asset")
-                    && p.as_array().unwrap().iter().all(|p| role(&m, p).is_some()
-                        && m["needs"][p.as_str().unwrap()]["missing"] == "block"))
                 && match r.get("target") {
                     Some(t) =>
                         !t.as_str().unwrap().contains(':') && accepts(&json!({"type":"path"}), t),
@@ -827,6 +876,44 @@ mod tests {
         Ok(())
     }
 
+    /// A name that cannot be: the list and the words are nix/tests/manifest.nix's
+    /// too.
+    #[test]
+    fn every_name_an_app_does_not_have_is_refused_with_why() -> Result<()> {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../nix");
+        let cases: Vec<Value> =
+            serde_json::from_str(include_str!("../../../nix/tests/name-refusals.json"))?;
+        for case in cases {
+            let app = case["app"].as_str().unwrap();
+            let file = root.join("modules").join(app).join("module.json");
+            let mut m: Value = serde_json::from_str(&std::fs::read_to_string(file)?)?;
+            for change in case["with"].as_array().unwrap() {
+                let path = change[0].as_array().unwrap().iter();
+                let at = path.fold(&mut m, |v, key| &mut v[key.as_str().unwrap()]);
+                *at = change[1].clone();
+            }
+            let why = format!("{app}: {}", case["why"].as_str().unwrap());
+            assert_eq!(read(app, m).unwrap_err(), why);
+        }
+        Ok(())
+    }
+
+    /// A secret only named is the app's all the same.
+    #[test]
+    fn a_secret_is_used_by_its_name_alone() {
+        let ryot: Value =
+            serde_json::from_str(include_str!("../../../nix/modules/ryot/module.json")).unwrap();
+        let mut m = ryot.clone();
+        m["secrets"]["cache"] = json!({"source": "generated"});
+        assert!(read("ryot", m.clone()).is_err());
+        m["runs"]["ryot"]["environment"]["CACHE"] = json!("redis://:@secret.cache@@cache");
+        assert!(read("ryot", m).is_ok());
+        // Handed whole, it needs the name its container reads.
+        let mut m = ryot;
+        m["secrets"]["admin"] = json!({"source": "generated"});
+        names("ryot", m, "secrets.admin");
+    }
+
     #[test]
     fn an_integration_says_what_it_keeps() {
         let sample = || -> Value {
@@ -879,7 +966,7 @@ mod tests {
         assert_eq!(facts["resources"]["training-data"]["uid"], 0);
         assert_eq!(facts["multiple"], false);
         for (path, bad) in [
-            ("/version", json!(2)),
+            ("/version", json!(0)),
             ("/services/web/port", json!(0)),
             ("/settings/authGroups/default", json!(false)),
             ("/runs/stirling-pdf/mounts", json!(["missing"])),

@@ -3,7 +3,8 @@
 //! machine.
 
 use super::state::State;
-use daedalus_plan::document::{App, Folder, Plan, Run};
+use daedalus_plan::document::{App, Fact, Filled, Folder, Piece, Plan, Run};
+use daedalus_plan::names;
 use daedalus_plan::places::{self, Places};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
@@ -85,8 +86,57 @@ pub fn owner(f: &Folder) -> (u32, u32) {
 
 /// Where a file of the plan is kept, by what is in it: a new text is a new
 /// path, so the run before it still finds the old one.
-pub fn file(files: &str, app: &str, text: &str) -> String {
-    format!("{files}/{app}-{}", &digest(&[text])[..32])
+/// One with pieces goes by them, in the folder that is memory: a name never
+/// says anything of a value.
+pub fn file(files: &str, private: &str, app: &str, text: &Filled) -> String {
+    match text {
+        Filled::Text(text) => format!("{files}/{app}-{}", &digest(&[text])[..32]),
+        Filled::Pieces(all) => {
+            let all = serde_json::to_string(all).unwrap_or_default();
+            format!("{private}/{app}-{}", &digest(&[&all])[..32])
+        }
+    }
+}
+
+/// The secret itself: the last line of its file that sets its variable.
+fn secret<'a>(a: &App, name: &str, text: &'a str) -> Option<&'a str> {
+    let variable = a.secrets.get(name)?.variable.as_deref()?;
+    let set = |l: &'a str| l.strip_prefix(variable)?.strip_prefix('=');
+    text.lines()
+        .filter_map(set)
+        .next_back()
+        .filter(|v| !v.is_empty())
+}
+
+/// Why a value the app asks for by a secret's name cannot be made, for a
+/// person. `held` has each secret that is here, and `paths` where it is.
+pub fn unmet(
+    a: &App,
+    held: &BTreeMap<String, String>,
+    path: impl Fn(&str) -> String,
+) -> Option<String> {
+    let variables = a.runs.values().flat_map(|r| r.environment.values());
+    let files = a
+        .files
+        .iter()
+        .filter_map(|(n, f)| Some((Some(n), f.text.as_ref()?)));
+    for (file, v) in variables.map(|v| (None, v)).chain(files) {
+        for name in v.secrets() {
+            let value = held.get(name).and_then(|text| secret(a, name, text));
+            let why = match (value, file) {
+                (None, _) => "is empty or not there, and its settings need it".to_string(),
+                (Some(v), Some(file)) if names::breaks_a_file(v) => format!(
+                    "has a quote, a backslash or a line break in it, and its file \"{file}\" cannot hold that"
+                ),
+                _ => continue,
+            };
+            return Some(format!(
+                "Its secret \"{name}\" {why}. Put it right in {}, and the app starts by itself.",
+                path(name)
+            ));
+        }
+    }
+    None
 }
 
 fn id(s: &str) -> bool {
@@ -172,7 +222,13 @@ pub fn refusals(plan: &Plan, root: &str, places: &Places) -> Vec<String> {
                 let name = !k.is_empty()
                     && !k.starts_with(|c: char| c.is_ascii_digit())
                     && k.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
-                if !name || v.contains('\0') {
+                let plain = match v {
+                    Filled::Text(text) => !text.contains('\0'),
+                    Filled::Pieces(all) => !all
+                        .iter()
+                        .any(|p| matches!(p, Piece::Text(t) if t.contains('\0'))),
+                };
+                if !name || !plain {
                     no.push(format!("{at}.environment: {k} cannot be passed on"));
                 }
             }
@@ -214,17 +270,45 @@ pub struct Rendered {
     pub args: Vec<String>,
     /// The secrets, a line each, later ones winning.
     pub env: Option<String>,
+    /// The files it mounts that had pieces, by path, filled in.
+    pub files: Vec<(String, String)>,
 }
 
 /// What a run needs that is not in the plan.
 pub struct Here<'a> {
     pub machine: &'a str,
     pub files: &'a str,
+    pub private: &'a str,
+    /// Where a visit comes from: the range of the app's own network.
+    pub proxy: Option<&'a str>,
     pub state: &'a State,
     pub root: &'a str,
     pub places: &'a Places,
     /// The app's secrets, by name: the lines of an env file.
     pub secrets: &'a BTreeMap<String, String>,
+}
+
+fn fill(a: &App, at: &str, v: &Filled, here: &Here) -> Result<String, String> {
+    let mut text = String::new();
+    let pieces = match v {
+        Filled::Text(text) => return Ok(text.clone()),
+        Filled::Pieces(all) => all,
+    };
+    for p in pieces {
+        text.push_str(match p {
+            Piece::Text(text) => text,
+            Piece::Secret { secret: name } => {
+                let held = here.secrets.get(name);
+                held.and_then(|text| secret(a, name, text))
+                    .ok_or_else(|| format!("{at}: the secret {name} is empty or not there"))?
+            }
+            Piece::Home { home: Fact::Proxy } => here
+                .proxy
+                .ok_or_else(|| format!("{at}: the app's network has no range"))?,
+            Piece::Peer { .. } => return Err(format!("{at}: another app's address")),
+        });
+    }
+    Ok(text)
 }
 
 pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rendered, String> {
@@ -246,9 +330,17 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
     put("network", network(app));
     // The app's other runs reach it by its name in the plan.
     put("network-alias", name.into());
+    // Never an argument, which anybody on this machine can read.
+    let mut named = Vec::new();
     for (k, v) in &r.environment {
-        put("env", format!("{k}={v}"));
+        let line = format!("{k}={}", fill(a, &at, v, here)?);
+        if v.secrets().next().is_some() {
+            named.push(line);
+        } else {
+            put("env", line);
+        }
     }
+    let mut files = Vec::new();
     for m in &r.mounts {
         let source = match (&m.folder, &m.file) {
             (Some(f), None) => {
@@ -266,9 +358,13 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
                 found.path
             }
             (None, Some(f)) => {
-                let text = a.files.get(f).and_then(|f| f.text.as_deref());
+                let text = a.files.get(f).and_then(|f| f.text.as_ref());
                 let text = text.ok_or_else(|| format!("{at}: no text for the file {f}"))?;
-                file(here.files, app, text)
+                let path = file(here.files, here.private, app, text);
+                if let Filled::Pieces(_) = text {
+                    files.push((path.clone(), fill(a, &at, text, here)?));
+                }
+                path
             }
             _ => return Err(format!("{at}: {} is not one thing", m.target)),
         };
@@ -320,11 +416,17 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
         env.push_str(value.trim_end());
         env.push('\n');
     }
+    for line in &named {
+        env.push_str(line);
+        env.push('\n');
+    }
     let image = image(&r.image).ok_or_else(|| format!("{at}.image: no digest"))?;
     let mut parts: Vec<&str> = args.iter().map(String::as_str).collect();
     parts.push(&image);
     parts.extend(r.secrets.iter().map(String::as_str));
     parts.extend(watched);
+    parts.extend(named.iter().map(String::as_str));
+    parts.extend(files.iter().map(|(_, text)| text.as_str()));
     let revision = digest(&parts);
     args.push(format!("--label={MACHINE}={}", here.machine));
     args.push(format!("--label={REVISION}={revision}"));
@@ -333,6 +435,7 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
         name: own,
         revision,
         args,
-        env: (!r.secrets.is_empty()).then_some(env),
+        env: (!env.is_empty()).then_some(env),
+        files,
     })
 }

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "healthchecks",
   "kind": "infrastructure",
   "name": "Healthchecks",
@@ -44,17 +44,15 @@
         "DB_PORT": "5432",
         "DB_NAME": "healthchecks",
         "DB_USER": "healthchecks",
-        "EMAIL_USE_TLS": "True"
-      },
-      "environmentFrom": {
-        "SITE_ROOT": "url",
-        "SITE_NAME": "boxName",
-        "ALLOWED_HOSTS": "host",
-        "DB_HOST": "databaseHost",
-        "EMAIL_HOST": "mailHost",
-        "EMAIL_PORT": "mailPort",
-        "EMAIL_HOST_USER": "mailSender",
-        "DEFAULT_FROM_EMAIL": "mailSender"
+        "EMAIL_USE_TLS": "True",
+        "SITE_ROOT": "@app.url@",
+        "SITE_NAME": "@home.name@",
+        "ALLOWED_HOSTS": "@app.host@",
+        "DB_HOST": "@need.database.host@",
+        "EMAIL_HOST": "@need.mail.host@",
+        "EMAIL_PORT": "@need.mail.port@",
+        "EMAIL_HOST_USER": "@need.mail.user@",
+        "DEFAULT_FROM_EMAIL": "@need.mail.user@"
       },
       "secrets": ["env", "database", "mail"]
     }

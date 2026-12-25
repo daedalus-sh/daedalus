@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "seerr",
   "kind": "app",
   "name": "Seerr",
@@ -31,9 +31,9 @@
         "DB_NAME": "seerr",
         "DB_USER": "seerr",
         "LOG_LEVEL": "info",
-        "NODE_OPTIONS": "--require /opt/redact-stderr.cjs"
+        "NODE_OPTIONS": "--require /opt/redact-stderr.cjs",
+        "DB_HOST": "@need.database.host@"
       },
-      "environmentFrom": {"DB_HOST": "databaseHost"},
       "secrets": ["database"]
     }
   },

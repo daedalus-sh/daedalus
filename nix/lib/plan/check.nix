@@ -4,7 +4,7 @@
 { lib }:
 runner: document:
 let
-  version = 1;
+  version = 2;
   # The fields that hold records, by record.
   records = {
     document.apps = "map:app";
@@ -20,8 +20,10 @@ let
       route = "route";
       native = "native";
     };
-    file.peers = "map:peer";
+    file.text = "value";
+    piece.peer = "peer";
     run = {
+      environment = "map:value";
       mounts = "list:mount";
       limits = "limits";
       waitsFor = "wait";
@@ -53,22 +55,47 @@ let
           at = path ++ [ name ];
           child = records.${kind}.${name} or null;
           each = lib.removePrefix "map:" (lib.removePrefix "list:" child);
+          into =
+            at: kind: v:
+            if kind == "value" then unfilled at v else refused at kind v;
         in
         if !(lib.elem name (supports.${kind} or [ ])) then
           [ (lib.concatStringsSep "." at) ]
         else if child == null then
           [ ]
         else if lib.hasPrefix "map:" child then
-          lib.concatLists (lib.mapAttrsToList (k: refused (at ++ [ k ]) each) value)
+          lib.concatLists (lib.mapAttrsToList (k: into (at ++ [ k ]) each) value)
         else if lib.hasPrefix "list:" child then
           lib.concatLists (lib.imap0 (i: refused (at ++ [ (toString i) ]) each) value)
         else
-          refused at child value
+          into at child value
       ) record
     );
+  # A text, or the pieces the runner fills in, each of one kind.
+  unfilled =
+    at: value:
+    if lib.isString value then
+      [ ]
+    else
+      lib.concatLists (
+        lib.imap0 (
+          i: p:
+          let
+            here = at ++ [ (toString i) ];
+          in
+          if lib.isString p then
+            [ ]
+          else if lib.isAttrs p && lib.length (lib.attrNames p) == 1 then
+            refused here "piece" p
+          else
+            [ (lib.concatStringsSep "." here) ]
+        ) value
+      );
   fields = refused [ ] "document" document;
 in
-if document.version != version then
+if document.version > version then
+  throw "the plan for ${document.machine} is version ${toString document.version}, and this Daedalus reads ${toString version}. Update Daedalus first. Nothing was changed."
+else if document.version != version then
   throw "plan for ${document.machine}: version ${toString document.version}, expected ${toString version}"
 else if fields != [ ] then
   throw "plan for ${document.machine}: its runner (${runner.name}) cannot carry out ${lib.concatStringsSep ", " fields}. Nothing was started."

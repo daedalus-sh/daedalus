@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "id": "n8n",
   "kind": "app",
   "name": "n8n",
@@ -42,19 +42,17 @@
         "EXTERNAL_HOOK_FILES": "/opt/oidc-hooks.js",
         "EXTERNAL_FRONTEND_HOOKS_URLS": "/assets/oidc-frontend-hook.js",
         "N8N_ADDITIONAL_NON_UI_ROUTES": "auth",
-        "OIDC_SCOPES": "openid email profile"
-      },
-      "environmentFrom": {
-        "DB_POSTGRESDB_HOST": "databaseHost",
-        "N8N_HOST": "host",
-        "N8N_WEBHOOK_URL": "url",
-        "GENERIC_TIMEZONE": "timezone",
-        "N8N_SMTP_HOST": "mailHost",
-        "N8N_SMTP_PORT": "mailPort",
-        "N8N_SMTP_USER": "mailSender",
-        "N8N_SMTP_SENDER": "mailSender",
-        "OIDC_ISSUER_URL": "issuer",
-        "OIDC_REDIRECT_URI": "url/auth/oidc/callback"
+        "OIDC_SCOPES": "openid email profile",
+        "DB_POSTGRESDB_HOST": "@need.database.host@",
+        "N8N_HOST": "@app.host@",
+        "N8N_WEBHOOK_URL": "@app.url@",
+        "GENERIC_TIMEZONE": "@home.timezone@",
+        "N8N_SMTP_HOST": "@need.mail.host@",
+        "N8N_SMTP_PORT": "@need.mail.port@",
+        "N8N_SMTP_USER": "@need.mail.user@",
+        "N8N_SMTP_SENDER": "@need.mail.user@",
+        "OIDC_ISSUER_URL": "@home.sign-in.url@",
+        "OIDC_REDIRECT_URI": "@app.url@/auth/oidc/callback"
       },
       "secrets": ["env", "mail", "database"]
     }

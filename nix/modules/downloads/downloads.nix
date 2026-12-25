@@ -34,6 +34,8 @@
 
 let
   inherit (config.fleet) offers;
+  inherit (import (enginePath + "/lib/plan/values.nix") { inherit lib; }) asksForAnother;
+  planned = config.fleet.plans.${config.networking.hostName}.apps;
   inherit
     (import (enginePath + "/providers/vpn") {
       inherit
@@ -177,7 +179,7 @@ in
                     lib.any (
                       n: n ? role && offers ? ${n.role} && lib.any (t: t.name == offers.${n.role}.run or null) tenants
                     ) (lib.attrValues (m.needs or { }))
-                    && !lib.any (r: r ? peers) (lib.attrValues (m.resources or { }))
+                    && !asksForAnother (planned.${id} or { runs = { }; })
                   ) readers
                 );
           };

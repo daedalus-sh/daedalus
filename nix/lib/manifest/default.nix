@@ -20,6 +20,8 @@ let
       ])
     ) (lib.splitString "/" v);
   inherit (import ./folders.nix { inherit lib; }) folderName ownName;
+  names = import ./names.nix { inherit lib; };
+  says = folder: why: if why == null then true else throw "${folder}: ${why}";
   headerOK = v: builtins.match "[A-Za-z][A-Za-z0-9-]*" v != null;
   predicates = {
     inherit id;
@@ -93,8 +95,9 @@ let
       each =
         field: f: lib.all (k: f "root.${field}.${k}" m.${field}.${k}) (builtins.attrNames m.${field});
     in
+    assert says folder (names.newer raw);
     assert validate "root" "manifest" raw;
-    assert require "root.version" (m.version == schema.version);
+    assert require "root.version" (m.version > 0);
     assert require "root.id" (id folder && m.id == folder);
     assert require "root.kind" (builtins.elem m.kind schema.kinds);
     assert require "root.icon" (
@@ -147,23 +150,6 @@ let
         lib.all (k: m.secrets ? ${k}) (r.secrets or [ ])
         && lib.unique (r.secrets or [ ]) == (r.secrets or [ ])
       )
-      # A variable the site answers: one of the facts, or a path on the app.
-      && lib.all (
-        k:
-        let
-          fact = r.environmentFrom.${k};
-          reads = source: lib.any (s: m.secrets.${s}.source == source) (r.secrets or [ ]);
-        in
-        require "${p}.environmentFrom.${k}" (
-          !(r.environment ? ${k})
-          && (
-            builtins.elem fact schema.facts || lib.hasPrefix "url/" fact && pathOK (lib.removePrefix "url" fact)
-          )
-          && (!(fact == "host" || lib.hasPrefix "url" fact) || m.services ? web)
-          && (fact != "databaseHost" || reads "database")
-          && (!(lib.hasPrefix "mail" fact) || reads "mail")
-        )
-      ) (lib.attrNames (r.environmentFrom or { }))
       # `waitsForSignIn`: it reads the box's sign-in once, at its start.
       # The need whose provider must answer first. Another app is said only by
       # a need, never by its container.
@@ -180,8 +166,14 @@ let
     # `entered`: the operator's sealed file. `generated`: made on the box,
     # once. `database`: the app's own, on the shared cluster. `mail`: the
     # box's relay password. The last three are never entered anywhere.
+    # One is handed whole to a container, or named where a value is.
     assert each "secrets" (
       p: s:
+      let
+        name = lib.removePrefix "root.secrets." p;
+        handed = lib.any (r: builtins.elem name (r.secrets or [ ])) (lib.attrValues m.runs);
+        byName = m.version > 1;
+      in
       require p (
         builtins.elem s.source [
           "entered"
@@ -189,15 +181,25 @@ let
           "database"
           "mail"
         ]
-        &&
-          (s ? variable) == builtins.elem s.source [
-            "generated"
-            "mail"
-          ]
+        && (
+          if
+            builtins.elem s.source [
+              "generated"
+              "mail"
+            ]
+          then
+            s ? variable || !handed && byName
+          else
+            # The line of the file that is meant, where it is named.
+            !(s ? variable) || s.source == "entered" && byName
+        )
         && (!(s ? variable) || variableOK s.variable)
         && (!(s ? required || s ? restarts) || s.source == "entered")
-        && lib.any (r: builtins.elem (lib.removePrefix "root.secrets." p) (r.secrets or [ ])) (
-          lib.attrValues m.runs
+        # An asset can name one too; the resolver has its text.
+        && (
+          handed
+          || builtins.elem name (names.secrets m)
+          || byName && lib.any (r: r ? asset) (lib.attrValues m.resources)
         )
         # What another gives it is a need, with what happens without.
         && (
@@ -276,7 +278,6 @@ let
           !(r ? repository)
           || builtins.match "[A-Za-z0-9._-]+/[A-Za-z0-9._-]+" r.repository != null && fileOK r.path
         )
-        && (!(r ? peers) || r ? asset && lib.all (n: hasRole n && m.needs.${n}.missing == "block") r.peers)
       )
     );
     assert require "root.workload" (
@@ -531,6 +532,7 @@ let
           !(p ? label) || (!(p ? view) && builtins.match "[^<>]{1,40}" p.label != null)
         )
     ) (lib.attrNames (m.faces.pages or { }));
+    assert says folder (names.refusal m);
     m;
 in
 {

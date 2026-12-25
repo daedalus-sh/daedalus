@@ -2,6 +2,9 @@
 # The entry says what to run and everything else here is how this machine
 # does it. Reading anything about the app from elsewhere is a bug.
 { lib }:
+let
+  values = import ./values.nix { inherit lib; };
+in
 {
   name = "nixos";
 
@@ -23,9 +26,15 @@
       "native"
       "without"
     ];
+    piece = [
+      "secret"
+      "peer"
+      "home"
+    ];
     peer = [
       "run"
       "port"
+      "gives"
     ];
     folder = [
       "kind"
@@ -36,7 +45,6 @@
     file = [
       "text"
       "asset"
-      "peers"
       "repository"
       "path"
       "rev"
@@ -156,8 +164,10 @@
       machineState,
       # a client -> the picture it has here
       clientLogo,
-      # run -> another app's run and port -> its address from there
+      # run -> another app's run and port -> its host and port from there
       peer,
+      # bridge -> the addresses its proxy calls from
+      proxy,
       # app -> folder -> its entry -> where it is on this computer
       placeOf,
       # the site's sealed files, one folder per app
@@ -206,13 +216,76 @@
           }
         );
       mailDir = "/run/${id}-smtp";
-      readers =
-        name: lib.attrNames (lib.filterAttrs (_: r: builtins.elem name (r.secrets or [ ])) app.runs);
+      # What a value has in it that is no secret, from this run.
+      piece =
+        run: p:
+        if lib.isString p then
+          p
+        else if p ? peer then
+          let
+            at = peer run p.peer;
+          in
+          {
+            inherit (at) host;
+            port = toString at.port;
+            url = "http://${at.host}:${toString at.port}";
+          }
+          .${p.peer.gives}
+        else
+          { proxy = proxy (if isolated then "iso-${id}" else "traefik"); }.${p.home};
+      filled = run: value: lib.concatMapStrings (piece run) (values.pieces value);
+      isSecret = value: values.secrets value != [ ];
+      # What of a run has a secret in it: filled in at its start, in memory.
+      secretVariables = run: lib.filterAttrs (_: isSecret) run.environment;
+      secretFiles =
+        run:
+        lib.genAttrs (lib.unique (
+          lib.concatMap (
+            m: lib.optional (m ? file && isSecret (app.files.${m.file}.text or "")) m.file
+          ) run.mounts
+        )) (name: app.files.${name}.text);
+      late = run: secretVariables run // secretFiles run;
+      named = run: lib.unique (lib.concatMap values.secrets (lib.attrValues (late run)));
+      valuesOf = name: "/run/${name}/values";
+      # Fills them in, and stops the run when a secret is not there.
+      namedValues =
+        name: run:
+        let
+          say = p: if p ? secret then secretLine p.secret else "text ${lib.escapeShellArg (piece name p)}";
+          secretLine =
+            s:
+            "secret ${
+              lib.escapeShellArgs [
+                s
+                (envFile s)
+                (secrets.${s}.variable or "POSTGRES_PASSWORD")
+              ]
+            }";
+          fill =
+            as:
+            lib.mapAttrsToList (
+              key: value: lib.concatLines (map say (values.pieces value) ++ [ "${as} ${lib.escapeShellArg key}" ])
+            );
+        in
+        lib.getExe (
+          pkgs.writeShellApplication {
+            name = "${name}-values";
+            runtimeInputs = [ pkgs.coreutils ];
+            text = ''
+              VALUES=${valuesOf name}
+              ${builtins.readFile ./assets/named-values.sh}
+              ${lib.concatStrings (fill "variable" (secretVariables run) ++ fill "file" (secretFiles run))}
+            '';
+          }
+        );
+      # Handed to a run whole, or in one of its values.
+      uses = run: lib.unique ((run.secrets or [ ]) ++ named run);
+      readers = name: lib.attrNames (lib.filterAttrs (_: r: builtins.elem name (uses r)) app.runs);
       units = name: map (run: "podman-${run}.service") (readers name);
       reads = source: run: lib.any (name: lib.elem run (readers name)) (lib.attrNames (from source));
       # The runs with something to do before they start.
       prepared = lib.filterAttrs (
-        name: run: reads "mail" name || reads "generated" name || run ? waitsFor
+        name: run: reads "mail" name || reads "generated" name || late run != { } || run ? waitsFor
       ) app.runs;
       stored = lib.attrNames (from "database");
       mailed = lib.attrNames (from "mail");
@@ -250,7 +323,10 @@
       file =
         run: name: f:
         if f ? text then
-          pkgs.writeText "${id}-${name}" f.text
+          if isSecret f.text then
+            "${valuesOf run}/file-${name}"
+          else
+            pkgs.writeText "${id}-${name}" (filled run f.text)
         else if f ? repository then
           "${
             pkgs.fetchFromGitHub {
@@ -259,8 +335,6 @@
               inherit (f) rev hash;
             }
           }/${f.path}"
-        else if f ? peers then
-          pkgs.replaceVars (asset f.asset) (lib.mapAttrs (_: peer run) f.peers)
         else
           asset f.asset;
       limitFlags =
@@ -377,7 +451,13 @@
         name: s:
         lib.nameValuePair (unit name) (
           mkDotenvSecret (vault + "/${id}/${name}.sops")
-          // lib.optionalAttrs (s.restarts or false) { restartUnits = units name; }
+          # A value it is part of is made at the start, so a new one needs one.
+          //
+            lib.optionalAttrs
+              (s.restarts or false || lib.any (r: lib.elem name (named r)) (lib.attrValues app.runs))
+              {
+                restartUnits = units name;
+              }
         )
       ) (from "entered");
       systemd.services =
@@ -404,16 +484,21 @@
             first =
               lib.optional (reads "mail" name) "${id}-smtp-env.service"
               ++ lib.optional (run ? waitsFor) "podman-${run.waitsFor.run}.service";
-            made = lib.filter (s: secrets.${s}.source == "generated") (run.secrets or [ ]);
+            made = lib.filter (s: secrets.${s}.source == "generated") (uses run);
+            fills = late run != { };
           in
           lib.nameValuePair "podman-${name}" {
             after = first;
             wants = first;
             # Without a secret that was made it tries again until it is back,
             # as an app does whose disk is away (platform/podman.nix).
-            unitConfig = lib.mkIf (made != [ ]) { StartLimitIntervalSec = lib.mkForce 0; };
+            unitConfig = lib.mkIf (made != [ ] || fills) { StartLimitIntervalSec = lib.mkForce 0; };
             preStart = lib.mkMerge [
-              (lib.mkIf (made != [ ]) (lib.mkBefore (lib.concatMapStringsSep "\n" madeSecret made)))
+              (lib.mkIf (made != [ ] || fills) (
+                lib.mkBefore (
+                  lib.concatStringsSep "\n" (map madeSecret made ++ lib.optional fills (namedValues name run))
+                )
+              ))
               # Started is not answering: asked from inside the other container,
               # two minutes at most, so one that is down cannot hold up a boot.
               (lib.mkIf (run ? waitsFor) ''
@@ -430,10 +515,15 @@
       virtualisation.oci-containers.containers = lib.mapAttrs (
         name: run:
         mkRootlessContainer {
-          inherit (run) image environment;
+          inherit (run) image;
+          environment = lib.mapAttrs (_: filled name) (
+            removeAttrs run.environment (lib.attrNames (secretVariables run))
+          );
           volumes = map (mount name) run.mounts;
           # After what the platform and the site add, so the app's own win.
-          environmentFiles = lib.mkAfter (map envFile (run.secrets or [ ]));
+          environmentFiles = lib.mkAfter (
+            map envFile (run.secrets or [ ]) ++ lib.optional (secretVariables run != { }) "${valuesOf name}/env"
+          );
           extraOptions = limitFlags (run.limits or { });
         }
       ) app.runs;

@@ -308,29 +308,49 @@
       "addresses": {},
       "files": {
         "config-application-yml": {
-          "asset": "assets/application.yml",
-          "peers": {
-            "films": {
-              "port": 7878,
-              "run": "radarr"
+          "text": [
+            "# Janitorr — media-retention reporter/cleaner for the tv stack.\n# DRY-RUN PHASE: application.dry-run=true AND the media bind is :ro in\n# janitorr.nix — nothing is deleted or written; candidates are logged to\n# /logs/janitorr.log. Going live later means: dry-run=false, media bind\n# rw, and solving the leaving-soon symlink namespace (jellyfin sees\n# <tv>/media as /data, janitorr sees <tv> as /data — symlink targets\n# created by janitorr would need /data/media/... to resolve inside\n# jellyfin, e.g. via an extra ro bind <tv>/media:/data/media there).\n# ${...} placeholders resolve from env (sops env.sops) at startup.\n\nlogging:\n  level:\n    com.github.schaka: INFO\n  file:\n    name: /logs/janitorr.log\n\nfile-system:\n  access: true\n  validate-seeding: false\n  leaving-soon-dir: \"/data/media/leaving-soon\"\n  media-server-leaving-soon-dir: \"/data/leaving-soon\"\n  from-scratch: false\n  free-space-check-dir: \"/data\"\n\napplication:\n  dry-run: true\n  run-once: false\n  whole-tv-show: false\n  whole-show-seeding-check: false\n  leaving-soon: 14d\n  exclusion-tags:\n    - \"janitorr_keep\"\n  media-deletion:\n    enabled: true\n    # key = free-disk %, value = max age: a tier applies only when free\n    # space drops BELOW the key. At ~94% free today NO tier applies —\n    # janitorr deletes nothing until the pool falls under 20% free.\n    movie-expiration:\n      5: 30d\n      10: 90d\n      15: 180d\n      20: 365d\n    season-expiration:\n      5: 30d\n      10: 90d\n      15: 180d\n      20: 365d\n  tag-based-deletion:\n    enabled: false\n    minimum-free-disk-percent: 100\n    schedules: []\n  episode-deletion:\n    enabled: false\n    tag: janitorr_daily\n    max-episodes: 10\n    max-age: 30d\n\nclients:\n  sonarr:\n    enabled: true\n    url: \"",
+            {
+              "peer": {
+                "gives": "url",
+                "port": 8989,
+                "run": "sonarr"
+              }
             },
-            "player": {
-              "port": 8096,
-              "run": "jellyfin"
+            "\"\n    api-key: \"${SONARR_API_KEY}\"\n    delete-empty-shows: true\n    import-exclusions: false\n  radarr:\n    enabled: true\n    url: \"",
+            {
+              "peer": {
+                "gives": "url",
+                "port": 7878,
+                "run": "radarr"
+              }
             },
-            "requests": {
-              "port": 5055,
-              "run": "seerr"
+            "\"\n    api-key: \"${RADARR_API_KEY}\"\n    only-delete-files: false\n    import-exclusions: false\n  bazarr:\n    enabled: false\n    url: \"",
+            {
+              "peer": {
+                "gives": "url",
+                "port": 6767,
+                "run": "bazarr"
+              }
             },
-            "series": {
-              "port": 8989,
-              "run": "sonarr"
+            "\"\n    api-key: \"\"\n  jellyfin:\n    enabled: true\n    url: \"",
+            {
+              "peer": {
+                "gives": "url",
+                "port": 8096,
+                "run": "jellyfin"
+              }
             },
-            "subtitles": {
-              "port": 6767,
-              "run": "bazarr"
-            }
-          }
+            "\"\n    api-key: \"${JELLYFIN_API_KEY}\"\n    username: \"\"\n    password: \"\"\n    delete: true\n    # a Jellyfin favorite also protects an item from deletion\n    exclude-favorited: true\n    leaving-soon-tv: \"Shows (Leaving Soon)\"\n    leaving-soon-movies: \"Movies (Leaving Soon)\"\n    leaving-soon-type: MOVIES_AND_TV\n  emby:\n    enabled: false\n  jellyseerr:\n    enabled: true\n    url: \"",
+            {
+              "peer": {
+                "gives": "url",
+                "port": 5055,
+                "run": "seerr"
+              }
+            },
+            "\"\n    api-key: \"${SEERR_API_KEY}\"\n    match-server: false\n  jellystat:\n    enabled: false\n  streamystats:\n    enabled: false\n"
+          ]
         }
       },
       "folders": {
@@ -638,17 +658,25 @@
       },
       "files": {
         "settings": {
-          "asset": "assets/recyclarr.yml",
-          "peers": {
-            "films": {
-              "port": 7878,
-              "run": "radarr"
+          "text": [
+            "# TRaSH-strict quality profiles + custom formats for the tv stack.\n#\n# ONE profile per service, spanning 2160p down to 1080p:\n#   Radarr: \"Best Available\"       (remux-2160p-combined, remux trimmed)\n#   Sonarr: \"WEB-2160p (Combined)\" (stock)\n#\n# A merged profile rather than a 4K/HD pair because the initial grab takes\n# the best AVAILABLE release from the allowed list — the cutoff only governs\n# later upgrades. So a title with no 4K source lands on 1080p instead of\n# failing the search, and nothing has to know in advance which resolutions a\n# given title exists in.\n#\n# The SQP templates are deliberately NOT used: they gate on minFormatScore\n# 1000, reachable only via the HD/UHD Bluray release-group tier custom\n# formats, so catalogue titles whose only releases come from untiered groups\n# are rejected wholesale. Both profiles here carry minFormatScore 0.\n#\n# The `qualities:`/`upgrade:` overrides sit alongside a trash_id, which keeps\n# recyclarr's automatic TRaSH custom-format group sync (Streaming Services,\n# Audio, HDR, Golden Rule, Unwanted). A hand-written profile with no trash_id\n# syncs none of them.\n#\n# ADDITIVE: creates the profiles + their custom formats and raises the\n# quality-definition max sizes to unlimited (TRaSH). It never reassigns an\n# existing movie/series to a profile — that stays a manual step in\n# Radarr/Sonarr/Seerr.\n#\n# URLs come from the declared private service links. API keys come from env.sops (RADARR/SONARR_API_KEY).\n\nradarr:\n  radarr-main:\n    base_url: ",
+            {
+              "peer": {
+                "gives": "url",
+                "port": 7878,
+                "run": "radarr"
+              }
             },
-            "series": {
-              "port": 8989,
-              "run": "sonarr"
-            }
-          }
+            "\n    api_key: !env_var RADARR_API_KEY\n    quality_definition:\n      type: movie\n    quality_profiles:\n      # Remux tiers are trimmed off the template: the initial grab takes the\n      # highest-ranked AVAILABLE release, so leaving Remux-2160p allowed (with\n      # quality_definition sizes unlimited) would pull 60-100 GB files. The\n      # cutoff cannot prevent that — it only governs later upgrades.\n      - trash_id: d1d310673359205736b4b84acd5ea8c8  # Remux 2160p (Combined)\n        name: Best Available\n        reset_unmatched_scores:\n          enabled: true\n        upgrade:\n          allowed: true\n          until_quality: Bluray-2160p\n          until_score: 10000\n        qualities:\n          - name: Bluray-2160p\n          - name: WEB 2160p\n            qualities: [WEBDL-2160p, WEBRip-2160p]\n          - name: Bluray-1080p\n          - name: WEB 1080p\n            qualities: [WEBDL-1080p, WEBRip-1080p]\n          - name: Bluray-720p\n    custom_format_groups:\n      add:\n        # A group syncs its default formats on its own; `select:` is only for\n        # the non-default ones on top.\n        #\n        # Only the UHD Golden Rule applies: the merged profile is on that\n        # group's include list, not the HD one's. Its default `x265 (no\n        # HDR/DV)` still covers HD x265, which carries neither HDR nor DV.\n        - trash_id: ff204bbcecdd487d1cefcefdbf0c278d  # [Optional] Golden Rule UHD\n        # Defaults: 3D, AV1, Bad Dual Groups, Black and White Editions,\n        # BR-DISK, Extras, Generated Dynamic HDR, LQ, LQ (Release Title),\n        # Sing-Along Versions, Upscaled.\n        - trash_id: a3ac6af01d78e4f21fcb75f601ac96df  # [Unwanted] Unwanted Formats\n\nsonarr:\n  sonarr-main:\n    base_url: ",
+            {
+              "peer": {
+                "gives": "url",
+                "port": 8989,
+                "run": "sonarr"
+              }
+            },
+            "\n    api_key: !env_var SONARR_API_KEY\n    quality_definition:\n      type: series\n    quality_profiles:\n      # Already WEB-only, minFormatScore 0 — needs no overrides.\n      - trash_id: c4cadd6b35b95f62c3d47a408e53e2f7  # WEB-2160p (Combined)\n        reset_unmatched_scores:\n          enabled: true\n      - trash_id: 20e0fc959f1f1704bed501f23bdae76f  # [Anime] Remux-1080p\n        reset_unmatched_scores:\n          enabled: true\n    custom_format_groups:\n      add:\n        # See the Radarr block: only the UHD Golden Rule targets the merged\n        # profile, and its default `x265 (no HDR/DV)` covers HD x265 too.\n        - trash_id: e3f37512790f00d0e89e54fe5e790d1c  # [Optional] Golden Rule UHD\n        # Defaults: AV1, Bad Dual Groups, BR-DISK, Extras, LQ, LQ (Release\n        # Title), Upscaled. BR-DISK (BTN) is the one non-default added.\n        - trash_id: 59c3af66780d08332fdc64e68297098f  # [Unwanted] Unwanted Formats\n          select:\n            - 6f808933a71bd9666531610cb8c059cc  # BR-DISK (BTN)\n"
+          ]
         }
       },
       "folders": {
@@ -938,5 +966,5 @@
     "stirling-pdf": 1
   },
   "machine": "box",
-  "version": 1
+  "version": 2
 }

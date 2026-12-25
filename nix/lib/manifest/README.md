@@ -53,9 +53,37 @@ validate a separate directory of manifests without copying it into the engine.
 ## The words
 
 A word joins the manifest when two apps need it; what one app needs stays in
-its Nix file. There are no conditions and no templates. The shapes are in
+its Nix file. There are no conditions and no loops. The shapes are in
 [schema.json](schema.json), what is refused in
-[manifest-refusals.json](../../tests/manifest-refusals.json).
+[manifest-refusals.json](../../tests/manifest-refusals.json) and
+[name-refusals.json](../../tests/name-refusals.json).
+
+`version` is the version of the words the file uses. A Daedalus reads every
+version up to its own and refuses a later one before it changes anything. The
+names below are version 2; a file of version 1 stays as it is.
+
+**A value it cannot know** is asked for by its name, `@need.database.url@`, in
+a variable (`environment`) or in a read-only file (`text`, or an `asset`).
+Nowhere else, and only in an app with no code of its own (`native`). The list
+is closed ([names.nix](names.nix), `agent/plan/src/names.rs`):
+
+| Name | What it is |
+| --- | --- |
+| `app.url`, `app.<address>.url` | The app's own address, `https://…` with no `/` at its end. |
+| `app.host` | The name alone. |
+| `home.timezone`, `home.name` | The computer's time zone and its name. |
+| `home.sign-in.url` | The home's sign-in; the app has a need for it. |
+| `home.proxy` | The addresses a visit comes from. |
+| `setting.<id>` | What the site chose; one value, not a list. |
+| `secret.<id>` | The value of its `variable`. |
+| `need.<id>.<field>` | What does the need: `url`, `host`, `port`. A database also has `user`, `password`, `name`; mail has `host`, `port`, `user`, `password`. |
+| `need.<id>.on` | `true` while a need that is not required is met. |
+| `part.<run>.host` | Another container of the app. |
+
+There is no default. A variable that asks for a need or a secret the home does
+not have is left out; a file may only ask for what is always there. In a file a
+value has no quote, backslash or line break, or the app is not started. A value
+with a secret in it is filled in when the app starts, in memory.
 
 **A service** (`services.web`), beside its run, port, `healthPath` and reach:
 
@@ -74,7 +102,6 @@ its Nix file. There are no conditions and no templates. The shapes are in
 | Word | What it says |
 | --- | --- |
 | `secrets` | Which of the app's secrets it reads, in order: a later one wins. |
-| `environmentFrom` | Variables the site answers: a fact (`facts` in the schema) or `url/<path>` on the app. A fact the home does not have, such as its sign-in, leaves the variable out. |
 | `limits` | `memoryMb`, `swapMb`, `cpus`, `pids`. |
 | `waitsFor` | The need whose provider answers, on the `path` it offers, before this run starts; two minutes at most. |
 | `waitsForSignIn` | It reads the box's sign-in once, at its start. |
@@ -89,7 +116,7 @@ module may need one certain app (`module`); the catalog never does
 
 **What it does for others** (`provides.<role>`): the `run` that answers, its
 `port`, and the `path` whose GET says it is ready, as far as others use them.
-`waitsFor`, `peers`, `dependsOn` and a listener's `exit` name the need, and get
+`waitsFor`, `dependsOn`, a value's name and a listener's `exit` name the need, and get
 the run from there. A module's own code reads `fleet.offers.<role>`. The
 platform itself does `mail`.
 
@@ -98,8 +125,10 @@ the sealed file `<app>/<id>.sops`; `required: false` lets the app run
 without it, `restarts` restarts the app when it changes. `generated` is made
 once on the box, `database` is the app's own database on the shared cluster,
 `mail` the relay's password; each of the two goes with a need of that role, and
-is left out where a need that is not required is not met. `generated` and `mail` say the `variable` the app
-reads.
+is left out where a need that is not required is not met. A run reads one whole
+(`secrets`), or a value names it. `variable` is the line that is meant:
+`generated` and `mail` say it when a run reads them, `entered` when a value
+names it.
 
 **A resource** has at most one source. A folder says its `kind`, by what it
 costs to lose it: `state`, the app is lost without it (a folder with a live
@@ -109,7 +138,7 @@ computer's (`fleet.places`, `platform/places.nix`). `folder` names it, or a
 part of one (`config/data`), where that is not the resource's own ID. `uid` and
 `gid` own it. `owner` is the other app it is borrowed from; such a folder has
 no `uid`. Without a `target` the folder is made and not mounted. Read-only files are `text`, `asset` (a file of the app's folder,
-where `@name@` becomes the address of each of its `peers`, which are needs), or `repository`
+with the values it names), or `repository`
 with `path` (one file of a public repository, at the commit the setting in
 `option` names).
 
@@ -128,7 +157,9 @@ with `path` (one file of a public repository, at the commit the setting in
 The resolver ([agent/plan](../../../agent/plan)) turns the manifests and the
 site's choices into one machine's plan: one JSON document with a version. It
 holds images, folders, environment, addresses, health, limits, sign-in, route
-and the names of secrets, never a value. What it cannot resolve it refuses,
+and the names of secrets, never a value. A variable or a file's text that only
+the machine can finish is a list of pieces: text, `secret`, `peer` (another
+app's run and port) or `home` (`proxy`). What it cannot resolve it refuses,
 naming the app and the field.
 
 The command is `daedalus-plan`: choices in on stdin, the plan or the refusals

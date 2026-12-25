@@ -19,7 +19,9 @@
 
 use super::render::{self, Here, Rendered, MACHINE, REVISION};
 use super::state::{nothing, Made, State};
-use daedalus_plan::document::{App, Checked, Folder, Need, Observed, Plan, Probe, Runner, Source};
+use daedalus_plan::document::{
+    App, Checked, Filled, Folder, Need, Observed, Plan, Probe, Runner, Source,
+};
 use daedalus_plan::places::{self, Found, Place, Places};
 use serde::Deserialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -67,6 +69,8 @@ pub trait Machine {
     /// This machine's Daedalus folder, and the one for the plan's files.
     fn root(&self) -> String;
     fn files(&self) -> String;
+    /// The folder for those with a secret in them: memory, not a disk.
+    fn private(&self) -> String;
     /// The folders that are not in it, as they were recorded.
     fn places(&mut self) -> Result<Places, String>;
     fn save_places(&mut self, places: &Places) -> Result<(), String>;
@@ -78,8 +82,9 @@ pub trait Machine {
     fn host_id(&self, inside: u32) -> Result<u32, String>;
     /// The end of what a container wrote.
     fn wrote(&mut self, container: &str) -> Result<String, String>;
+    /// Whole or not at all, over what was there.
     fn write_file(&mut self, path: &str, text: &str) -> Result<(), String>;
-    /// Remove every file of the plan's that is not in `paths`.
+    /// Remove every file of the plan's, in either folder, not in `paths`.
     fn keep_files(&mut self, paths: &BTreeSet<String>);
     fn save(&mut self, state: &State) -> Result<(), String>;
     /// A secret's lines, `NAME=value`; None when it is not on this machine.
@@ -125,6 +130,13 @@ struct ListedNetwork {
     name: String,
     #[serde(default)]
     labels: Option<BTreeMap<String, String>>,
+    #[serde(default)]
+    subnets: Vec<Subnet>,
+}
+
+#[derive(Deserialize)]
+struct Subnet {
+    subnet: String,
 }
 
 struct Have {
@@ -197,13 +209,24 @@ impl<M: Machine> Containers<M> {
             .collect())
     }
 
-    /// Every network by name, and whether it is ours.
-    fn networks(&mut self, machine: &str) -> Result<BTreeMap<String, bool>, String> {
+    fn listed_networks(&mut self) -> Result<Vec<ListedNetwork>, String> {
         let text = self.podman(&["network", "ls", "--format=json"])?;
         let all: Option<Vec<ListedNetwork>> =
             serde_json::from_str(&text).map_err(|e| format!("podman network ls answered: {e}"))?;
+        Ok(all.unwrap_or_default())
+    }
+
+    /// The range of an app's network, which podman chose.
+    fn range(&mut self, app: &str) -> Result<Option<String>, String> {
+        let mut all = self.listed_networks()?.into_iter();
+        let own = all.find(|n| n.name == render::network(app));
+        Ok(own.and_then(|n| Some(n.subnets.into_iter().next()?.subnet)))
+    }
+
+    /// Every network by name, and whether it is ours.
+    fn networks(&mut self, machine: &str) -> Result<BTreeMap<String, bool>, String> {
+        let all = self.listed_networks()?;
         Ok(all
-            .unwrap_or_default()
             .into_iter()
             .map(|n| {
                 let ours = n
@@ -221,16 +244,17 @@ impl<M: Machine> Containers<M> {
         app: &App,
         places: &Places,
     ) -> Result<Vec<(String, Rendered)>, String> {
-        let mut secrets = BTreeMap::new();
-        for name in app.secrets.keys() {
-            if let Some(text) = self.m.secret(id, name)? {
-                secrets.insert(name.clone(), text);
-            }
-        }
-        let (files, root) = (self.m.files(), self.m.root());
+        let secrets = self.held(id, app)?;
+        let proxy = match app.asks_for_proxy() {
+            true => self.range(id)?,
+            false => None,
+        };
+        let (files, private, root) = (self.m.files(), self.m.private(), self.m.root());
         let here = Here {
             machine: &plan.machine,
             files: &files,
+            private: &private,
+            proxy: proxy.as_deref(),
             state: &self.state,
             root: &root,
             places,
@@ -314,6 +338,17 @@ impl<M: Machine> Containers<M> {
         ))
     }
 
+    /// An app's secrets that are here, by name.
+    fn held(&mut self, id: &str, app: &App) -> Result<BTreeMap<String, String>, String> {
+        let mut all = BTreeMap::new();
+        for name in app.secrets.keys() {
+            if let Some(text) = self.m.secret(id, name)? {
+                all.insert(name.clone(), text);
+            }
+        }
+        Ok(all)
+    }
+
     /// A secret's value is here, and is one.
     fn holds(&mut self, app: &str, name: &str) -> Result<bool, String> {
         let text = self.m.secret(app, name)?.unwrap_or_default();
@@ -349,8 +384,8 @@ impl<M: Machine> Containers<M> {
         Ok(())
     }
 
-    /// Why an app cannot start without a secret that was made here, if one
-    /// is gone.
+    /// Why an app cannot start without a secret: one that was made here is
+    /// gone, or one its settings name has no value to fill in.
     fn lost(&mut self, id: &str, app: &App) -> Option<String> {
         for (name, s) in &app.secrets {
             if s.source != Source::Generated {
@@ -369,7 +404,10 @@ impl<M: Machine> Containers<M> {
                 ));
             }
         }
-        None
+        match self.held(id, app) {
+            Ok(held) => render::unmet(app, &held, |name| self.m.secret_path(id, name)),
+            Err(why) => Some(why),
+        }
     }
 
     /// The apps of `plan` that have to wait, for a folder or a secret that
@@ -572,12 +610,18 @@ impl<M: Machine> Containers<M> {
                     self.podman(&["network", "create", "--opt=isolate=true", &label, &net])?;
                 }
             }
-            let files = self.m.files();
-            for text in app.files.values().filter_map(|f| f.text.as_deref()) {
-                let path = render::file(&files, id, text);
-                self.m.write_file(&path, text)?;
+            let (files, private) = (self.m.files(), self.m.private());
+            for text in app.files.values().filter_map(|f| f.text.as_ref()) {
+                if let Filled::Text(words) = text {
+                    let path = render::file(&files, &private, id, text);
+                    self.m.write_file(&path, words)?;
+                }
             }
             for (name, r) in self.rendered(plan, id, app, &places)? {
+                // Before any start: after a boot they are gone.
+                for (path, text) in &r.files {
+                    self.m.write_file(path, text)?;
+                }
                 let was = have.get(&r.name);
                 if was.is_some_and(|c| !c.ours) {
                     return Err(format!("the container {} was not made here", r.name));
@@ -634,15 +678,15 @@ impl<M: Machine> Containers<M> {
             .chain([keep])
             .cloned()
             .collect();
-        let dir = self.m.files();
+        let (dir, private) = (self.m.files(), self.m.private());
         let (mut files, mut images, mut ports) =
             (BTreeSet::new(), BTreeSet::new(), BTreeSet::new());
         for p in &plans {
             ports.extend(render::ports(p));
             for (id, a) in &p.apps {
                 images.extend(a.runs.values().filter_map(|r| render::image(&r.image)));
-                let texts = a.files.values().filter_map(|f| f.text.as_deref());
-                files.extend(texts.map(|t| render::file(&dir, id, t)));
+                let texts = a.files.values().filter_map(|f| f.text.as_ref());
+                files.extend(texts.map(|t| render::file(&dir, &private, id, t)));
             }
         }
         self.m.keep_files(&files);
@@ -837,6 +881,7 @@ impl<M: Machine> Runner for Containers<M> {
             | Need::Isolated
             | Need::SignedInAs
             | Need::Clients
+            | Need::OthersAddress
             | Need::Native(_) => false,
         }
     }
@@ -885,6 +930,7 @@ impl<M: Machine> Runner for Containers<M> {
                 };
                 no.extend(why.map(|why| format!("apps.{id}.folders.{name}: {why}")));
             }
+            let before = no.len();
             for (name, s) in &app.secrets {
                 let at = format!("apps.{id}.secrets.{name}");
                 match (s.source, &s.variable) {
@@ -894,6 +940,18 @@ impl<M: Machine> Runner for Containers<M> {
                     _ if self.m.secret(id, name)?.is_some() => {}
                     _ => no.push(format!("{at}: its value is not on this computer")),
                 }
+            }
+            if no.len() == before {
+                let mut held = self.held(id, app)?;
+                // One that is made below has a value then.
+                for (name, s) in &app.secrets {
+                    if let (Source::Generated, Some(v)) = (s.source, &s.variable) {
+                        let soon = || format!("{v}=x");
+                        held.entry(name.clone()).or_insert_with(soon);
+                    }
+                }
+                let why = render::unmet(app, &held, |name| self.m.secret_path(id, name));
+                no.extend(why.map(|why| format!("apps.{id}: {why}")));
             }
             for (name, r) in &app.runs {
                 let own = render::container(id, name);

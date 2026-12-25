@@ -126,7 +126,10 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
             let all: Vec<Value> = w
                 .networks
                 .iter()
-                .map(|(n, l)| json!({"name": n, "labels": l, "driver": "bridge"}))
+                .map(|(n, l)| {
+                    let subnets = json!([{"subnet": "10.89.0.0/24", "gateway": "10.89.0.1"}]);
+                    json!({"name": n, "labels": l, "driver": "bridge", "subnets": subnets})
+                })
                 .collect();
             Ok(Value::from(all).to_string())
         }
@@ -184,6 +187,12 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
             w.starts += 1;
             let born = w.starts;
             let b = w.boxes.get_mut(name).unwrap();
+            let mounted = |a: &&String| a.contains("source=/run/files/");
+            for m in b.args.iter().filter(mounted) {
+                if !w.files.keys().any(|f| m.contains(f)) {
+                    return no("nothing to mount");
+                }
+            }
             (b.running, b.born) = (true, born);
             Ok(String::new())
         }
@@ -253,6 +262,9 @@ impl Machine for Fake {
     }
     fn files(&self) -> String {
         "/d/files".into()
+    }
+    fn private(&self) -> String {
+        "/run/files".into()
     }
     fn places(&mut self) -> Result<Places, String> {
         Ok(self.0.borrow().places.clone())
@@ -491,6 +503,21 @@ fn what_it_cannot_do_is_refused_before_a_pull() {
             "a.secrets.key: its value",
         ),
         ("/files", json!({"c": {"asset": "c.yml"}}), "a.files.c"),
+        (
+            "/files",
+            json!({"c": {"text": [{"peer": {"run": "b", "port": 80, "gives": "url"}}]}}),
+            "a.files.c.text",
+        ),
+        (
+            "/runs/web/environment",
+            json!({"B": [{"peer": {"run": "b", "port": 80, "gives": "url"}}]}),
+            "a.runs.web.environment.B",
+        ),
+        (
+            "/runs/web/environment",
+            json!({"B": ["a\0b", {"home": "proxy"}]}),
+            "a.runs.web.environment: B",
+        ),
     ] {
         let why = refused(with(path, v));
         assert!(why.contains(&format!("apps.{says}")), "{why}");
@@ -691,6 +718,97 @@ fn a_secret_reaches_the_run_and_nothing_else() {
     set("a/typed", "TOKEN=two");
     f.runner().keep().unwrap();
     assert_ne!(f.born("daedalus-a.web"), born);
+}
+
+/// An app with a secret in a variable, one in a file, and its network's range.
+fn naming(c: char) -> Value {
+    let mut a = app("a", c);
+    a["secrets"] = json!({
+        "own": {"source": "generated", "variable": "VALUE"},
+        "typed": {"source": "entered", "variable": "KEY"},
+    });
+    a["runs"]["web"]["environment"] = json!({
+        "URL": ["redis://:", {"secret": "own"}, "@cache"],
+        "PROXY": [{"home": "proxy"}, ",::1"],
+    });
+    a["files"] = json!({"conf": {"text": ["key: \"", {"secret": "typed"}, "\"\n"]}});
+    a["runs"]["web"]["mounts"] = json!([{"file": "conf", "target": "/conf"}]);
+    a
+}
+
+#[test]
+fn a_value_with_a_secret_is_filled_in_memory_and_nowhere_else() {
+    let f = Fake::new();
+    let p = plan(&[("a", naming('a'))]);
+    let set = |v: &str| {
+        let mut w = f.0.borrow_mut();
+        w.secrets.insert("a/typed".into(), v.into())
+    };
+    let file = || {
+        let w = f.0.borrow();
+        assert_eq!(w.files.len(), 1);
+        let (path, text) = w.files.iter().next().unwrap();
+        (path.clone(), text.clone())
+    };
+    let born = || f.born("daedalus-a.web");
+    // The last line that sets it, as podman reads such a file.
+    set("KEY=old\nOTHER=x\nKEY=k=1\n");
+    run(&f, &p).unwrap();
+    let b = f.0.borrow().boxes["daedalus-a.web"].clone();
+    assert_eq!(b.env.as_deref(), Some("URL=redis://:made1@cache\n"));
+    assert!(b.args.contains(&"--env=PROXY=10.89.0.0/24,::1".to_string()));
+    let (path, text) = file();
+    assert_eq!(text, "key: \"k=1\"\n");
+    let mount = format!("--mount=type=bind,source={path},destination=/conf,ro=true");
+    assert!(path.starts_with("/run/files/a-") && b.args.contains(&mount));
+    // On no command line, in no plan and in no name.
+    let kept = serde_json::to_string(&f.0.borrow().disk).unwrap();
+    for value in ["made1", "k=1"] {
+        assert!(!f.0.borrow().did.iter().any(|c| c.contains(value)));
+        assert!(!kept.contains(value) && !path.contains(value));
+    }
+
+    // The same again changes nothing; after a boot the file is there again.
+    let was = born();
+    run(&f, &p).unwrap();
+    assert_eq!(born(), was);
+    boot(&f);
+    f.runner().keep().unwrap();
+    assert_eq!(file(), (path.clone(), text));
+    assert!(!f.0.borrow().did.iter().any(|c| c.starts_with("rm")));
+
+    // A new value is in the file, by the same name, and starts the app again.
+    let was = born();
+    set("KEY=k2\n");
+    f.runner().keep().unwrap();
+    assert_eq!(file(), (path, "key: \"k2\"\n".into()));
+    assert_ne!(born(), was);
+
+    // None, or one the file cannot hold: the app waits, and says for what.
+    for (v, says) in [
+        ("KEY=\n", "is empty or not there"),
+        ("OTHER=x\n", "is empty or not there"),
+        ("KEY=a\"b\n", "has a quote, a backslash or a line break in it, and its file \"conf\" cannot hold that"),
+    ] {
+        set(v);
+        let mut r = f.runner();
+        r.keep().unwrap();
+        let why = r.waiting["a"].clone();
+        assert!(why.starts_with(&format!("Its secret \"typed\" {says}")), "{why}");
+        assert!(why.contains("/s/a/typed.env") && !why.contains("a\"b"), "{why}");
+        assert!(f.running().is_empty());
+        // Asked for anew, it is refused before anything is touched.
+        let mut again = naming('b');
+        again["name"] = json!("again");
+        let why = run(&f, &plan(&[("a", again)])).unwrap_err();
+        assert!(why.contains(says) && why.contains("Nothing was started"), "{why}");
+        set("KEY=k2\n");
+        f.runner().keep().unwrap();
+        assert_eq!(f.running().len(), 1);
+    }
+
+    f.runner().off().unwrap();
+    assert!(f.0.borrow().files.is_empty());
 }
 
 /// An app that keeps something only its own made secret opens.
@@ -947,6 +1065,13 @@ fn an_app_waits_for_the_disk_its_folder_is_on() {
     assert_eq!(f.0.borrow().places["a"]["films"].at, films);
 }
 
+/// Everything stopped, and what was in memory gone.
+fn boot(f: &Fake) {
+    let mut w = f.0.borrow_mut();
+    w.boxes.values_mut().for_each(|b| b.running = false);
+    w.files.retain(|p, _| !p.starts_with("/run/"));
+}
+
 /// The power goes at every step of `act`, before it and after it; the next
 /// start must leave what `whole` says, whichever it was.
 fn cut_everywhere(before: &dyn Fn() -> Fake, act: &dyn Fn(&Fake), whole: &dyn Fn(&Fake, &str)) {
@@ -969,9 +1094,7 @@ fn cut_everywhere(before: &dyn Fn() -> Fake, act: &dyn Fn(&Fake), whole: &dyn Fn
             assert!(died.is_err(), "step {at}");
             f.0.borrow_mut().cut = None;
             // The boot after it: nothing runs until the agent looks.
-            for b in f.0.borrow_mut().boxes.values_mut() {
-                b.running = false;
-            }
+            boot(&f);
             let mut r = f.runner();
             r.recover().unwrap();
             r.keep().unwrap();
@@ -1043,6 +1166,23 @@ fn a_power_cut_at_any_step_leaves_a_whole_plan() {
         assert_eq!((w.minted, w.notes.len()), (1, 1), "{at}");
         let given = w.boxes["daedalus-a.web"].env.as_ref();
         assert_eq!(given, w.secrets.get("a/own"), "{at}");
+    });
+    // So is one that is only part of a value, and the file it is in.
+    let named = plan(&[("a", naming('a'))]);
+    let with_key = || {
+        let f = Fake::new();
+        f.0.borrow_mut()
+            .secrets
+            .insert("a/typed".into(), "KEY=k1\n".into());
+        f
+    };
+    cut_everywhere(&with_key, &|f| run(f, &named).unwrap(), &|f, at| {
+        run(f, &named).unwrap();
+        holds_only(f, &named, at);
+        let w = f.0.borrow();
+        assert_eq!((w.minted, w.files.len()), (1, 1), "{at}");
+        let given = w.boxes["daedalus-a.web"].env.as_deref();
+        assert_eq!(given, Some("URL=redis://:made1@cache\n"), "{at}");
     });
     // Undoing goes on once it was said.
     let both = || {

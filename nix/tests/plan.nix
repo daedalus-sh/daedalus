@@ -27,7 +27,11 @@ let
         machineState = "/state";
         clientLogo = _: null;
         placeOf = _: name: _: { path = "/srv/${name}"; };
-        peer = _: to: "http://${to.run}:${toString to.port}";
+        peer = _: to: {
+          host = to.run;
+          inherit (to) port;
+        };
+        proxy = bridge: "the network of ${bridge}";
         vault = "/vault";
         asset = _: /no/such/icon;
         subnet = _: wanted: wanted;
@@ -35,8 +39,29 @@ let
       "metube"
       (
         lib.recursiveUpdate document.apps.metube {
-          secrets.env.source = "entered";
+          secrets.env = {
+            source = "entered";
+            variable = "KEY";
+          };
           runs.metube = {
+            environment = {
+              AT = [
+                "a "
+                {
+                  peer = {
+                    run = "radarr";
+                    port = 7878;
+                    gives = "url";
+                  };
+                }
+                "/x"
+              ];
+              FROM = [ { home = "proxy"; } ];
+              KEYED = [
+                "x"
+                { secret = "env"; }
+              ];
+            };
             secrets = [ "env" ];
             limits = {
               memoryMb = 512;
@@ -81,7 +106,8 @@ let
   other = "example.org/other:1@sha256:${lib.concatStrings (lib.replicate 64 "0")}";
 in
 assert check nixos document == document;
-assert fails (check nixos (document // { version = 2; }));
+assert fails (check nixos (document // { version = 1; }));
+assert fails (check nixos (document // { version = 3; }));
 assert fails (check nixos (document // { extra = true; }));
 assert lib.all (c: fails (check nixos (with' c))) [
   { devices = [ ]; }
@@ -91,10 +117,34 @@ assert lib.all (c: fails (check nixos (with' c))) [
   { addresses.web.metrics.token = "x"; }
   { folders.downloads.quota = 1; }
   { native.unknown = "x"; }
+  # A value: a text, or pieces it knows, each one thing.
+  { runs.metube.environment.A = [ { person = "x"; } ]; }
+  {
+    runs.metube.environment.A = [
+      {
+        secret = "x";
+        home = "proxy";
+      }
+    ];
+  }
+  { runs.metube.environment.A = [ { peer.path = "/x"; } ]; }
+  { files.x.text = [ [ "x" ] ]; }
 ];
 assert fails (check plain document);
 assert check plain (document // { apps = { inherit (document.apps) metube; }; }) != null;
-assert container.environmentFiles.content == [ "/run/secrets/metube-env" ];
+assert
+  container.environmentFiles.content == [
+    "/run/secrets/metube-env"
+    "/run/metube/values/env"
+  ];
+# Each piece is what it is here; one with a secret in it is not in the store.
+assert
+  removeAttrs container.environment (lib.attrNames document.apps.metube.runs.metube.environment) == {
+    AT = "a http://radarr:7878/x";
+    FROM = "the network of traefik";
+  };
+# A sealed file that a value is made of starts the app again when it changes.
+assert rendered.sops.secrets.metube-env.restartUnits == [ "podman-metube.service" ];
 assert rendered.sops.secrets.metube-env.file == "/vault/metube/env.sops";
 assert
   container.extraOptions == [

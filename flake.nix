@@ -244,6 +244,10 @@
           inherit pkgs;
           host = mkTestHost ./nix/tests/all-modules;
         };
+        named-values = import ./nix/tests/named-values.nix {
+          inherit pkgs;
+          host = mkTestHost ./nix/tests/all-modules;
+        };
         module-policy = import ./nix/tests/module-policy.nix { inherit pkgs; };
         node-bindings = import ./nix/tests/node-bindings.nix { inherit pkgs; };
         formatting = treefmtEval.config.build.check self;
