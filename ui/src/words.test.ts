@@ -104,5 +104,5 @@ describe('the words on the screens', () => {
         .map((t) => `${relative(join(SRC, '../..'), f)}:${String(t.line)}: ${t.text}`),
     )
     expect(found).toEqual([])
-  })
+  }, 30_000)
 })

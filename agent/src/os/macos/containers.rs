@@ -71,6 +71,10 @@ impl Podman {
         self.start = up.is_ok().then(|| self.linux.start_of()).flatten();
         let folders = up?;
         (self.linux).call::<()>(&Call::Folders(folders), LOOK, &stopping)?;
+        // Nobody visits apps that are being removed: a taken port is no matter.
+        if self.leaving {
+            return Ok(());
+        }
         self.linux.forward(load(&dir())?.ports.values().copied())
     }
 
