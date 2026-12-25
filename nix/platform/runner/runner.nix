@@ -15,6 +15,7 @@ let
   # This machine is the only one that runs apps, and its runner is NixOS.
   machine = config.networking.hostName;
   runner = import ../../lib/plan/nixos.nix { inherit lib; };
+  rows = import ../../lib/plan/rows.nix { inherit lib; } config;
   inherit (config) fleet;
   # app -> folder -> whose it is, where the site said so.
   ownersOf =
@@ -26,21 +27,50 @@ let
     lib.concatMap (
       n: lib.optional (n ? role && fleet.offers ? ${n.role}) fleet.offers.${n.role}.module
     ) (lib.attrValues m.needs);
+  planned = lib.attrNames fleet.planned;
+  webOf = id: fleet.moduleDefinitions.${id}.services.web or null;
+  # The name the site chose, else the app's own.
+  addressOf =
+    id:
+    let
+      web = webOf id;
+    in
+    lib.optional (web != null) {
+      name = "${fleet.site.labels.${id} or web.host or id}.${fleet.baseDomain}";
+      app = id;
+    };
+  # Who can open it, where the site said so (`fleet.site.public`, then
+  # network.json). Else the app's own setting says, in the resolver.
+  whoOf =
+    id:
+    let
+      reach = (fleet.allocations.overrides.http or { }).${id}.reach or null;
+      public = fleet.site.public.${id} or (if reach == null then null else reach == "public");
+    in
+    lib.optionalAttrs (public != null) {
+      who =
+        if !public then
+          "devices"
+        else if (webOf id).signIn or null == "box" then
+          "invited"
+        else
+          "everyone";
+    };
   resolver = pkgs.callPackage ../../pkgs/daedalus-plan.nix { };
   # What the resolver reads (agent/plan/src/resolve.rs, `Input`). Nothing here
   # may come from what a plan becomes, `fleet.webApps` first of all.
   input = {
     inherit machine;
-    site = {
-      name = machine;
-      timezone = config.time.timeZone;
-      inherit (fleet)
-        baseDomain
-        images
-        ;
-      inherit (fleet.site) labels;
-      issuer = fleet.sso.issuerUrl;
-      databaseHost = fleet.offers.database.run or null;
+    home = {
+      computers.${machine} = {
+        timezone = config.time.timeZone;
+        inherit (fleet) images;
+      };
+      inherit (rows) domains;
+      addresses = rows.addresses (
+        map rows.toAddress (rows.signIn ++ lib.optionals rows.hasDoor (lib.concatMap addressOf planned))
+      );
+      homes = rows.jobs // lib.genAttrs planned (_: rows.at machine);
       mail =
         if fleet.mail.enable then
           {
@@ -62,8 +92,17 @@ let
       ++ doing m
       ++ lib.concatMap (r: lib.optional (r ? owner) r.owner) (lib.attrValues m.resources)
       ++ lib.attrValues (ownersOf id)
-    ) (lib.attrNames fleet.planned)) (_: null)) fleet.moduleDefinitions;
-    apps = lib.mapAttrs (id: chosen: { owners = ownersOf id; } // chosen) fleet.planned;
+    ) planned) (_: null)) fleet.moduleDefinitions;
+    apps = lib.mapAttrs (
+      id: chosen:
+      {
+        owners = ownersOf id;
+        # The proxy answers the whole home network.
+        homeNetwork = true;
+      }
+      // whoOf id
+      // chosen
+    ) fleet.planned;
   };
   answer = lib.importJSON (
     pkgs.runCommand "plan-${machine}.json" {
@@ -115,12 +154,19 @@ in
   config.assertions = lib.mapAttrsToList (
     id: app:
     let
-      planned = "${fleet.site.labels.${id} or app.route.host or id}.${fleet.baseDomain}";
-      inherit (fleet.webApps.${id}) hostname;
+      inherit (app) route;
+      web = fleet.webApps.${id};
+      public = route.who or "devices" != "devices";
     in
     {
-      assertion = hostname == planned;
-      message = "${id} answers at ${hostname}, and the plan says ${planned}. Choose its name in the site (`label`), not in Nix.";
+      assertion = !(route ? door) || web.hostname == route.name && web.exposeRemotely == public;
+      message =
+        if web.hostname != route.name then
+          "${id} answers at ${web.hostname}, and the plan says ${route.name}. Choose its name in the site (`label`), not in Nix."
+        else
+          "${id} is ${
+            lib.optionalString (!web.exposeRemotely) "not "
+          }open to the internet, and the plan says otherwise. Choose who can open it in the site, not in Nix.";
     }
   ) (lib.filterAttrs (_: app: app ? route) fleet.plans.${machine}.apps);
 }

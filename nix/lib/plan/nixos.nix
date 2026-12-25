@@ -130,9 +130,11 @@
     ];
     route = [
       "address"
-      "host"
+      "name"
+      "door"
+      "who"
+      "homeNetwork"
       "mayBePublic"
-      "remote"
     ];
     native = (lib.importJSON ../manifest/schema.json).effects;
   };
@@ -153,7 +155,6 @@
       # where the box keeps what it makes for itself, and who owns it
       machineState,
       operator,
-      baseDomain,
       # a client -> the picture it has here
       clientLogo,
       # run -> another app's run and port -> its address from there
@@ -307,12 +308,12 @@
             boxLogin = true;
             allowPublic = true;
           };
-          exposeRemotely = lib.mkIf (app.route.remote or false) true;
+          exposeRemotely = lib.mkIf (app.route.who or "devices" != "devices") true;
           authBypassRule = lib.mkIf (opened != "") opened;
           authHeaders = lib.optionalAttrs (app.signIn.as or null != null) {
             ${app.signIn.as.header} = app.signIn.as.user or "{{ .claims.${app.signIn.as.claim} }}";
           };
-          hostname = lib.mkIf (app.route ? host) (lib.mkDefault "${app.route.host}.${baseDomain}");
+          hostname = lib.mkIf (app.route ? door) (lib.mkDefault app.route.name);
           # The prober fills the variable in; the key is never in the store.
           healthHeaders = lib.mkIf (web ? healthKey) {
             ${web.healthKey.header} =

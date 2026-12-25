@@ -756,9 +756,9 @@ impl<M: Machine> Runner for Containers<M> {
             | Need::OpenGet
             | Need::Open
             | Need::Dashboards
-            | Need::MayBePublic
-            | Need::Remote
-            | Need::Host => true,
+            | Need::MayBePublic => true,
+            // The front is not here yet (10.4), and nothing may say it is.
+            Need::Public | Need::HomeNetwork | Need::OthersDoor => false,
             Need::Secret(Source::Database | Source::Mail)
             | Need::WaitsFor
             | Need::WaitsForSignIn
@@ -784,6 +784,9 @@ impl<M: Machine> Runner for Containers<M> {
         let runs_for = self.state.current.as_ref().filter(|p| !p.apps.is_empty());
         if let Some(other) = runs_for.filter(|p| p.machine != plan.machine) {
             no.push(format!("this machine runs the plan of {}", other.machine));
+        }
+        if let Some(had) = &self.state.current {
+            no.extend(plan.older_than(had));
         }
         if !no.is_empty() {
             return Err(refuse(no));

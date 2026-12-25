@@ -6,7 +6,8 @@
   "icon": "icon-n8n.svg",
   "needs": {
     "database": {"role": "database", "version": 1, "missing": "block", "reason": "n8n keeps its workflows in a database."},
-    "mail": {"role": "mail", "version": 1, "missing": "degrade", "reason": "It cannot invite people or reset a password by mail."}
+    "mail": {"role": "mail", "version": 1, "missing": "degrade", "reason": "It cannot invite people or reset a password by mail."},
+    "single-sign-on": {"role": "sign-in", "version": 1, "missing": "block", "reason": "n8n asks it who somebody is."}
   },
   "components": {
     "n8n": {"project": "n8n-io/n8n", "pin": "n8n", "repository": "docker.io/n8nio/n8n"}

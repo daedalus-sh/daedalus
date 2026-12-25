@@ -23,6 +23,9 @@ pub const VERSION: u32 = 1;
 pub struct Plan {
     pub version: u32,
     pub machine: String,
+    /// What lives on it, with the number of its home there: its apps, and the
+    /// jobs it has for the home. The number rises each time a home changes.
+    pub homes: BTreeMap<String, u32>,
     pub apps: BTreeMap<String, App>,
 }
 
@@ -329,14 +332,40 @@ pub struct Credentials {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Route {
     pub address: String,
-    /// The first label of its hostname; absent, the app's ID.
+    /// Its whole name; `<app>.localhost`, where it has no address.
+    pub name: String,
+    /// The computer a visit comes in through. Absent: none does, and it opens
+    /// on its own computer.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub host: Option<String>,
+    pub door: Option<String>,
+    #[serde(default, skip_serializing_if = "Who::is_devices")]
+    pub who: Who,
+    /// Also on the home network, for what cannot run Daedalus.
+    #[serde(default, skip_serializing_if = "Not::not")]
+    pub home_network: bool,
+    /// The site may give it a public address.
     #[serde(default, skip_serializing_if = "Not::not")]
     pub may_be_public: bool,
-    /// Reachable from outside the house.
-    #[serde(default, skip_serializing_if = "Not::not")]
-    pub remote: bool,
+}
+
+/// Who can open an app.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Who {
+    /// Only my devices: nothing is public.
+    #[default]
+    Devices,
+    /// People I invite: a public address, and the sign-in before the app.
+    Invited,
+    /// Everyone: a public address with no sign-in before the app. One that
+    /// signs people in itself still does.
+    Everyone,
+}
+
+impl Who {
+    fn is_devices(&self) -> bool {
+        *self == Who::Devices
+    }
 }
 
 /// What an optional field asks of a runner.
@@ -358,8 +387,11 @@ pub enum Need<'a> {
     Clients,
     Dashboards,
     MayBePublic,
-    Remote,
-    Host,
+    /// Others than my devices can open it.
+    Public,
+    HomeNetwork,
+    /// Visits come in through another computer.
+    OthersDoor,
     Native(&'a str),
 }
 
@@ -385,6 +417,11 @@ impl Plan {
         let plan =
             Plan::deserialize(document).map_err(|e| format!("the plan is not valid: {e}"))?;
         for (id, app) in &plan.apps {
+            if !plan.homes.contains_key(id) {
+                return Err(format!(
+                    "the plan is not valid: apps.{id} does not live here"
+                ));
+            }
             let address = |field: &str, name: &str| {
                 (!app.addresses.contains_key(name)).then(|| {
                     format!("apps.{id}.{field} names the address {name}, which is not there")
@@ -456,6 +493,17 @@ impl Plan {
             }
         }
         Ok(plan)
+    }
+
+    /// What in this plan is an older copy than what the computer already had.
+    pub fn older_than(&self, had: &Self) -> Vec<String> {
+        let older = |(thing, had): (&String, &u32)| {
+            let now = self.homes.get(thing).filter(|now| *now < had)?;
+            Some(format!(
+                "homes.{thing}: this is copy {now}, and this computer already had copy {had}. The newer one stays"
+            ))
+        };
+        had.homes.iter().filter_map(older).collect()
     }
 
     /// Every optional thing the plan asks for, and where.
@@ -543,14 +591,20 @@ impl Plan {
                 Need::MayBePublic,
             );
             need(
-                route.is_some_and(|r| r.remote),
-                "route.remote".into(),
-                Need::Remote,
+                route.is_some_and(|r| r.who != Who::Devices),
+                "route.who".into(),
+                Need::Public,
             );
             need(
-                route.is_some_and(|r| r.host.is_some()),
-                "route.host".into(),
-                Need::Host,
+                route.is_some_and(|r| r.home_network),
+                "route.homeNetwork".into(),
+                Need::HomeNetwork,
+            );
+            let door = route.and_then(|r| r.door.as_ref());
+            need(
+                door.is_some_and(|d| *d != self.machine),
+                "route.door".into(),
+                Need::OthersDoor,
             );
             for effect in app.native.keys() {
                 need(true, format!("native.{effect}"), Need::Native(effect));
@@ -694,7 +748,6 @@ mod tests {
                 "apps.calibre-web.addresses.web.isolated",
                 "apps.calibre-web.signIn.open",
                 "apps.calibre-web.signIn.as",
-                "apps.calibre-web.route.host",
                 "apps.cleanuparr.addresses.web.isolated",
                 "apps.cleanuparr.clients",
                 "apps.grocy.files",
@@ -707,7 +760,6 @@ mod tests {
                 "apps.healthchecks.addresses.web.isolated",
                 "apps.healthchecks.signIn.open",
                 "apps.healthchecks.signIn.as",
-                "apps.healthchecks.route.host",
                 "apps.janitorr.folders.data.owner",
                 "apps.janitorr.files",
                 "apps.janitorr.secrets.env",

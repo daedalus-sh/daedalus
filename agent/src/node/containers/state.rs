@@ -47,6 +47,7 @@ pub fn nothing(machine: &str) -> Plan {
     Plan {
         version: VERSION,
         machine: machine.into(),
+        homes: BTreeMap::new(),
         apps: BTreeMap::new(),
     }
 }

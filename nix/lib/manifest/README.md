@@ -65,8 +65,8 @@ its Nix file. There are no conditions and no templates. The shapes are in
 | `isolated`, `subnet` | Only the proxy reaches it, on a network of its own with this range. |
 | `open` | What passes the gate without a sign-in, because the app checks it: `prefixes`, `paths`, `headers`. |
 | `signedInAs` | The `header` that tells the app who passed: always one `user`, the account a `setting` names, or the person's `claim` (`email`). Needs `isolated`. |
-| `remote` | The boolean setting that publishes it outside the house. |
-| `host` | The first label of its address, when that is not the app's ID. |
+| `remote` | The boolean setting that opens it to the internet, where the site does not say. |
+| `host` | The name the app asks for, when that is not its ID. The site can choose another. |
 | `healthKey` | The probe's own key: `header`, `scheme`, and the `variable` the prober holds. |
 
 **A run**:
@@ -74,13 +74,13 @@ its Nix file. There are no conditions and no templates. The shapes are in
 | Word | What it says |
 | --- | --- |
 | `secrets` | Which of the app's secrets it reads, in order: a later one wins. |
-| `environmentFrom` | Variables the site answers: a fact (`facts` in the schema) or `url/<path>` on the app. |
+| `environmentFrom` | Variables the site answers: a fact (`facts` in the schema) or `url/<path>` on the app. A fact the home does not have, such as its sign-in, leaves the variable out. |
 | `limits` | `memoryMb`, `swapMb`, `cpus`, `pids`. |
 | `waitsFor` | The need whose provider answers, on the `path` it offers, before this run starts; two minutes at most. |
 | `waitsForSignIn` | It reads the box's sign-in once, at its start. |
 
 **A need** (`needs.<id>`) is a job, never another app's container: `role` is
-`database`, `mail`, `ai-gateway`, `films`. `missing: "block"` means required;
+`database`, `mail`, `sign-in`, `ai-gateway`, `films`. `missing: "block"` means required;
 `degrade` means the app runs without it, and `reason` says what it does not do
 then: "Ryot runs without mail. It cannot send reminders by mail." An app's
 database is on the app's own computer, or there is no plan. A site's own

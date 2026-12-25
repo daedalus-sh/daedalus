@@ -1,7 +1,7 @@
 # The four test computers
 
-What is true of four homes, in the words the plan is moving to (Daedalus 1.0,
-phase 9). Every shape of the plan must describe all four.
+What is true of four homes, in the words of the rows (`../src/rows.rs`). Every
+shape of the plan must describe all four.
 
 | File | Home |
 |---|---|
@@ -23,10 +23,10 @@ database, Calibre-Web has a large library.
   because a live database file is in it.
 - `mail` is left out where there is no relay.
 
-`../tests/computers.rs` makes the plan of each app on each computer with
-today's code. What does not work yet is in `not-yet.json`, with the reason and
-the wave that fixes it. The two must agree exactly: an entry that works now
-fails the test, so delete it. Never add one to make a change pass.
+`../tests/computers.rs` hands these rows to the resolver as they are and makes
+the plan of each app on each computer. All of them work. `not-yet.json` is for
+what does not, with the reason and the wave that fixes it; it is empty, and the
+two must agree exactly. Never add an entry to make a change pass.
 
 "Works" here means that there is a plan and it says what is true. Whether the
 runner of that computer can carry it out is another question: the runner

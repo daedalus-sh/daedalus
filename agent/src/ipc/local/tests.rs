@@ -206,7 +206,7 @@ fn a_plan_is_root_s_to_give_and_only_where_apps_are_on() {
     let (root, user) = (Peer::Uid(0), Peer::Uid(4242));
     let on = serde_json::json!({ "on": true });
     let plan = serde_json::json!({
-        "plan": {"version": 1, "machine": "desk", "apps": {}}, "apply": true,
+        "plan": {"version": 1, "machine": "desk", "homes": {}, "apps": {}}, "apply": true,
     });
     let place = serde_json::json!({"app": "metube", "folder": "downloads", "at": "/mnt/films"});
     for (peer, method, params) in [

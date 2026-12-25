@@ -238,6 +238,14 @@ in
         description = "webApp name → the label the site chose for its hostname. A module that needs its hostname before `fleet.webApps` is known reads it here.";
       };
 
+      public = lib.mkOption {
+        internal = true;
+        readOnly = true;
+        type = lib.types.attrsOf lib.types.bool;
+        default = lib.mapAttrs (_: w: w.public) (lib.filterAttrs (_: w: w.public or null != null) webAll);
+        description = "webApp name → whether the site opens it to the internet, where site.json says. What a plan reads: `fleet.webApps` comes after it.";
+      };
+
       path = lib.mkOption {
         type = lib.types.str;
         default = "${cfg.config.repo}/site";

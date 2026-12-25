@@ -1,11 +1,10 @@
-//! The plan of three apps on four computers (computers/README.md), made with
-//! today's code. What it cannot do yet is in computers/not-yet.json.
+//! The plan of three apps on four computers (computers/README.md). What it cannot do yet is in computers/not-yet.json.
 
-use daedalus_plan::document::Kind;
+use daedalus_plan::document::{Kind, Who};
 use daedalus_plan::manifest;
 use daedalus_plan::places::{self, Place, Places};
 use daedalus_plan::resolve::{resolve, Input};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
@@ -34,14 +33,14 @@ struct Computer {
     folder: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Address {
     app: String,
     door: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Row {
     home: String,
@@ -99,47 +98,32 @@ fn folders(m: &Value) -> BTreeSet<&str> {
         .collect()
 }
 
-/// What today's resolver reads, for one app on its computer. A fact the home
-/// does not have is left out.
+/// What the resolver reads, for one app on its computer: the home's rows as
+/// they are written, and the pins, which only a real computer has.
 fn input(home: &Home, id: &str, m: &Value) -> Value {
-    let at = home.homes[id].home.as_str();
-    let computer = &home.computers[at];
-    let here = |a: &Address| home.homes[&a.app].home == at;
-    let mut site = json!({
-        "name": at,
-        "timezone": computer.timezone,
-        "labels": {},
-        "images": {},
+    let pins: BTreeMap<_, _> = records(&m["components"])
+        .map(|(_, c)| {
+            let image = c["repository"].as_str().unwrap();
+            let digest = "0".repeat(64);
+            (
+                c["pin"].as_str().unwrap(),
+                format!("{image}:1.0@sha256:{digest}"),
+            )
+        })
+        .collect();
+    let computers: BTreeMap<_, _> = home
+        .computers
+        .iter()
+        .map(|(name, c)| (name, json!({"timezone": c.timezone, "images": pins})))
+        .collect();
+    let mut rows = json!({
+        "computers": computers,
+        "domains": home.domains,
+        "addresses": home.addresses,
+        "homes": home.homes,
     });
-    // A computer has one domain today: the first that an app on it uses.
-    let used = |domain: &&String| {
-        home.addresses
-            .iter()
-            .any(|(name, a)| here(a) && name.ends_with(&format!(".{domain}")))
-    };
-    if let Some(domain) = home.domains.keys().find(used) {
-        site["baseDomain"] = json!(domain);
-    }
-    for (name, a) in &home.addresses {
-        if a.app == "sign-in" {
-            site["issuer"] = json!(format!("https://{name}"));
-        } else if a.app == id {
-            site["labels"][id] = json!(name.split('.').next());
-        }
-    }
-    if home.homes.contains_key(&format!("database/{at}")) {
-        site["databaseHost"] = json!("pg");
-    }
     if let Some(mail) = &home.mail {
-        site["mail"] = mail.clone();
-    }
-    for (_, c) in records(&m["components"]) {
-        let pin = c["pin"].as_str().unwrap();
-        site["images"][pin] = json!(format!(
-            "{}:1.0@sha256:{}",
-            c["repository"].as_str().unwrap(),
-            "0".repeat(64)
-        ));
+        rows["mail"] = mail.clone();
     }
     // Every secret a person enters is there.
     let entered: Vec<_> = records(&m["secrets"])
@@ -153,9 +137,10 @@ fn input(home: &Home, id: &str, m: &Value) -> Value {
         .map(|(name, f)| (name, &f.owner))
         .collect();
     json!({
-        "machine": at,
-        "site": site,
-        "modules": {id: m},
+        "machine": home.homes[id].home,
+        "home": rows,
+        "modules": {id: m, "app-db": module("app-db")},
+        "roles": {"database": "app-db"},
         "apps": {id: {"entered": entered, "owners": owners}},
     })
 }
@@ -172,52 +157,42 @@ fn recorded(app: &App) -> BTreeMap<String, Place> {
         .collect()
 }
 
-/// Why today's code has no true plan for this app here; nothing, when it has.
-/// What is missing is said, then filled in, so that one reason hides no other.
+/// Why there is no true plan for this app here; nothing, when there is one.
 fn reasons(home: &Home, id: &str) -> Vec<String> {
-    let m = module(id);
-    let mut why = Vec::new();
-    let mut input = input(home, id, &m);
-    let read = loop {
-        let error = match serde_json::from_value::<Input>(input.clone()) {
-            Ok(read) => break read,
-            Err(e) => e.to_string(),
-        };
-        let (field, stand_in) = [
-            ("baseDomain", json!("none.invalid")),
-            ("issuer", json!("https://id.none.invalid")),
-        ]
-        .into_iter()
-        .find(|(field, _)| error == format!("missing field `{field}`"))
-        .unwrap_or_else(|| panic!("{id}: {error}"));
-        why.push(format!(
-            "a plan needs the site's {field}, and there is none"
-        ));
-        input["site"][field] = stand_in;
-    };
+    let read: Input = serde_json::from_value(input(home, id, &module(id))).unwrap();
     let plan = match resolve(&read) {
         Ok(plan) => plan,
-        Err(refused) => {
-            why.extend(
-                refused
-                    .iter()
-                    .map(|r| r.replacen(&format!("{id}: "), "", 1)),
-            );
-            return why;
-        }
+        Err(refused) => return refused,
     };
 
     // There is a plan. It must say what is true.
+    let mut why = Vec::new();
     let app = &plan.apps[id];
-    let written = serde_json::to_value(app).unwrap();
-    for (name, a) in home.addresses.iter().filter(|(_, a)| a.app == id) {
-        let made = format!("{}.{}", read.site.labels[id], read.site.base_domain);
-        if made != *name {
-            why.push(format!("the plan answers at {made}, not at {name}"));
-        }
-        if a.door != plan.machine && written["route"]["door"] != a.door {
-            why.push(format!("the plan does not say that its door is {}", a.door));
-        }
+    let row = &home.homes[id];
+    if plan.homes.get(id) != Some(&row.number) {
+        why.push(format!("the plan does not say it is copy {}", row.number));
+    }
+    if !plan
+        .homes
+        .keys()
+        .all(|t| home.homes[t].home == plan.machine)
+    {
+        why.push("the plan names what lives elsewhere".into());
+    }
+    let route = app.route.as_ref().unwrap();
+    let own = home.addresses.iter().find(|(_, a)| a.app == id);
+    let (name, door) = match own {
+        Some((name, a)) => (name.clone(), Some(&a.door)),
+        None => (format!("{id}.localhost"), None),
+    };
+    if route.name != name || route.door.as_ref() != door {
+        why.push(format!(
+            "the plan answers at {} by {:?}, not at {name} by {door:?}",
+            route.name, route.door
+        ));
+    }
+    if route.who != Who::Devices || route.home_network {
+        why.push("it is open to more than my devices, and nobody said so".into());
     }
     let root = &home.computers[&plan.machine].folder;
     let places = Places::from([(id.to_string(), recorded(&home.apps[id]))]);
@@ -249,7 +224,7 @@ fn each_app_has_a_plan_on_each_computer_or_is_on_the_list() {
     let list: Vec<NotYet> = serde_json::from_str(&read("computers/not-yet.json")).unwrap();
     let mut accepted = BTreeSet::new();
     for n in &list {
-        assert!(n.wave == "9.5", "{n:?}: no such wave");
+        assert!(!n.wave.is_empty(), "{n:?}: no wave");
         let entry = (n.computer.clone(), n.app.clone(), n.why.clone());
         assert!(accepted.insert(entry), "{n:?} is there twice");
     }
@@ -290,14 +265,44 @@ fn an_app_says_what_it_goes_without_and_stays_with_its_database() {
         made(&input).unwrap().apps["ryot"].goes_without(),
         ["Ryot runs without mail. It cannot send reminders by mail."]
     );
-    input["machine"] = json!("attic");
-    input["site"]
+    input["home"]["homes"]
         .as_object_mut()
         .unwrap()
-        .remove("databaseHost");
+        .remove("database/studio");
     assert_eq!(
         made(&input).unwrap_err(),
-        ["ryot: Ryot and its database must be on the same computer, and attic has no database. Turn the database on there, or put Ryot where its database is"]
+        ["ryot: Ryot and its database must be on the same computer, and studio has no database. Turn the database on there, or put Ryot where its database is"]
+    );
+}
+
+/// On a Linux with no domain Ryot opens on the computer itself, with accounts of
+/// its own; Calibre-Web, moved once, is the second copy.
+#[test]
+fn a_stranger_gets_a_plan_and_a_moved_app_its_number() {
+    let made = |name: &str, id: &str| {
+        let input = input(&home(name), id, &module(id));
+        resolve(&serde_json::from_value(input).unwrap()).unwrap()
+    };
+    let plan = made("strangers-linux", "ryot");
+    let ryot = &plan.apps["ryot"];
+    assert_eq!(
+        ryot.runs["ryot"].environment["FRONTEND_URL"],
+        "http://ryot.localhost"
+    );
+    assert_eq!(
+        ryot.goes_without(),
+        [
+            "Ryot runs without mail. It cannot send reminders by mail.",
+            "Ryot runs without single-sign-on. People make an account in Ryot itself.",
+        ]
+    );
+    let now = made("two-homes", "calibre-web");
+    let mut old = now.clone();
+    old.homes.insert("calibre-web".into(), 1);
+    assert!(now.older_than(&old).is_empty());
+    assert_eq!(
+        old.older_than(&now),
+        ["homes.calibre-web: this is copy 1, and this computer already had copy 2. The newer one stays"]
     );
 }
 

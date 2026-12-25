@@ -338,7 +338,8 @@ fn plan(apps: &[(&str, Value)]) -> Plan {
         .iter()
         .map(|(k, v)| (k.to_string(), v.clone()))
         .collect();
-    Plan::read(&json!({"version": 1, "machine": "desk", "apps": apps})).unwrap()
+    let homes: BTreeMap<_, _> = apps.keys().map(|id| (id.clone(), 1)).collect();
+    Plan::read(&json!({"version": 1, "machine": "desk", "homes": homes, "apps": apps})).unwrap()
 }
 
 fn run(f: &Fake, p: &Plan) -> Result<(), String> {
@@ -494,7 +495,11 @@ fn what_it_cannot_do_is_refused_before_a_pull() {
 fn the_engine_s_plans_are_carried_or_refused_by_field() {
     let doc: Value = serde_json::from_str(include_str!("../../../../nix/tests/plan.json")).unwrap();
     let f = Fake::new();
-    let one = |id: &str| plan(&[(id, doc["apps"][id].clone())]);
+    let one = |id: &str| {
+        let mut app = doc["apps"][id].clone();
+        app["route"]["door"] = json!("desk");
+        plan(&[(id, app)])
+    };
     // A person's folder: where it is, only this machine knows.
     let why = run(&f, &one("metube")).unwrap_err();
     let place = "sudo daedalus-agent containers place metube downloads PATH";
@@ -681,6 +686,22 @@ fn a_boot_starts_what_ran_and_a_hand_is_put_right() {
     f.runner().keep().unwrap();
     assert_eq!(f.running().len(), 2);
     assert_eq!(f.0.borrow().disk.ports, ports);
+}
+
+/// A computer that had the third copy of an app takes no plan with the second.
+#[test]
+fn an_older_copy_never_replaces_a_newer_one() {
+    let f = Fake::new();
+    let mut p = plan(&[("a", app("a", 'a'))]);
+    p.homes.insert("a".into(), 3);
+    run(&f, &p).unwrap();
+    let did = f.0.borrow().did.len();
+    p.homes.insert("a".into(), 2);
+    let why = run(&f, &p).unwrap_err();
+    assert!(why.contains("this computer already had copy 3"), "{why}");
+    assert_eq!(f.0.borrow().did.len(), did);
+    p.homes.insert("a".into(), 4);
+    run(&f, &p).unwrap();
 }
 
 /// The disk a folder was recorded on, there, away, and another one in its

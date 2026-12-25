@@ -6,7 +6,8 @@
   "icon": "icon-ryot.svg",
   "needs": {
     "database": {"role": "database", "version": 1, "missing": "block", "reason": "Ryot keeps everything in a database."},
-    "mail": {"role": "mail", "version": 1, "missing": "degrade", "reason": "It cannot send reminders by mail."}
+    "mail": {"role": "mail", "version": 1, "missing": "degrade", "reason": "It cannot send reminders by mail."},
+    "single-sign-on": {"role": "sign-in", "version": 1, "missing": "degrade", "reason": "People make an account in Ryot itself."}
   },
   "settings": {
     "authGroups": {
@@ -33,13 +34,13 @@
         "SERVER_PRO_KEY": "test-env-var",
         "SERVER_OIDC_CLIENT_ID": "ryot-app",
         "FRONTEND_OIDC_BUTTON_LABEL": "Sign in with Pocket ID",
-        "USERS_DISABLE_LOCAL_AUTH": "true",
         "USERS_ALLOW_REGISTRATION": "true",
         "DISABLE_TELEMETRY": "true"
       },
       "environmentFrom": {
         "FRONTEND_URL": "url",
         "SERVER_OIDC_ISSUER_URL": "issuer",
+        "USERS_DISABLE_LOCAL_AUTH": "homeSignIn",
         "SERVER_SMTP_SERVER": "mailHost",
         "SERVER_SMTP_USER": "mailSender",
         "SERVER_SMTP_MAILBOX": "mailMailbox"

@@ -40,6 +40,7 @@ let
     document = [
       "version"
       "machine"
+      "homes"
       "apps"
     ];
   };

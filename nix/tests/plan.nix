@@ -25,7 +25,6 @@ let
         attached = _: [ ];
         secretPath = name: "/run/secrets/${name}";
         machineState = "/state";
-        baseDomain = "example.org";
         clientLogo = _: null;
         operator = {
           user = "op";
@@ -78,6 +77,8 @@ let
       disk = "0b1c-22";
     };
   };
+  whoOf = c: c.fleet.plans.${c.networking.hostName}.apps.metube.route.who or "devices";
+  rows = import ../lib/plan/rows.nix { inherit lib; } host.config;
   volumes = c: c.virtualisation.oci-containers.containers.metube.volumes;
   start = c: c.systemd.services.podman-metube;
   stops = module: fails (changed module).system.build.toplevel.drvPath;
@@ -165,4 +166,33 @@ assert
   && !lib.any (lib.hasInfix "runs without") host.config.warnings;
 assert stops { fleet.modules.app-db.enable = lib.mkForce false; };
 assert stops { fleet.webApps.metube.hostname = lib.mkForce "elsewhere.example.org"; };
+# Who can open an app is what the site chose, and starts as its own devices.
+# Two apps at one name are no plan.
+assert whoOf host.config == "devices";
+assert
+  whoOf (changed {
+    fleet.networkLedger = lib.mkForce (
+      builtins.toFile "network.json" (
+        builtins.toJSON (
+          lib.recursiveUpdate (lib.importJSON host.config.fleet.networkLedger) {
+            overrides.http.metube.reach = "public";
+          }
+        )
+      )
+    );
+  }) == "invited";
+assert fails (
+  rows.addresses (
+    map rows.toAddress [
+      {
+        name = "films.example.org";
+        app = "metube";
+      }
+      {
+        name = "films.example.org";
+        app = "ryot";
+      }
+    ]
+  )
+);
 pkgs.writeText "plan" "ok"

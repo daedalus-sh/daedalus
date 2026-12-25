@@ -152,17 +152,20 @@ fn the_first_plan_resolves() {
     let input = |app: Option<&str>| -> Input {
         let modules: BTreeMap<_, _> = app.map(|id| (id, manifest(id))).into_iter().collect();
         let apps: BTreeMap<_, _> = app.map(|id| (id, json!({}))).into_iter().collect();
+        let name = site["identity"]["hostname"].as_str().unwrap();
+        let row = json!({"home": name, "number": 1});
+        let mut homes = json!({"settings": row, "sign-in": row});
+        if let Some(id) = app {
+            homes[id] = row.clone();
+        }
         serde_json::from_value(json!({
-            "machine": site["identity"]["hostname"],
-            "site": {
-                "name": site["identity"]["hostname"],
-                "timezone": site["identity"]["timezone"],
-                "baseDomain": site["identity"]["baseDomain"],
-                "labels": {},
-                "issuer": "https://id.home.arpa",
-                "databaseHost": "pg",
-                "mail": {"host": "", "port": 587, "sender": site["mail"]["sender"]},
-                "images": {"stirling-pdf": "docker.io/stirlingtools/stirling-pdf:1@sha256:00"},
+            "machine": name,
+            "home": {
+                "computers": {name: {
+                    "timezone": site["identity"]["timezone"],
+                    "images": {"stirling-pdf": "docker.io/stirlingtools/stirling-pdf:1@sha256:00"},
+                }},
+                "homes": homes,
             },
             "modules": modules,
             "apps": apps,
@@ -172,5 +175,7 @@ fn the_first_plan_resolves() {
     let empty = serde_json::to_value(resolve(&input(None)).unwrap()).unwrap();
     assert_eq!(empty["apps"], json!({}));
     let one = serde_json::to_value(resolve(&input(Some("stirling-pdf"))).unwrap()).unwrap();
-    assert!(one["apps"]["stirling-pdf"].is_object());
+    // It has no domain yet, and opens on this computer.
+    let route = &one["apps"]["stirling-pdf"]["route"];
+    assert_eq!(route["name"], "stirling-pdf.localhost");
 }

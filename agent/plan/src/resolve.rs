@@ -5,6 +5,7 @@
 use crate::document::*;
 use crate::manifest;
 use crate::places::own_name;
+use crate::rows::{self, Home};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;
@@ -13,9 +14,9 @@ use std::collections::BTreeMap;
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Input {
-    /// The machine this plan is for.
+    /// The computer this plan is for.
     pub machine: String,
-    pub site: Site,
+    pub home: Home,
     /// The manifests of the apps, and of what they need, by ID.
     pub modules: BTreeMap<String, Value>,
     /// Which module does what on this machine: role -> module.
@@ -25,36 +26,8 @@ pub struct Input {
     pub apps: BTreeMap<String, Choices>,
 }
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Site {
-    /// The box's name.
-    pub name: String,
-    pub timezone: String,
-    pub base_domain: String,
-    /// The first label of an app's hostname, where the site chose one.
-    pub labels: BTreeMap<String, String>,
-    /// Where the box's sign-in answers.
-    pub issuer: String,
-    /// The database of this machine: a name on its own networks, never an
-    /// address elsewhere. Absent: it has none.
-    pub database_host: Option<String>,
-    /// Absent: this home sends no mail.
-    pub mail: Option<Mail>,
-    /// Image references with their digest, by pin.
-    pub images: BTreeMap<String, String>,
-}
-
-#[derive(Clone, Debug, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
-pub struct Mail {
-    pub host: String,
-    pub port: u16,
-    pub sender: String,
-}
-
 #[derive(Clone, Debug, Default, Deserialize, Serialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Choices {
     /// Settings that differ from the manifest's default, and the commit each
     /// resource's `option` names.
@@ -67,10 +40,22 @@ pub struct Choices {
     /// `person:` and a name.
     #[serde(default)]
     pub owners: BTreeMap<String, String>,
+    /// Who can open it. Absent: what the manifest's own setting for it says
+    /// (`services.web.remote`), else only my devices.
+    #[serde(default)]
+    pub who: Option<Who>,
+    /// Also on my home network, for what cannot run Daedalus.
+    #[serde(default)]
+    pub home_network: bool,
 }
 
 /// The machine's plan, or every reason there is none.
 pub fn resolve(input: &Input) -> Result<Plan, Vec<String>> {
+    let refused = rows::refusals(&input.home, &input.machine);
+    if !refused.is_empty() {
+        return Err(refused);
+    }
+    let here = &input.home.computers[&input.machine];
     let mut refused = Vec::new();
     let mut modules = BTreeMap::new();
     for (id, m) in &input.modules {
@@ -91,7 +76,8 @@ pub fn resolve(input: &Input) -> Result<Plan, Vec<String>> {
         };
         let mut app = Resolver {
             input,
-            site: &input.site,
+            home: &input.home,
+            here,
             modules: &modules,
             id,
             m,
@@ -102,11 +88,12 @@ pub fn resolve(input: &Input) -> Result<Plan, Vec<String>> {
         refused.append(&mut app.refused);
         apps.insert(id.clone(), entry);
     }
-    conflicts(&apps, &input.site, &mut refused);
+    conflicts(&apps, &mut refused);
     if refused.is_empty() {
         Ok(Plan {
             version: VERSION,
             machine: input.machine.clone(),
+            homes: rows::on(&input.home, &input.machine),
             apps,
         })
     } else {
@@ -115,18 +102,9 @@ pub fn resolve(input: &Input) -> Result<Plan, Vec<String>> {
 }
 
 /// What two apps of one machine cannot both have.
-fn conflicts(apps: &BTreeMap<String, App>, site: &Site, refused: &mut Vec<String>) {
-    let mut hosts = BTreeMap::new();
+fn conflicts(apps: &BTreeMap<String, App>, refused: &mut Vec<String>) {
     let mut runs = BTreeMap::new();
     for (id, app) in apps {
-        if let Some(route) = &app.route {
-            let host = hostname(site, id, route.host.as_deref());
-            if let Some(other) = hosts.insert(host.clone(), id) {
-                refused.push(format!(
-                    "{id}: its address {host} is taken by {other}. Choose another name for one of them"
-                ));
-            }
-        }
         for run in app.runs.keys() {
             if let Some(other) = runs.insert(run, id) {
                 refused.push(format!(
@@ -144,11 +122,6 @@ fn conflicts(apps: &BTreeMap<String, App>, site: &Site, refused: &mut Vec<String
             }
         }
     }
-}
-
-fn hostname(site: &Site, id: &str, host: Option<&str>) -> String {
-    let label = site.labels.get(id).map(String::as_str).or(host);
-    format!("{}.{}", label.unwrap_or(id), site.base_domain)
 }
 
 fn text(v: &Value) -> Option<String> {
@@ -191,7 +164,8 @@ fn has_folder(m: &Value, own: &str) -> bool {
 /// or not at all; what the site lacks goes to `refused`.
 struct Resolver<'a> {
     input: &'a Input,
-    site: &'a Site,
+    home: &'a Home,
+    here: &'a rows::Computer,
     modules: &'a BTreeMap<&'a str, Value>,
     id: &'a str,
     m: &'a Value,
@@ -211,8 +185,18 @@ impl Resolver<'_> {
     fn app(&mut self) -> App {
         self.unsupported();
         self.unknown_choices();
+        self.away();
         let m = self.m;
         let web = &m["services"]["web"];
+        let who = self.who(web);
+        let sso = self.issuer().is_some();
+        let gate = web["signIn"] == "box" && who != Who::Everyone;
+        if gate && !self.home.homes.contains_key(rows::SIGN_IN) {
+            self.refuse::<()>(format!(
+                "{} opens behind the home's sign-in, and this home has none. Set sign-in up first",
+                self.name()
+            ));
+        }
         let folders: BTreeMap<_, _> = records(&m["resources"])
             .filter(|(_, r)| r.get("kind").is_some())
             .map(|(name, r)| (folder_name(name, r).to_string(), self.folder(name, r)))
@@ -236,8 +220,9 @@ impl Resolver<'_> {
                 .map(|(name, r)| (name.clone(), self.run(name, r, &folders, &files, &secrets)))
                 .collect(),
             addresses: self.addresses(),
-            sign_in: (web["signIn"] == "box").then(|| self.sign_in(web)),
+            sign_in: gate.then(|| self.sign_in(web)),
             clients: records(&m["clients"])
+                .filter(|_| sso)
                 .map(|(name, c)| (name.clone(), self.client(c)))
                 .collect(),
             dashboards: records(&m["dashboards"])
@@ -249,11 +234,11 @@ impl Resolver<'_> {
                 .collect(),
             route: web.is_object().then(|| Route {
                 address: "web".into(),
-                host: text(&web["host"]),
+                name: self.host(),
+                door: self.address().map(|(_, a)| a.door.clone()),
+                who,
+                home_network: self.choices.home_network,
                 may_be_public: web["allowPublic"] == true,
-                remote: web["remote"]
-                    .as_str()
-                    .is_some_and(|s| self.setting(s) == true),
             }),
             native: records(&m["native"]["requires"])
                 .filter_map(|(k, why)| Some((k.clone(), text(why)?)))
@@ -265,11 +250,65 @@ impl Resolver<'_> {
         }
     }
 
+    fn name(&self) -> &str {
+        self.m["name"].as_str().unwrap_or(self.id)
+    }
+
+    /// What opens it, by its whole name.
+    fn address(&self) -> Option<(&String, &rows::Address)> {
+        self.home.address_of(self.id)
+    }
+
+    /// Where the home's sign-in answers. Nothing, while it has no address:
+    /// then no app can ask it who somebody is.
+    fn issuer(&self) -> Option<String> {
+        let (name, _) = self.home.address_of(rows::SIGN_IN)?;
+        Some(format!("https://{name}"))
+    }
+
+    /// An app runs where its data lives, and only there.
+    fn away(&mut self) {
+        let (name, machine) = (self.name(), &self.input.machine);
+        let why = match self.home.homes.get(self.id) {
+            Some(row) if row.home == *machine => return,
+            Some(row) => format!("{name} lives on {}, not on {machine}", row.home),
+            None => format!("{name} has no home yet. Say which computer it lives on"),
+        };
+        self.refuse(why)
+    }
+
+    /// Who can open it: what was chosen, else what the manifest's own setting
+    /// says, else only my devices.
+    fn who(&mut self, web: &Value) -> Who {
+        let public = web["remote"]
+            .as_str()
+            .is_some_and(|s| self.setting(s) == true);
+        let who = self.choices.who.unwrap_or(match public {
+            false => Who::Devices,
+            true if web["signIn"] == "box" => Who::Invited,
+            true => Who::Everyone,
+        });
+        let name = self.name();
+        if who != Who::Devices && self.address().is_none() {
+            let why = format!(
+                "{name} has no address on the internet, so only your devices can open it. Give it a name under a domain of yours first"
+            );
+            return self.refuse(why);
+        }
+        if who == Who::Everyone && web.get("signedInAs").is_some() {
+            let why = format!(
+                "{name} is told who opens it by the home's sign-in, so it cannot be open to everyone. Choose the people you invite"
+            );
+            return self.refuse(why);
+        }
+        who
+    }
+
     /// The needs this machine does not meet, with what the app loses. One it
     /// cannot be without is refused.
     fn without(&mut self) -> BTreeMap<String, String> {
         let m = self.m;
-        let name = m["name"].as_str().unwrap_or(self.id);
+        let name = self.name().to_string();
         let machine = &self.input.machine;
         let mut without = BTreeMap::new();
         for (need, n) in records(&m["needs"]) {
@@ -277,23 +316,25 @@ impl Resolver<'_> {
                 continue;
             };
             let (met, why) = match role {
-                "database" => {
-                    let host = self.site.database_host.as_deref();
-                    if let Some(host) = host.filter(|h| h.contains(['.', ':', '/'])) {
-                        self.refuse::<()>(format!(
-                            "{name} and its database must be on the same computer, and {host} is another one. Move them together"
-                        ));
-                    }
-                    (host.is_some(), format!(
+                "database" => (
+                    self.database().is_some(),
+                    format!(
                         "{name} and its database must be on the same computer, and {machine} has no database. Turn the database on there, or put {name} where its database is"
-                    ))
-                }
+                    ),
+                ),
                 "mail" => (
-                    self.site.mail.is_some(),
+                    self.home.mail.is_some(),
                     format!("{name} cannot run without mail, and this home sends none. Set mail up first"),
                 ),
-                // Its address and its sign-in are words every site has.
-                "ingress" | "sign-in" => continue,
+                // It opens on its own computer, whatever else there is.
+                "ingress" => continue,
+                // Only an app that asks it who somebody is needs its address;
+                // the gate in front of the others is `app`'s to check.
+                "sign-in" if records(&m["clients"]).next().is_none() => continue,
+                "sign-in" => (
+                    self.issuer().is_some(),
+                    format!("{name} cannot run without the home's sign-in, which has no address yet. Give it a name under a domain of yours first"),
+                ),
                 _ => (
                     self.provider(role).is_some(),
                     format!(
@@ -313,6 +354,13 @@ impl Resolver<'_> {
             }
         }
         without
+    }
+
+    /// The database of this computer: a name on its own networks.
+    fn database(&self) -> Option<String> {
+        let here = format!("database/{}", self.input.machine);
+        self.home.homes.get(&here)?;
+        text(&self.provider("database")?["run"])
     }
 
     /// What does this on this machine, as its own manifest offers it.
@@ -477,8 +525,8 @@ impl Resolver<'_> {
             return None;
         }
         let here = match source {
-            Source::Database => self.site.database_host.is_some(),
-            Source::Mail => self.site.mail.is_some(),
+            Source::Database => self.database().is_some(),
+            Source::Mail => self.home.mail.is_some(),
             _ => true,
         };
         here.then(|| Secret {
@@ -542,7 +590,7 @@ impl Resolver<'_> {
                 pids: number(&l["pids"]),
             }),
             waits_for: r.get("waitsFor").and_then(|w| self.wait(name, w)),
-            waits_for_sign_in: r["waitsForSignIn"] == true,
+            waits_for_sign_in: r["waitsForSignIn"] == true && self.issuer().is_some(),
         }
     }
 
@@ -553,7 +601,7 @@ impl Resolver<'_> {
                 "runs.{run} uses an image the box builds, and a plan names only pinned ones"
             ));
         };
-        match self.site.images.get(pin) {
+        match self.here.images.get(pin) {
             Some(image) => image.clone(),
             None => self.refuse(format!(
                 "no image is pinned for runs.{run}. Pin {}:<tag>@sha256:<digest> as {pin} in images.lock.json",
@@ -583,14 +631,14 @@ impl Resolver<'_> {
         if let Some(path) = word.strip_prefix("url") {
             return Some(self.url(path));
         }
-        let site = self.site;
-        let mail = site.mail.as_ref();
+        let mail = self.home.mail.as_ref();
         match word {
             "host" => Some(self.host()),
-            "boxName" => Some(site.name.clone()),
-            "timezone" => Some(site.timezone.clone()),
-            "issuer" => Some(site.issuer.clone()),
-            "databaseHost" => site.database_host.clone(),
+            "boxName" => Some(self.input.machine.clone()),
+            "timezone" => Some(self.here.timezone.clone()),
+            "issuer" => self.issuer(),
+            "homeSignIn" => self.issuer().map(|_| "true".into()),
+            "databaseHost" => self.database(),
             "mailHost" => mail.map(|m| m.host.clone()),
             "mailPort" => mail.map(|m| m.port.to_string()),
             "mailSender" => mail.map(|m| m.sender.clone()),
@@ -602,19 +650,21 @@ impl Resolver<'_> {
         }
     }
 
+    /// Its whole name. One without an address opens on its own computer, by
+    /// a name every browser takes there.
     fn host(&self) -> String {
-        hostname(
-            self.site,
-            self.id,
-            self.m["services"]["web"]["host"].as_str(),
-        )
+        match self.address() {
+            Some((name, _)) => name.clone(),
+            None => format!("{}.localhost", self.id),
+        }
     }
 
-    /// A path on the app's own hostname; `/` is the bare address.
+    /// A path on the app's own name; `/` is the bare address.
     fn url(&self, path: &str) -> String {
         let path = path.strip_prefix('/').unwrap_or(path);
         let slash = if path.is_empty() { "" } else { "/" };
-        format!("https://{}{slash}{path}", self.host())
+        let scheme = self.address().map_or("http", |_| "https");
+        format!("{scheme}://{}{slash}{path}", self.host())
     }
 
     fn addresses(&self) -> BTreeMap<String, Address> {
@@ -746,8 +796,10 @@ mod tests {
         }
         // What other apps here need: the manifests alone, by what they do.
         let mut roles = Map::new();
-        let source = std::fs::read_to_string(catalog.join("tv/module.json")).unwrap();
-        modules.insert("tv".into(), manifest::parse("tv", &source).unwrap());
+        for id in ["app-db", "tv"] {
+            let source = std::fs::read_to_string(catalog.join(id).join("module.json")).unwrap();
+            modules.insert(id.into(), manifest::parse(id, &source).unwrap());
+        }
         for (id, m) in &modules {
             for (role, _) in records(&m["provides"]) {
                 roles.insert(role.clone(), json!(id));
@@ -755,17 +807,36 @@ mod tests {
         }
         apps["metube"]["owners"] = json!({"downloads": "person:alice"});
         apps["n8n"]["settings"] = json!({"oidcHook": {"rev": "0".repeat(40), "hash": format!("sha256-{}=", "A".repeat(43))}});
+        let row = json!({"home": "box", "number": 1});
+        let mut homes = Map::new();
+        for thing in ["settings", "sign-in", "builds", "database/box", "door/box"] {
+            homes.insert(thing.into(), row.clone());
+        }
+        let mut addresses = Map::new();
+        for (id, label) in [("sign-in", "id")]
+            .into_iter()
+            .chain(APPS.map(|id| (id, id)))
+        {
+            homes.insert(id.into(), row.clone());
+            let label = match id {
+                "calibre-web" => "calibre",
+                "healthchecks" => "hc",
+                _ => label,
+            };
+            let paged = id == "sign-in" || modules[id]["services"].get("web").is_some();
+            if paged {
+                let name = format!("{label}.example.org");
+                addresses.insert(name, json!({"app": id, "door": "box"}));
+            }
+        }
         json!({
             "machine": "box",
-            "site": {
-                "name": "box",
-                "timezone": "Etc/UTC",
-                "baseDomain": "example.org",
-                "labels": {},
-                "issuer": "https://id.example.org",
-                "databaseHost": "pg",
+            "home": {
+                "computers": {"box": {"timezone": "Etc/UTC", "images": images}},
+                "domains": {"example.org": "cloudflare"},
+                "addresses": addresses,
+                "homes": homes,
                 "mail": {"host": "smtp.example.org", "port": 587, "sender": "box@example.org"},
-                "images": images,
             },
             "modules": modules,
             "roles": roles,
@@ -790,6 +861,15 @@ mod tests {
         answer(site).unwrap_err()
     }
 
+    /// The site, with this app at another name, or at none.
+    fn moved(site: &mut Value, id: &str, name: Option<&str>) {
+        let all = site["home"]["addresses"].as_object_mut().unwrap();
+        all.retain(|_, a| a["app"] != id);
+        if let Some(name) = name {
+            all.insert(name.into(), json!({"app": id, "door": "box"}));
+        }
+    }
+
     /// The document NixOS renders in its own check (nix/tests/plan.nix) and
     /// every runner's test reads.
     #[test]
@@ -810,7 +890,7 @@ mod tests {
     #[test]
     fn what_the_site_chose_wins_over_the_manifest() {
         let mut s = site();
-        s["site"]["labels"] = json!({"ryot": "log", "calibre-web": "library"});
+        moved(&mut s, "ryot", Some("log.example.org"));
         s["apps"]["grocy"]["settings"] = json!({"authGroups": ["family"], "exposeRemotely": true});
         s["apps"]["ryot"]["entered"] = json!([]);
         let plan = answer(s).unwrap();
@@ -828,7 +908,7 @@ mod tests {
         assert_eq!(ryot.runs["ryot"].secrets, ["database", "admin", "mail"]);
         let grocy = &plan.apps["grocy"];
         assert_eq!(grocy.sign_in.as_ref().unwrap().groups, ["family"]);
-        assert!(grocy.route.as_ref().unwrap().remote);
+        assert_eq!(grocy.route.as_ref().unwrap().who, Who::Invited);
     }
 
     #[test]
@@ -890,14 +970,39 @@ mod tests {
                 "janitorr: resources.data is not a folder tv lends as cache",
             ),
             (
-                "/site/images/seerr",
+                "/home/computers/box/images/seerr",
                 Value::Null,
                 "seerr: no image is pinned for runs.seerr. Pin ghcr.io/seerr-team/seerr:<tag>@sha256:<digest> as seerr in images.lock.json",
             ),
             (
-                "/site/labels",
-                json!({"ryot": "grocy"}),
-                "ryot: its address grocy.example.org is taken by grocy. Choose another name for one of them",
+                "/home/homes/grocy",
+                json!({"home": "attic", "number": 1}),
+                "grocy: its home attic is not a computer of this home",
+            ),
+            (
+                "/home/homes/grocy",
+                Value::Null,
+                "grocy.example.org: grocy has no home here",
+            ),
+            (
+                "/home/homes/grocy/number",
+                json!(0),
+                "grocy: the number of its home starts at 1",
+            ),
+            (
+                "/home/homes/recyclarr",
+                Value::Null,
+                "recyclarr: Recyclarr has no home yet. Say which computer it lives on",
+            ),
+            (
+                "/home/addresses/food.example.org",
+                json!({"app": "grocy", "door": "box"}),
+                "grocy: it has two addresses, food.example.org and grocy.example.org. Keep one",
+            ),
+            (
+                "/home/addresses/x.example.org",
+                json!({"app": "recyclarr", "door": "attic"}),
+                "x.example.org: attic has no door. Turn one on there, or choose another computer's",
             ),
             (
                 "/modules/metube/scrape",
@@ -953,28 +1058,143 @@ mod tests {
         s
     }
 
+    fn remove(site: &mut Value, at: &str, field: &str) {
+        let parent = site.pointer_mut(at).unwrap().as_object_mut().unwrap();
+        assert!(parent.remove(field).is_some(), "{at}/{field}");
+    }
+
+    #[test]
+    fn a_name_is_refused_early_with_the_reason() {
+        for (name, why) in [
+            ("ryot.example.com", "its domain is not one of this home's. Add the domain first"),
+            ("example.org", "it needs a name in front of the domain, like app.example.org"),
+            (
+                "log.home.example.org",
+                "only one name fits in front of example.org, because its certificate covers no more. Choose log-home.example.org",
+            ),
+            (
+                "log-box.example.org",
+                "a name never contains a computer, and box is one. What opens there can move; choose a name that stays true",
+            ),
+        ] {
+            let mut s = alone("ryot");
+            moved(&mut s, "ryot", Some(name));
+            assert_eq!(answer(s).unwrap_err(), [format!("{name}: {why}")]);
+        }
+        // A word that only looks like the computer; a second domain; a domain
+        // that is itself under another.
+        let mut s = alone("ryot");
+        s["home"]["domains"]["home.example.org"] = Value::Null;
+        s["home"]["domains"]["example.net"] = json!("cloudflare");
+        for name in [
+            "boxes.example.org",
+            "log.home.example.org",
+            "log.example.net",
+        ] {
+            moved(&mut s, "ryot", Some(name));
+            let plan = answer(s.clone()).unwrap();
+            assert_eq!(plan.apps["ryot"].route.as_ref().unwrap().name, name);
+        }
+    }
+
+    #[test]
+    fn only_my_devices_until_somebody_says_otherwise() {
+        let who = |s: &Value| {
+            answer(s.clone()).map(|p| {
+                let (_, app) = p.apps.into_iter().next().unwrap();
+                (app.route.unwrap().who, app.sign_in.is_some())
+            })
+        };
+        let mut s = alone("stirling-pdf");
+        assert_eq!(who(&s), Ok((Who::Devices, true)));
+        for (word, expected) in [
+            ("invited", (Who::Invited, true)),
+            // Nothing before the app: that is what it says.
+            ("everyone", (Who::Everyone, false)),
+            ("devices", (Who::Devices, true)),
+        ] {
+            s["apps"]["stirling-pdf"]["who"] = json!(word);
+            assert_eq!(who(&s), Ok(expected));
+        }
+        s["apps"]["stirling-pdf"]["who"] = json!("invited");
+        moved(&mut s, "stirling-pdf", None);
+        assert_eq!(
+            who(&s).unwrap_err(),
+            ["stirling-pdf: Stirling-PDF has no address on the internet, so only your devices can open it. Give it a name under a domain of yours first"]
+        );
+        // The choice wins over the manifest's own setting.
+        let mut s = alone("grocy");
+        s["apps"]["grocy"]["settings"] = json!({"exposeRemotely": true});
+        s["apps"]["grocy"]["who"] = json!("devices");
+        assert_eq!(who(&s), Ok((Who::Devices, true)));
+        s["apps"]["grocy"]["who"] = json!("everyone");
+        assert_eq!(
+            who(&s).unwrap_err(),
+            ["grocy: Grocy is told who opens it by the home's sign-in, so it cannot be open to everyone. Choose the people you invite"]
+        );
+    }
+
+    /// No domain: an app opens on its own computer, and one that asks the
+    /// home's sign-in who somebody is goes without, or says it cannot.
+    #[test]
+    fn a_home_without_a_domain_has_whole_plans() {
+        let bare = |id: &str| {
+            let mut s = alone(id);
+            s["home"]["domains"] = json!({});
+            s["home"]["addresses"] = json!({});
+            remove(&mut s, "/home/homes", "door/box");
+            s
+        };
+        let plan = answer(bare("ryot")).unwrap();
+        let ryot = &plan.apps["ryot"];
+        let route = ryot.route.as_ref().unwrap();
+        assert_eq!((&*route.name, &route.door), ("ryot.localhost", &None));
+        let run = &ryot.runs["ryot"];
+        assert_eq!(run.environment["FRONTEND_URL"], "http://ryot.localhost");
+        assert!(!run.waits_for_sign_in && ryot.clients.is_empty());
+        for word in ["SERVER_OIDC_ISSUER_URL", "USERS_DISABLE_LOCAL_AUTH"] {
+            assert!(!run.environment.contains_key(word), "{word}");
+        }
+        assert_eq!(
+            ryot.goes_without(),
+            ["Ryot runs without single-sign-on. People make an account in Ryot itself."]
+        );
+        assert_eq!(
+            answer(bare("n8n")).unwrap_err(),
+            ["n8n: n8n cannot run without the home's sign-in, which has no address yet. Give it a name under a domain of yours first"]
+        );
+        let mut s = bare("stirling-pdf");
+        assert!(answer(s.clone()).unwrap().apps["stirling-pdf"]
+            .without
+            .is_empty());
+        remove(&mut s, "/home/homes", "sign-in");
+        assert_eq!(
+            answer(s).unwrap_err(),
+            ["stirling-pdf: Stirling-PDF opens behind the home's sign-in, and this home has none. Set sign-in up first"]
+        );
+    }
+
     #[test]
     fn an_app_is_never_away_from_its_database() {
-        let why = "ryot: Ryot and its database must be on the same computer, and box has no database. Turn the database on there, or put Ryot where its database is";
+        let why = "Ryot and its database must be on the same computer, and box has no database. Turn the database on there, or put Ryot where its database is";
         let mut s = alone("ryot");
-        s["site"].as_object_mut().unwrap().remove("databaseHost");
-        assert_eq!(answer(s.clone()).unwrap_err(), [why]);
-        // A name on its own networks is the only one it may be given.
-        for host in ["db.example.org", "192.0.2.7", "2001:db8::7"] {
-            s["site"]["databaseHost"] = json!(host);
-            assert_eq!(
-                answer(s.clone()).unwrap_err(),
-                [format!(
-                    "ryot: Ryot and its database must be on the same computer, and {host} is another one. Move them together"
-                )]
-            );
-        }
+        remove(&mut s, "/home/homes", "database/box");
+        assert_eq!(answer(s.clone()).unwrap_err(), [format!("ryot: {why}")]);
+        // A database on another computer is no help, and no app follows it.
+        s["home"]["computers"]["attic"] = json!({"timezone": "Etc/UTC"});
+        s["home"]["homes"]["database/attic"] = json!({"home": "attic", "number": 1});
+        assert_eq!(answer(s.clone()).unwrap_err(), [format!("ryot: {why}")]);
+        s["home"]["homes"]["ryot"]["home"] = json!("attic");
+        assert_eq!(
+            answer(s).unwrap_err()[0],
+            "ryot: Ryot lives on attic, not on box"
+        );
     }
 
     #[test]
     fn without_mail_ryot_runs_and_says_so() {
         let mut s = alone("ryot");
-        s["site"].as_object_mut().unwrap().remove("mail");
+        remove(&mut s, "/home", "mail");
         let ryot = &answer(s.clone()).unwrap().apps["ryot"];
         assert_eq!(
             ryot.goes_without(),
@@ -1002,6 +1222,7 @@ mod tests {
         twin["id"] = json!("twin");
         s["modules"]["twin"] = twin;
         s["apps"]["twin"] = json!({});
+        s["home"]["homes"]["twin"] = json!({"home": "box", "number": 1});
         assert_eq!(
             answer(s).unwrap_err(),
             ["twin: runs.stirling-pdf is also the name of a run of stirling-pdf"]
