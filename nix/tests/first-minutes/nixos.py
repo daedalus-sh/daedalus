@@ -52,8 +52,10 @@ with subtest("an app is picked, and its controller dies at once"):
     browse("around", **OVER)
     assert seen["path"] == "/start" and seen["onlyHere"] == 1, seen
     browse("pictures", "/tmp/server-start", **OVER)
+    browse("pictures", "/tmp/server-home", f"https://{PAGES}/", **OVER)
     for look in ["wide-light", "wide-dark", "narrow-light", "narrow-dark"]:
-        server.copy_from_machine(f"/tmp/server-start-{look}.png", "pictures")
+        for of in ["start", "home"]:
+            server.copy_from_machine(f"/tmp/server-{of}-{look}.png", "pictures")
     settings = json.loads(server.succeed("cat /etc/nixos/site/modules.json"))
     assert settings["modules"][APP]["enabled"] is True, settings
 
