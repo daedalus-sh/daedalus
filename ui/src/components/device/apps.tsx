@@ -12,15 +12,23 @@ import type { View } from './view'
  * ones of the others that open here. */
 export function Apps({ v }: { v: View }) {
   const front = v.d.status?.front ?? null
-  const kept = v.d.status?.containers?.kept ?? []
-  if (front === null) return null
-  const others = v.here === null ? [] : front.apps.filter((a) => a.computer !== null)
+  const containers = v.d.status?.containers ?? null
+  const all = front?.apps ?? []
+  const mine = all.filter((a) => a.computer === null)
+  const others = v.here === null ? [] : all.filter((a) => a.computer !== null)
+  // One with no page to open is an app all the same.
+  const closed = (containers?.apps ?? []).filter((a) => !mine.some((m) => m.id === a.id))
+  const { here } = v
   return (
     <>
-      {front.apps
-        .filter((a) => a.computer === null)
-        .map((a) => (
-          <App key={a.id} a={a} v={v} problem={v.here === null ? null : front.problem} />
+      {mine.map((a) => (
+        <App key={a.id} a={a} v={v} problem={here === null ? null : (front?.problem ?? null)} />
+      ))}
+      {here !== null &&
+        closed.map((a) => (
+          <Details key={a.id} title={a.name} place="device/work#App" note="App without a page">
+            <RemoveApp here={here} app={a} runs />
+          </Details>
         ))}
       {others.length > 0 && (
         <Details title="Apps on your other computers" place="device/work#Other apps">
@@ -34,7 +42,7 @@ export function Apps({ v }: { v: View }) {
           />
         </Details>
       )}
-      {v.here !== null && <KeptData here={v.here} kept={kept} />}
+      {here !== null && <KeptData here={here} kept={containers?.kept ?? []} />}
     </>
   )
 }

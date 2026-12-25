@@ -192,6 +192,11 @@
         vmtest-parts-agent = partsTest.agent;
         # The same app, opened through the agent's own front.
         vmtest-front = partsTest.front;
+        # Daedalus on a clean Debian, and off it again.
+        vmtest-remove = import ./nix/tests/remove-vm {
+          inherit pkgs;
+          agent = self.packages.${system}.daedalus-agent;
+        };
         vmtest-first-start = import ./nix/tests/first-start-vm.nix {
           inherit pkgs;
           host = mkTestHost ./nix/tests/example-host;

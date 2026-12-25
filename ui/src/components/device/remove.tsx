@@ -171,13 +171,19 @@ export function RemoveApp({
 }) {
   const [open, setOpen] = useState(false)
   const [found, setFound] = useState<string | null>(null)
+  /** What its data is was not said: then nothing here takes it. */
+  const [unknown, setUnknown] = useState(false)
   const [asking, setAsking] = useState<Asked | null>(null)
   const look = () => {
     setOpen(true)
     setFound(null)
+    setUnknown(false)
     tell({ do: 'app_remove', app: app.id, data: null }).then(
       (said) => setFound(said ?? ''),
-      (e: unknown) => setFound(errorText(e)),
+      (e: unknown) => {
+        setUnknown(true)
+        setFound(errorText(e))
+      },
     )
   }
   const go = (data: boolean) => {
@@ -199,22 +205,24 @@ export function RemoveApp({
                     Remove it, keep its data
                   </Button>
                 )}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-danger-ink"
-                  disabled={busy}
-                  onClick={() =>
-                    setAsking({
-                      title: `Remove the data of ${app.name}?`,
-                      detail: `${found} Nothing brings it back.`,
-                      yes: 'Remove its data',
-                      go: () => go(true),
-                    })
-                  }
-                >
-                  {runs ? 'Remove it and its data' : 'Remove its data'}
-                </Button>
+                {!unknown && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-danger-ink"
+                    disabled={busy}
+                    onClick={() =>
+                      setAsking({
+                        title: `Remove the data of ${app.name}?`,
+                        detail: `${found} Nothing brings it back.`,
+                        yes: 'Remove its data',
+                        go: () => go(true),
+                      })
+                    }
+                  >
+                    {runs ? 'Remove it and its data' : 'Remove its data'}
+                  </Button>
+                )}
                 <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
                   Cancel
                 </Button>
