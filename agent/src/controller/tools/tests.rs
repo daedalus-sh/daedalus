@@ -86,3 +86,32 @@ fn a_computer_gets_its_own_lines_alone() {
     keys.sort();
     assert_eq!(keys, ["builds", "tool", "version"]);
 }
+
+/// What agents of other releases say of themselves, and what the home makes
+/// of it.
+#[test]
+fn an_older_agent_is_shown_as_such_and_is_told_nothing_it_minds() {
+    let said = |allow: serde_json::Value, tools: serde_json::Value| {
+        let doc = serde_json::json!({"version": "0.50.0", "allow": allow, "tools": tools});
+        let doc: crate::core::status::StatusDocument = serde_json::from_value(doc).unwrap();
+        reach(true, Some(&doc))
+    };
+    let switches = |entry: &str| {
+        let s = serde_json::json!([{"entry": entry, "label": "x", "what": "y", "on": true}]);
+        move |entries: serde_json::Value| serde_json::json!({"entries": entries, "switches": s})
+    };
+    let none = || serde_json::Value::Null;
+    let report = || serde_json::json!({"tools": []});
+    // From before the list: no switch of that name, whatever else is on.
+    assert_eq!(said(switches("runners")(none()), none()), ToolsReach::Old);
+    assert_eq!(
+        said(serde_json::json!({"entries": null}), none()),
+        ToolsReach::Old
+    );
+    let now = switches("tools");
+    assert_eq!(said(now(serde_json::json!([])), report()), ToolsReach::Off);
+    let on = || now(serde_json::json!(["tools"]));
+    assert_eq!(said(on(), none()), ToolsReach::Nobody);
+    assert_eq!(said(on(), report()), ToolsReach::Here);
+    assert_eq!(reach(false, None), ToolsReach::Away);
+}

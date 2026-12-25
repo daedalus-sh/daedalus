@@ -450,6 +450,23 @@ fn a_tool_that_runs_keeps_its_program() {
     assert!(!program.exists(), "gone once nothing runs from it");
 }
 
+/// A home from before the list says nothing of tools, and its button for
+/// Claude names a command that is gone.
+#[test]
+fn a_home_from_before_the_list_changes_nothing() {
+    let mut s = Stand::new("older-home");
+    let w = s.publish("1.0.0", "1.0.0");
+    s.want(Some(vec![w]));
+    assert_eq!(s.look().ours, ours("1.0.0", None));
+    let policy: Policy = serde_json::from_str(r#"{"claude_remote_control": true}"#).unwrap();
+    let answer = ToolsHub::default().take_report(ToolsReport::default(), &policy);
+    assert_eq!(answer.wanted, None);
+    s.want(answer.wanted);
+    assert_eq!(s.look().ours, ours("1.0.0", None), "kept, not taken away");
+    let old = serde_json::json!({"command": "claude_update"});
+    assert!(serde_json::from_value::<crate::link::wire::CommandParams>(old).is_err());
+}
+
 #[test]
 fn what_is_not_to_be_touched_is_not() {
     let mut s = Stand::with("nix", |s| s.nix = true);

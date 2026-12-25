@@ -4,7 +4,8 @@ import type { ToolState } from '../../host/controller/generated'
 import { copySays } from '../../lib/tools'
 import { Button } from '../ui/button'
 import { Details, Field, Fold, type LineRow, Lines } from './kit'
-import type { Here, View } from './view'
+import type { Here } from '../this-computer/use-computer'
+import type { View } from './view'
 
 // The tools of the home's list, as this one computer has them. Which file a tool is can be said only
 // at the computer itself; everything else is on Computers › Tools.
@@ -70,7 +71,11 @@ function Pick({ t, here }: { t: ToolState; here: Here }) {
           variant="outline"
           disabled={here.busy || now === kept}
           onClick={() =>
-            here.ask(now === '' ? { do: 'pick_tool', tool: t.id } : { do: 'pick_tool', tool: t.id, file: now })
+            here.ask(
+              now === ''
+                ? { do: 'pick_tool', tool: t.id }
+                : { do: 'pick_tool', tool: t.id, file: now },
+            )
           }
         >
           {now === '' && kept !== '' ? 'Forget it' : 'Use this file'}
@@ -79,4 +84,3 @@ function Pick({ t, here }: { t: ToolState; here: Here }) {
     </div>
   )
 }
-
