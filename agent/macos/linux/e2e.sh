@@ -1,0 +1,242 @@
+#!/usr/bin/env bash
+# Apps on a Mac, from a fresh data folder to nothing left: the real agent, the
+# real helper signed ad hoc, a real Linux. An app without a database and one with
+# Postgres start and answer on 127.0.0.1 alone, survive hard kills while rows
+# are written, a new image and one that does not start, and are removed.
+#
+#   e2e.sh IMAGE [IMAGE2]
+#
+# IMAGE is a folder image.sh wrote (linux-arm64.tar.xz, pin.json); IMAGE2,
+# another one, for the replacement. Needs Rust, Xcode's tools and the network
+# (three images from Docker Hub); no administrator. Takes about ten minutes.
+# It touches its own folder in the home folder and one launchd job of its own,
+# and removes both. An installed agent is left alone. Prints E2E_OK.
+set -euo pipefail
+
+[ $# -ge 1 ] || { echo "usage: $0 IMAGE [IMAGE2]" >&2; exit 2; }
+here="$(cd "$(dirname "$0")" && pwd)"
+agent="$here/../.."
+one="$(cd "$1" && pwd)"
+two="$(cd "${2:-$1}" && pwd)"
+service="$(plutil -extract service raw "$agent/names/names.json")"
+work="$(mktemp -d "$HOME/apps-e2e.XXXXXX")"
+export DAEDALUS_AGENT_DATA_DIR="$work/d"
+linux="$work/d/linux"
+port=28112
+started=()
+
+say() { printf '%s  %s\n' "$(date +%T)" "$*"; }
+fail() {
+  echo "FAILED: $*" >&2
+  tail -20 "$work/agent.log" "$linux/own/helper.log" 2>/dev/null >&2 || true
+  exit 1
+}
+clean() {
+  for p in ${started[@]+"${started[@]}"}; do kill "$p" 2>/dev/null || true; done
+  if [ -e "$linux/machine.json" ]; then "$work/bin/$service-linux" remove "$linux" || true; fi
+  rm -rf "$work"
+}
+trap clean EXIT
+a() { "$work/bin/$service" "$@"; }
+h() { "$work/bin/$service-linux" "$1" "$linux" "${@:2}"; }
+field() { plutil -extract "$1" raw - 2>/dev/null || true; }
+now() { perl -MTime::HiRes=time -e 'printf "%.2f", time'; }
+since() { perl -e 'printf "%.1f s", $ARGV[1] - $ARGV[0]' "$1" "$(now)"; }
+# until SECONDS WORDS COMMAND…
+until_() {
+  local end=$((SECONDS + $1)) what="$2"
+  shift 2
+  until "$@" >/dev/null 2>&1; do
+    [ $SECONDS -lt $end ] || fail "$what"
+    sleep 0.1
+  done
+}
+off() { ! h state | grep -q '"running":true'; }
+pin() { # folder: what the agent is told to run
+  python3 - "$1" "http://127.0.0.1:$port/$2/linux-arm64.tar.xz" "$work/d/linux-pin.json" <<'P'
+import json, sys
+p = json.load(open(sys.argv[1] + "/pin.json"))
+p["url"] = sys.argv[2]
+json.dump(p, open(sys.argv[3], "w"))
+P
+}
+address() { # app: its port
+  a containers status | python3 -c '
+import json, sys
+print(next(x["addresses"][0]["port"] for x in json.load(sys.stdin)["apps"] if x["id"] == sys.argv[1]))' "$1"
+}
+call() { # one call to the agent inside, as the Mac'"'"'s agent makes it
+  python3 - "$linux/own/calls.sock" "$1" <<'P'
+import socket, sys
+s = socket.socket(socket.AF_UNIX)
+s.connect(sys.argv[1])
+s.sendall(sys.argv[2].encode() + b"\n")
+print(s.makefile().readline().strip())
+P
+}
+
+# ── what is tested ────────────────────────────────────────────────────────
+say "building"
+mkdir -p "$work/bin" "$work/d" "$work/www" "$work/Picked"
+(cd "$agent" && cargo build --locked --bin "$service")
+cp "${CARGO_TARGET_DIR:-$agent/target}/debug/$service" "$work/bin/"
+"$here/helper.sh" "$work/bin/$service-linux" -
+ln -s "$one" "$work/www/one"
+ln -s "$two" "$work/www/two"
+mkdir "$work/www/broken" "$work/broken"
+tar -xf "$one/linux-arm64.tar.xz" -C "$work/broken"
+head -c 1000000 /dev/zero >"$work/broken/kernel"
+tar -cf "$work/www/broken/linux-arm64.tar.xz" -C "$work/broken" kernel initrd root.img
+python3 - "$one/pin.json" "$work/www/broken" <<'P'
+import hashlib, json, os, sys
+p, f = json.load(open(sys.argv[1])), sys.argv[2] + "/linux-arm64.tar.xz"
+p.update(sha256=hashlib.sha256(open(f, "rb").read()).hexdigest(), size=os.path.getsize(f))
+json.dump(p, open(sys.argv[2] + "/pin.json", "w"))
+P
+rm -rf "$work/broken"
+python3 -m http.server "$port" --bind 127.0.0.1 --directory "$work/www" >/dev/null 2>&1 &
+started+=($!)
+# It reaches nobody: no feed, no home.
+cat >"$work/d/config.toml" <<'X'
+updates = "report"
+telemetry = "off"
+settings_address = "127.0.0.1:9"
+allow = []
+allow_version = 2
+X
+serve() {
+  "$work/bin/$service" serve >>"$work/agent.log" 2>&1 &
+  serving=$!
+  started+=("$serving")
+  until_ 20 "the agent does not answer" a containers status
+}
+pin "$one" one
+serve
+
+# ── first start ───────────────────────────────────────────────────────────
+if a allow | grep -q '^o[nf]* *apps '; then fail "a screen offers apps before 10.5"; fi
+a containers on >/dev/null
+[ ! -e "$linux" ] || fail "something was brought before an app needed it"
+t=$(now)
+a containers apply "$here/e2e/two-apps.json"
+say "two apps from nothing, downloads included: $(since "$t")"
+web=$(address web) notes=$(address notes)
+curl -fsS "http://127.0.0.1:$web/" | grep -q "served by the small Linux" || fail "web"
+curl -fsS "http://127.0.0.1:$notes/notes" | grep -q '^\[\]$' || fail "notes"
+
+# ── on 127.0.0.1 alone ────────────────────────────────────────────────────
+others=$(ifconfig | awk '$1 == "inet" && $2 !~ /^127\./ { print $2 }')
+[ -n "$others" ] || say "no other address on this Mac: only the listeners are checked"
+for ip in $others; do
+  for p in "$web" "$notes"; do
+    if curl -s -m 3 -o /dev/null "http://$ip:$p/"; then fail "$ip:$p answers"; fi
+  done
+done
+helper=$(pgrep -f "$work/bin/$service-linux run")
+if lsof -nP -a -p "$helper" -iTCP -sTCP:LISTEN | tail -n +2 | grep -v ' 127\.0\.0\.1:'; then
+  fail "it listens beyond 127.0.0.1"
+fi
+say "answers on 127.0.0.1 and not on: $(echo $others)"
+
+# ── a folder that was picked, and nothing around it ───────────────────────
+echo "picked by a person" >"$work/Picked/index.html"
+if a containers place files shared "$HOME" 2>/dev/null; then fail "the home folder was shared"; fi
+a containers place files shared "$work/Picked" >/dev/null
+a containers apply "$here/e2e/with-a-folder.json"
+curl -fsS "http://127.0.0.1:$(address files)/" | grep -q "picked by a person" || fail "the folder"
+mkdir "$work/Another"
+a containers place files another "$work/Another" >/dev/null
+curl -fsS "http://127.0.0.1:$(address files)/" | grep -q "picked by a person" || fail "another folder took this one away"
+seen=$(call "{\"podman\":{\"args\":[\"unshare\",\"sh\",\"-c\",\"find $HOME -maxdepth 2 | sort\"],\"env\":null,\"limit\":{\"secs\":20,\"nanos\":0}}}")
+[ "$seen" = "{\"Ok\":\"$HOME\\n$work\\n$work/Another\\n$work/Picked\\n\"}" ] || fail "the Linux sees more of the home: $seen"
+a containers undo >/dev/null
+say "a picked folder is served, and the Linux sees nothing around it"
+
+# ── killed while it writes ────────────────────────────────────────────────
+row=0
+write() { # rows, one by one, each noted once it was answered
+  while [ -e "$work/writing" ]; do
+    row=$((row + 1))
+    if curl -fsS -m 2 -o /dev/null -H 'content-type: application/json' \
+      -d "{\"id\":$1$row,\"said\":\"$row\"}" "http://127.0.0.1:$notes/notes" 2>/dev/null; then
+      echo "$1$row" >>"$work/answered"
+    fi
+  done
+}
+kept() {
+  curl -fsS "http://127.0.0.1:$notes/notes?select=id" |
+    python3 -c '
+import json, sys
+have = {r["id"] for r in json.load(sys.stdin)}
+want = {int(l) for l in open(sys.argv[1])}
+print(len(want), "answered,", len(want - have), "lost")
+sys.exit(bool(want - have))' "$work/answered"
+}
+for i in 1 2 3; do
+  touch "$work/writing"
+  write "$i" &
+  writer=$!
+  sleep 4
+  kill -9 "$(pgrep -f "$work/bin/$service-linux run")"
+  t=$(now)
+  sleep 0.5
+  until_ 90 "the apps did not come back" curl -fsS -m 2 "http://127.0.0.1:$notes/notes?limit=1"
+  back=$(since "$t")
+  rm "$work/writing"
+  wait "$writer" || true
+  say "killed hard: back in $back; rows $(kept)" || fail "a row that was answered is gone"
+done
+kill -9 "$serving"
+curl -fsS "http://127.0.0.1:$web/" >/dev/null || fail "the apps need the agent to go on"
+serve
+say "the agent killed: the apps went on"
+
+# ── the time ──────────────────────────────────────────────────────────────
+h time $(($(date +%s) * 1000 - 28800000)) >/dev/null
+sleep 72
+late=$(h time | field off_ms)
+[ "${late#-}" -lt 1000 ] || fail "the Linux is $late ms off"
+say "eight hours behind, and right again by itself"
+
+# ── another image, and one that does not start ────────────────────────────
+runs() { h state | field image | xargs basename; }
+want() { plutil -extract sha256 raw "$1/pin.json"; }
+if [ "$one" != "$two" ]; then
+  pin "$two" two
+  t=$(now)
+  a containers check "$here/e2e/two-apps.json" >/dev/null
+  until_ 90 "the apps did not come back" curl -fsS -m 2 "http://127.0.0.1:$notes/notes?limit=1"
+  [ "$(runs)" = "$(want "$two")" ] || fail "the new image does not run"
+  say "another image: apps back in $(since "$t"); rows $(kept)"
+fi
+pin "$work/www/broken" broken
+t=$(now)
+a containers check "$here/e2e/two-apps.json" >/dev/null || fail "no way back"
+until_ 90 "the apps did not come back" curl -fsS -m 2 "http://127.0.0.1:$notes/notes?limit=1"
+[ "$(runs)" = "$(want "$two")" ] || fail "the last image does not run"
+say "an image that does not start: the last one back in $(since "$t"); rows $(kept)"
+
+# ── only while an app needs it ────────────────────────────────────────────
+a containers apply "$here/e2e/nothing.json" >/dev/null
+t=$(now)
+until_ 100 "the Linux runs for nobody" off
+say "no app left: the Linux stopped after $(since "$t")"
+t=$(now)
+a containers undo >/dev/null
+say "and is back with both in $(since "$t"); rows $(kept)"
+
+# ── off keeps, remove does not ────────────────────────────────────────────
+pin "$two" two
+a containers off
+[ "$(cd "$linux" && find . -type f | sort | xargs)" = "./machine.json ./own/data.img" ] || fail "off left $(find "$linux")"
+a containers on >/dev/null
+a containers apply "$here/e2e/two-apps.json" >/dev/null
+notes=$(address notes)
+say "off and on again: rows $(kept)"
+job=$(plutil -extract label raw "$linux/machine.json")
+a containers remove
+[ ! -e "$linux" ] && [ ! -e "$work/d/containers" ] || fail "files stay"
+if launchctl print "gui/$(id -u)/$job" >/dev/null 2>&1; then fail "the job stays"; fi
+if pgrep -f "$work/bin/$service-linux" >/dev/null; then fail "a program stays"; fi
+say "removed: no file, no job, no program"
+echo E2E_OK
