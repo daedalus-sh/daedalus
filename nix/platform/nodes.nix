@@ -137,6 +137,21 @@ in
               type = lib.types.ints.positive;
               description = "The binding's stored revision: an assignment names it, and every change moves it on by one.";
             };
+            also = lib.mkOption {
+              type = lib.types.listOf (lib.types.attrsOf lib.types.str);
+              default = [ ];
+              description = "The other computers that may answer, in the order they are preferred: machine, kind and model of each.";
+            };
+            wake = lib.mkOption {
+              type = lib.types.bool;
+              default = false;
+              description = "Wake one of them when none is awake.";
+            };
+            outside = lib.mkOption {
+              type = lib.types.nullOr lib.types.str;
+              default = null;
+              description = "The outside model, which may cost money, that answers when none of them can.";
+            };
           };
         }
       );

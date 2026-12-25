@@ -37,6 +37,16 @@ let
       revision = 2;
     };
   };
+  # What the reader fills in where the file is silent.
+  full = lib.mapAttrs (
+    _: b:
+    {
+      also = [ ];
+      wake = false;
+      outside = null;
+    }
+    // b
+  );
   v2 = bindings: {
     schemaVersion = 2;
     nodes = [ node ];
@@ -44,6 +54,16 @@ let
   };
   ok = doc: (read doc).errors == [ ];
   refused = bindings: (read (v2 bindings)).errors != [ ];
+  home = {
+    machine = "box";
+    kind = "subgen";
+    model = "whisper";
+  };
+  several.chat = bound.chat // {
+    also = [ home ];
+    wake = true;
+    outside = "paid";
+  };
   one = b: { chat = bound.chat // b; };
 
   # The option, evaluated alone with what nodes.nix reads beside it.
@@ -77,10 +97,33 @@ in
 # Round trip: what the file holds is what the platform declares, and the
 # declared value renders back to the same JSON.
 assert ok (v2 bound);
-assert (read (v2 bound)).bindings == bound;
-assert builtins.toJSON (read (v2 bound)).bindings == builtins.toJSON bound;
-assert (option bound).nodeBindings == bound;
-assert builtins.toJSON (option bound).export.domains.nodes.data.bindings == builtins.toJSON bound;
+assert (read (v2 bound)).bindings == full bound;
+assert (option bound).nodeBindings == full bound;
+assert
+  builtins.toJSON (option bound).export.domains.nodes.data.bindings == builtins.toJSON (full bound);
+# Several computers and both switches (card 11.8).
+assert ok (v2 several);
+assert (option (read (v2 several)).bindings).nodeBindings == several;
+assert refused (one {
+  also = [ (home // { machine = "0000000000000000"; }) ];
+});
+assert refused (one {
+  also = [
+    home
+    home
+  ];
+});
+assert refused (one {
+  wake = "yes";
+});
+assert refused (one {
+  outside = "";
+});
+assert refused {
+  tts = bound.tts // {
+    outside = "paid";
+  };
+};
 # No binding, no key in the export: a generation before 6.6.6 had none.
 assert !((option { }).export.domains.nodes.data ? bindings);
 # The example host's file reads clean, with its binding.
@@ -156,5 +199,5 @@ assert
         };
       }
     )
-  )).bindings == bound;
+  )).bindings == full bound;
 pkgs.runCommand "node-bindings" { } "touch $out"

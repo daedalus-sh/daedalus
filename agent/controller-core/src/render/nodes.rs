@@ -11,6 +11,10 @@
 //! assignment never reuses an old revision. Schema 1 is still read (no
 //! bindings) and is migrated to 2 by the controller's next write
 //! (`nodes_file::plan`); every render is schema 2.
+mod binding;
+
+pub use binding::{binding_fields, Binding, Bindings, Computer};
+
 use super::{encode, ordered};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -24,20 +28,6 @@ pub const SCHEMA: u8 = 2;
 /// What `machine` names for this box's own provider (its subgen), which is
 /// not an enrolled node.
 pub const BOX: &str = "box";
-
-/// One alias's binding. `machine` None: no machine serves it (withdrawn, or
-/// its machine left); kind and model are what it last served.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Binding {
-    pub machine: Option<String>,
-    pub kind: String,
-    pub model: String,
-    pub revision: u64,
-}
-
-/// Bindings by alias.
-pub type Bindings = BTreeMap<String, Binding>;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
@@ -133,15 +123,7 @@ fn model_id(s: &str) -> bool {
 /// Every binding well formed, and each machine it names one of `ids` or
 /// this box.
 pub fn valid_bindings(bindings: &Bindings, ids: &BTreeSet<&str>) -> bool {
-    bindings.iter().all(|(a, b)| {
-        alias(a)
-            && label(&b.kind)
-            && model_id(&b.model)
-            && b.revision >= 1
-            && b.machine
-                .as_deref()
-                .is_none_or(|m| m == BOX || ids.contains(m))
-    })
+    bindings.iter().all(|(a, b)| alias(a) && b.valid(ids))
 }
 
 impl Document {
@@ -243,29 +225,14 @@ fn row_ids(rows: &Value) -> BTreeSet<&str> {
         .collect()
 }
 
-/// `bindings` as the rows can carry them: a binding whose machine is no
-/// longer among the rows (it left, or turned into a phone) is unassigned,
-/// with its revision moved on.
+/// `bindings` as the rows can carry them: a machine that is no longer
+/// among them (it left, or turned into a phone) answers for no name, and the
+/// revision moves on. A name whose last machine left is unassigned.
 pub fn carry(bindings: &Bindings, rows: &Value) -> Bindings {
     let ids = row_ids(rows);
     bindings
         .iter()
-        .map(|(alias, b)| {
-            let gone = b
-                .machine
-                .as_deref()
-                .is_some_and(|m| m != BOX && !ids.contains(m));
-            let b = if gone {
-                Binding {
-                    machine: None,
-                    revision: b.revision.saturating_add(1),
-                    ..b.clone()
-                }
-            } else {
-                b.clone()
-            };
-            (alias.clone(), b)
-        })
+        .map(|(alias, b)| (alias.clone(), b.carried(&ids)))
         .collect()
 }
 
@@ -387,35 +354,6 @@ struct Before {
     schema: u8,
     nodes: Vec<Node>,
     bindings: Option<Bindings>,
-}
-
-/// A machine id in the bar's words: its name in `names`, else the id.
-fn named<'a>(names: &'a BTreeMap<&str, &str>, machine: &'a str) -> &'a str {
-    if machine == BOX {
-        return "this box";
-    }
-    names.get(machine).copied().unwrap_or(machine)
-}
-
-/// The bindings' difference from `was` in the bar's words; `names` turns a
-/// machine id into its name.
-pub fn binding_fields(was: &Bindings, now: &Bindings, names: &BTreeMap<&str, &str>) -> Vec<String> {
-    let mut fields = Vec::new();
-    for (alias, b) in now {
-        if was.get(alias) == Some(b) {
-            continue;
-        }
-        let moved = was.get(alias).map(|w| &w.machine) != Some(&b.machine);
-        fields.push(match (&b.machine, moved) {
-            (Some(m), _) => format!("{alias} served from {}", named(names, m)),
-            (None, true) => format!("{alias} unassigned"),
-            (None, false) => format!("{alias} binding updated"),
-        });
-    }
-    for alias in was.keys().filter(|a| !now.contains_key(*a)) {
-        fields.push(format!("{alias} binding removed"));
-    }
-    fields
 }
 
 /// Name the machines' difference from `before` in the bar's words.
@@ -556,6 +494,7 @@ mod tests {
                 kind: "lemonade".into(),
                 model: "Qwen3-8B-GGUF".into(),
                 revision,
+                ..Binding::default()
             },
         )])
     }

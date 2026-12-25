@@ -213,6 +213,9 @@ fn assign(alias: &str, expected: u64, machine: Option<&str>) -> Bind {
         machine: machine.map(str::to_owned),
         kind: "lemonade".into(),
         model: "Qwen3-8B-GGUF".into(),
+        also: vec![],
+        wake: false,
+        outside: None,
     }
 }
 

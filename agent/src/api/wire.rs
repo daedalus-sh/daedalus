@@ -789,6 +789,16 @@ pub struct NodesBind {
     pub machine: Option<String>,
     pub kind: String,
     pub model: String,
+    /// The other computers that may answer, and the two switches; the same.
+    #[serde(default)]
+    #[cfg_attr(test, ts(skip))]
+    pub also: Vec<daedalus_controller_core::render::nodes::Computer>,
+    #[serde(default)]
+    #[cfg_attr(test, ts(skip))]
+    pub wake: bool,
+    #[serde(default)]
+    #[cfg_attr(test, ts(skip))]
+    pub outside: Option<String>,
 }
 
 #[cfg(feature = "controller")]
@@ -801,6 +811,9 @@ impl From<&NodesBind> for daedalus_controller_core::nodes_file::Bind {
             machine: b.machine.clone(),
             kind: b.kind.clone(),
             model: b.model.clone(),
+            also: b.also.clone(),
+            wake: b.wake,
+            outside: b.outside.clone(),
         }
     }
 }

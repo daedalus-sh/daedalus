@@ -11,7 +11,8 @@
 # "Bindings by alias → machine, kind, model, revision"). The controller's
 # nodes-file writer is the only writer; it migrates a schema 1 file on its
 # next write (agent controller-core `render::nodes`, whose checks these
-# mirror).
+# mirror). Since card 11.8 a binding may also hold the other computers that
+# may answer, and its two switches.
 #
 # Fields are picked by name, so a key the control plane adds later cannot
 # fail the submodule's type check before this reader learns it.
@@ -43,18 +44,49 @@ let
     && s != ""
     && builtins.stringLength s <= 800
     && builtins.match ".*[[:cntrl:]].*" s == null;
+  isMachine = m: builtins.isString m && (m == "box" || lib.elem m ids);
+  # One of the other computers that may answer.
+  isComputer =
+    c:
+    builtins.isAttrs c
+    &&
+      lib.attrNames c == [
+        "kind"
+        "machine"
+        "model"
+      ]
+    && isMachine c.machine
+    && builtins.isString c.kind
+    && isLabel c.kind
+    && isModel c.model;
+  # Left out of the file while they are not used.
+  unused = {
+    also = [ ];
+    wake = false;
+    outside = null;
+  };
+  extras = b: unused // lib.filterAttrs (n: _: unused ? ${n}) b;
   wellFormed =
     b:
     builtins.isAttrs b
     &&
-      lib.attrNames b == [
+      lib.attrNames (removeAttrs b (lib.attrNames unused)) == [
         "kind"
         "machine"
         "model"
         "revision"
       ]
+    && (b.machine == null || isMachine b.machine)
     && (
-      b.machine == null || (builtins.isString b.machine && (b.machine == "box" || lib.elem b.machine ids))
+      let
+        e = extras b;
+        keys = map (c: "${c.machine}/${c.kind}") ([ b ] ++ e.also);
+      in
+      builtins.isList e.also
+      && lib.all isComputer e.also
+      && builtins.isBool e.wake
+      && (e.outside == null || isModel e.outside)
+      && (if b.machine == null then e == unused else lib.unique keys == keys)
     )
     && builtins.isString b.kind
     && isLabel b.kind
@@ -65,14 +97,18 @@ let
 in
 {
   inherit nodes;
-  bindings = lib.mapAttrs (_: b: {
-    inherit (b)
-      machine
-      kind
-      model
-      revision
-      ;
-  }) (lib.filterAttrs (a: _: !(lib.elem a bad)) raw);
+  bindings = lib.mapAttrs (
+    _: b:
+    extras b
+    // {
+      inherit (b)
+        machine
+        kind
+        model
+        revision
+        ;
+    }
+  ) (lib.filterAttrs (a: _: !(lib.elem a bad)) raw);
   errors =
     lib.optional (!(lib.elem version versions))
       "site/nodes.json declares schemaVersion ${builtins.toJSON version}, but this engine understands ${builtins.toJSON versions}."
@@ -84,6 +120,6 @@ in
     ) "site/nodes.json: schema 2 carries `bindings` (empty when no alias is bound)."
     ++ map (
       a:
-      "site/nodes.json: bindings.${builtins.toJSON a} is not a binding: an alias of the gateway's form, with machine (an enrolled node's id, \"box\" or null), kind (a label), model and a positive revision."
+      "site/nodes.json: bindings.${builtins.toJSON a} is not a binding: an alias of the gateway's form, with machine (an enrolled node's id, \"box\" or null), kind (a label), model, a positive revision, and maybe also (other computers, each once), wake and outside."
     ) bad;
 }

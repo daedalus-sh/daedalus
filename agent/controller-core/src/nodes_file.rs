@@ -23,7 +23,7 @@
 //! migrated by the next write. An explicit alias that two offered
 //! models claim is reported as a conflict and the file is still written:
 //! the gateway sync decides routes, and the conflict is for the operator.
-use crate::render::nodes::{self, preview, render, render_with, Binding, Bindings};
+use crate::render::nodes::{self, preview, render, render_with, Binding, Bindings, Computer};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
 use sha2::{Digest, Sha256};
@@ -236,6 +236,9 @@ pub struct Bind {
     pub machine: Option<String>,
     pub kind: String,
     pub model: String,
+    pub also: Vec<Computer>,
+    pub wake: bool,
+    pub outside: Option<String>,
 }
 
 /// The bindings with `bind` applied: the alias's revision moves on
@@ -258,6 +261,9 @@ pub fn bound(held: &Bindings, bind: &Bind) -> Result<Bindings, Refusal> {
             kind: bind.kind.clone(),
             model: bind.model.clone(),
             revision,
+            also: bind.also.clone(),
+            wake: bind.wake,
+            outside: bind.outside.clone(),
         },
     );
     Ok(out)
@@ -307,7 +313,8 @@ pub fn plan_bind(
                         .as_array()
                         .is_some_and(|r| r.iter().any(|n| n["id"] == m))
             };
-            if b.machine.as_deref().is_some_and(|m| !known(m)) {
+            let mut asked = b.machine.iter().chain(b.also.iter().map(|c| &c.machine));
+            if asked.any(|m| !known(m)) {
                 return Err(Refusal::Invalid);
             }
             bound(&held, b)?
