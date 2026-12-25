@@ -13,6 +13,7 @@ and `agent-scripts` builds them, which is when shellcheck runs.
 | `checks.names` | What Daedalus is called is written once: the manifests, plists, workflows, scripts and pages that cannot read `agent/names/names.json` say what it says, and no other file spells an address or an Apple identifier | `agent/names/`, `names/places.json` (`names/check.sh`; `where` prints every place) |
 | `checks.enrollment` | Joining is on wherever the control plane is, with nothing set for it: the authority, the first start, the MCP token family. The VPN broker comes with wg-easy alone, LAN discovery only where the box is the LAN's DNS and DHCP server; the host commands pass shellcheck | the three hosts above (`enrollment.nix`) |
 | `checks.plan` | The plan: from `plan.json` (which the resolver's own test writes and the agent reads), a field or version a runner does not support is refused, NixOS renders secrets and limits, a folder is where `places.json` says (the agent reads the same cases), a person's folder is never made, who can open an app and what is at each name come from the rows, and a whole host runs the resolver and builds what its plan says or stops | `nix/lib/plan/`, `nix/platform/homes.nix`, `nix/platform/runner/` (`plan.nix`) |
+| `checks.parts` | An app of three parts on a real host: one unit each, a network nobody else is on and the guard on it, one door, the order, when each is ready, its arguments and its time to stop. The two scripts behind it run in the sandbox: whether a part answers, and who gets an init process | `parts/modules/board/`, `nix/platform/parts/` (`parts.nix`, `parts.sh`) |
 | `checks.made-secret` | A secret the computer makes for an app is made once: the start script, run in the sandbox and cut before and after every step, keeps what it finds, notes it, and stops the app when a noted value is gone. A real host's app asks it at every start | `nix/lib/plan/assets/made-secret.sh` (`made-secret.nix`, `made-secret.sh`) |
 | `checks.named-values` | A value with a secret in it is filled in at the app's start, in memory: the start script, run in the sandbox, writes the variables and files, uses a new value the next time, and stops the app at a secret that is empty or that a file cannot hold, without printing it. A real host's app that names some has them in its files alone, not in its unit | `nix/lib/plan/assets/named-values.sh` (`named-values.nix`, `named-values.sh`) |
 | `checks.container-names` | No file of the catalog names a container of another app: every need is a role, code reads who does it from `fleet.offers` and only for a role it needs. A catalog that breaks each rule is refused | `nix/modules/`, `all-modules/` (`container-names.nix`, `container-names.sh`) |
@@ -44,6 +45,10 @@ Each uses its own rootless Podman instance.
   throwaway disk (an image file and a loop device in the VM), once under NixOS and
   once under the agent. The app waits while the disk is away, is another one or has
   lost the folder; nothing is made in its place, and it starts when the disk is back.
+- `nix build --no-link -L .#vmtest-parts-nixos .#vmtest-parts-agent` runs an app of
+  three parts, as the host's own units and in the agent's podman: in order, each part
+  killed, the power cut at each step of the start, a part that never answers, another
+  app that tries to reach one, and the removal.
 - `nix build --no-link -L .#vmtest-observe` checks routed IPv4 accounting, traffic
   outside the list, same-bridge exclusion and sampling gaps.
 - `nix build --no-link -L .#vmtest-exit` boots a disposable WireGuard peer

@@ -55,12 +55,14 @@ validate a separate directory of manifests without copying it into the engine.
 A word joins the manifest when two apps need it; what one app needs stays in
 its Nix file. There are no conditions and no loops. The shapes are in
 [schema.json](schema.json), what is refused in
-[manifest-refusals.json](../../tests/manifest-refusals.json) and
-[name-refusals.json](../../tests/name-refusals.json).
+[manifest-refusals.json](../../tests/manifest-refusals.json),
+[name-refusals.json](../../tests/name-refusals.json) and
+[part-refusals.json](../../tests/part-refusals.json).
 
 `version` is the version of the words the file uses. A Daedalus reads every
 version up to its own and refuses a later one before it changes anything. The
-names below are version 2; a file of version 1 stays as it is.
+names below are version 2, and an app of several parts version 3; an older file
+stays as it is.
 
 **A value it cannot know** is asked for by its name, `@need.database.url@`, in
 a variable (`environment`) or in a read-only file (`text`, or an `asset`).
@@ -78,7 +80,7 @@ is closed ([names.nix](names.nix), `agent/plan/src/names.rs`):
 | `secret.<id>` | The value of its `variable`. |
 | `need.<id>.<field>` | What does the need: `url`, `host`, `port`. A database also has `user`, `password`, `name`; mail has `host`, `port`, `user`, `password`. |
 | `need.<id>.on` | `true` while a need that is not required is met. |
-| `part.<run>.host` | Another container of the app. |
+| `part.<run>.host` | Another part of the app. |
 
 There is no default. A variable that asks for a need or a secret the home does
 not have is left out; a file may only ask for what is always there. In a file a
@@ -105,6 +107,23 @@ with a secret in it is filled in when the app starts, in memory.
 | `limits` | `memoryMb`, `swapMb`, `cpus`, `pids`. |
 | `waitsFor` | The need whose provider answers, on the `path` it offers, before this run starts; two minutes at most. |
 | `waitsForSignIn` | It reads the box's sign-in once, at its start. |
+| `dependsOn` | The parts that are ready before this one starts, the first time and after a power cut. |
+| `ready` | When this part is ready: its `port` takes a call, or a GET of `path` there answers 2xx or 3xx. Without it, as soon as it runs. |
+| `arguments` | The words for the image's own program, each as it is written: no shell reads them. |
+| `stopSeconds` | How long it may take to finish, up to 120; 30 when it does not say. |
+
+Every run gets, without a word: a small init process (unless the image starts
+its own), no new rights, the home's time zone, logs, and up to 1 GB of shared
+memory.
+
+**An app of several parts** has a run for each. They share a network nobody else
+is on, and know each other as `<app>-<part>` (the run named like the app is
+`<app>`): write `@part.<run>.host@`. Only what `services` publishes has a door,
+and only the part with the page may use another app. `localhost` is the part
+itself, never another one. A part that dies starts again alone, so each one has
+to survive the others' restarts: `dependsOn` is for a quiet start. A part that is
+never ready fails the change after three minutes, and what ran before comes back.
+[parts/modules/board](../../tests/parts/modules/board/module.json) is one of three.
 
 **A need** (`needs.<id>`) is a job, never another app's container: `role` is
 `database`, `mail`, `sign-in`, `ai-gateway`, `films`. `missing: "block"` means required;

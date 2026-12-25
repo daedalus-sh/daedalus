@@ -717,6 +717,14 @@ what it was tried on.
 - **An apply is a difference**: a run whose revision is the same is not
   touched. One that does not start puts back what ran, as does an agent
   killed on the way, at its next start. `undo` goes back one plan.
+- **An app may have several parts**, on a network of its own. They start in the
+  order `dependsOn` says, each once the ones before it are ready, and one that
+  dies comes back alone. A part that is not ready within three minutes fails an
+  apply; after a boot only its own app waits for it, and `waiting` says so.
+- **Every container gets** a small init process (podman's `catatonit`; without
+  that package it runs without one, and the log says so), no new rights, the
+  home's time zone, 1 GB of shared memory at most and 30 seconds to stop, or the
+  app's own `stopSeconds`.
 - **Ports open on 127.0.0.1 alone**, from 20000.
 - **On a Mac** podman is in one small Linux the agent brings, updates and removes
   by itself ([macos/linux/README.md](macos/linux/README.md)); all of the above

@@ -1,5 +1,6 @@
 {
-  "version": 1,
+  "version": 3,
+  "timezone": "Europe/Lisbon",
   "machine": "e2e",
   "homes": { "web": 1, "notes": 1 },
   "apps": {
@@ -30,16 +31,26 @@
           "mounts": [
             { "folder": "database", "target": "/var/lib/postgresql/data" },
             { "file": "tables", "target": "/docker-entrypoint-initdb.d/tables.sql" }
-          ]
+          ],
+          "ready": { "port": 5432 },
+          "stopSeconds": 60
+        },
+        "page": {
+          "image": "docker.io/library/nginx:1.29-alpine@sha256:5616878291a2eed594aee8db4dade5878cf7edcb475e59193904b198d9b830de",
+          "environment": {},
+          "mounts": [],
+          "arguments": ["nginx", "-g", "daemon off;"],
+          "ready": { "port": 80, "path": "/" }
         },
         "web": {
           "image": "docker.io/postgrest/postgrest:v16.8@sha256:ffef8afee67c1496cf617f21720073295ea5cf8809e8b9b9c1adbb58853f68fe",
           "environment": {
-            "PGRST_DB_URI": "postgres://postgres@db/postgres",
+            "PGRST_DB_URI": "postgres://postgres@notes-db/postgres",
             "PGRST_DB_ANON_ROLE": "postgres",
             "PGRST_DB_SCHEMAS": "public"
           },
           "mounts": [],
+          "dependsOn": ["db", "page"],
           "secrets": ["database"]
         }
       },

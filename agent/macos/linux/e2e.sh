@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Apps on a Mac, from a fresh data folder to nothing left: the real agent, the
-# real helper signed ad hoc, a real Linux. An app without a database and one with
-# Postgres start and answer on 127.0.0.1 alone, survive hard kills while rows
-# are written, a new image and one that does not start, and are removed.
+# real helper signed ad hoc, a real Linux. An app of one part and one of three,
+# Postgres among them, start and answer on 127.0.0.1 alone, survive hard kills
+# while rows are written and while they start, a new image and one that does not
+# start, and are removed. The three parts start in order, no other app reaches
+# them, each one killed comes back alone, and an update whose part never answers
+# goes back whole.
 #
 #   e2e.sh IMAGE [IMAGE2]
 #
 # IMAGE is a folder image.sh wrote (linux-arm64.tar.xz, pin.json); IMAGE2,
 # another one, for the replacement. Needs Rust, Xcode's tools and the network
-# (three images from Docker Hub); no administrator. Takes about ten minutes.
+# (three images from Docker Hub); no administrator. Takes about a quarter of an hour.
 # It touches its own folder in the home folder and one launchd job of its own,
 # and removes both. An installed agent is left alone. Prints E2E_OK.
 set -euo pipefail
@@ -75,6 +78,13 @@ print(s.makefile().readline().strip())
 P
 }
 
+inside() { # podman as the apps' user, in the Linux; what it answers
+  local said
+  said="$(call "$(perl -MJSON::PP -e 'print encode_json({podman => {args => [@ARGV], env => undef, limit => {secs => 60, nanos => 0}}})' -- "$@")")"
+  perl -MJSON::PP -e 'my $s = decode_json($ARGV[0]); die "$s->{Err}\n" unless exists $s->{Ok}; print $s->{Ok}' -- "$said"
+}
+of() { inside container inspect "--format=$2" "daedalus-$1"; }
+
 # ── what is tested ────────────────────────────────────────────────────────
 say "building"
 mkdir -p "$work/bin" "$work/d" "$work/www" "$work/Picked"
@@ -138,6 +148,42 @@ if lsof -nP -a -p "$helper" -iTCP -sTCP:LISTEN | tail -n +2 | grep -v ' 127\.0\.
 fi
 say "answers on 127.0.0.1 and not on: $(echo $others)"
 
+# ── an app has parts ──────────────────────────────────────────────────────
+parts="notes.db notes.page notes.web"
+in_order() {
+  local db page web
+  db=$(of notes.db "{{.State.StartedAt.UnixNano}}")
+  page=$(of notes.page "{{.State.StartedAt.UnixNano}}")
+  web=$(of notes.web "{{.State.StartedAt.UnixNano}}")
+  if [ "$web" -le "$db" ] || [ "$web" -le "$page" ]; then fail "the parts did not start in order"; fi
+  if call '{"wrote":"daedalus-notes.web"}' | grep -qi "connection refused"; then fail "a part started before its database answered"; fi
+}
+in_order
+[ "$(of notes.db "{{.Config.StopTimeout}}")" -eq 60 ] || fail "the time to stop"
+[ "$(of notes.web "{{.Config.StopTimeout}}")" -eq 30 ] || fail "the time to stop"
+if inside exec daedalus-web.web cat /proc/1/comm | grep -q nginx; then fail "no small init process: is catatonit in the image?"; fi
+inside exec daedalus-notes.page getent hosts notes-db >/dev/null || fail "a part does not know another by its name"
+if inside exec daedalus-web.web getent hosts notes-db >/dev/null 2>&1; then fail "another app knows the name of a part"; fi
+db=$(of notes.db "{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}" | xargs)
+inside exec daedalus-notes.page nc -z -w 3 "$db" 5432 || fail "a part does not reach another"
+if inside exec daedalus-web.web nc -z -w 3 "$db" 5432 2>/dev/null; then fail "another app reaches a part"; fi
+say "three parts, in order; no other app knows or reaches them"
+pids() { for p in $parts; do echo "$p $(of "$p" "{{.State.Running}} {{.State.Pid}}")"; done; }
+again() { [ "$(pids | grep -c " true ")" -eq 3 ] && [ "$(pids | grep "^$1 ")" != "$(grep "^$1 " <<<"$before")" ]; }
+for one_part in $parts; do
+  before=$(pids)
+  inside kill "daedalus-$one_part" >/dev/null
+  until_ 90 "$one_part did not come back" again "$one_part"
+  [ "$(pids | grep -v "^$one_part ")" = "$(grep -v "^$one_part " <<<"$before")" ] || fail "$one_part took another part with it"
+done
+until_ 30 "notes does not answer" curl -fsS -m 2 "http://127.0.0.1:$notes/notes"
+say "each part killed: it came back alone"
+perl -pe 's/"ready": \{ "port": 5432 \}/"ready": { "port": 5433 }/; s/"stopSeconds": 60/"stopSeconds": 61/' "$here/e2e/two-apps.json" >"$work/never.json"
+if a containers apply "$work/never.json" 2>"$work/never"; then fail "a part that never answers was taken"; fi
+grep -q "does not answer on port 5433.*What ran before runs again" "$work/never" || fail "$(cat "$work/never")"
+curl -fsS "http://127.0.0.1:$notes/notes" >/dev/null || fail "notes is not back"
+say "a part that never answers: what ran before runs again"
+
 # ── a folder that was picked, and nothing around it ───────────────────────
 echo "picked by a person" >"$work/Picked/index.html"
 if a containers place files shared "$HOME" 2>/dev/null; then fail "the home folder was shared"; fi
@@ -186,6 +232,18 @@ for i in 1 2 3; do
   wait "$writer" || true
   say "killed hard: back in $back; rows $(kept)" || fail "a row that was answered is gone"
 done
+# And while they start: at the first part, and once all are there.
+up_() { [ "$(of "$1" "{{.State.Running}}" | xargs)" = true ]; }
+for one_part in notes.db notes.web; do
+  kill -9 "$(pgrep -f "$work/bin/$service-linux run")"
+  sleep 1
+  until_ 90 "$one_part did not start" up_ "$one_part"
+done
+kill -9 "$(pgrep -f "$work/bin/$service-linux run")"
+sleep 1
+until_ 90 "the apps did not come back" curl -fsS -m 2 "http://127.0.0.1:$notes/notes?limit=1"
+in_order
+say "killed while they start: back in order; rows $(kept)"
 kill -9 "$serving"
 curl -fsS "http://127.0.0.1:$web/" >/dev/null || fail "the apps need the agent to go on"
 serve

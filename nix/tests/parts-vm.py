@@ -54,7 +54,8 @@ def each_one_killed(rows):
         retry(lambda _: pid(n) not in (None, before[n]), timeout_seconds=120)
         after = {m: pid(m) for m in NAMES}
         assert [m for m in NAMES if before[m] != after[m]] == [n], (n, before, after)
-    machine.wait_until_succeeds(podman(f"exec {NAMES[0]} wget -qO- http://board-cache:6379/ready"), timeout=60)
+    for at in ["board-cache:6379/ready", "board-database:5432/rows"]:
+        machine.wait_until_succeeds(podman(f"exec {NAMES[0]} wget -qO- http://{at}"), timeout=60)
     assert inside(NAMES[0], "wget -qO- http://board-database:5432/rows") == rows
 
 
