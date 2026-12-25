@@ -2,7 +2,7 @@
 //! seats and the few messages said, gone when both leave or after ten
 //! minutes. What a message says is not looked at.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv6Addr};
 use std::sync::{
     atomic::{AtomicU64, Ordering::Relaxed},
@@ -17,6 +17,8 @@ use daedalus_core::meeting::{
     talk, LIFE,
 };
 use tokio::sync::Notify;
+
+use crate::homes::Homes;
 
 /// Rooms at once. With the two below, 64 MB of messages at the very most.
 const ROOMS: usize = 1024;
@@ -91,7 +93,7 @@ impl State {
 
 pub struct Rooms {
     name: String,
-    homes: Arc<HashSet<[u8; 32]>>,
+    homes: Arc<Homes>,
     state: Mutex<State>,
     opened: AtomicU64,
     met: AtomicU64,
@@ -111,7 +113,7 @@ fn counted(from: IpAddr) -> IpAddr {
 }
 
 impl Rooms {
-    pub fn new(name: String, homes: Arc<HashSet<[u8; 32]>>) -> Self {
+    pub fn new(name: String, homes: Arc<Homes>) -> Self {
         Self {
             name,
             homes,
@@ -154,7 +156,7 @@ impl Rooms {
         let unix = unix.map_or(0, |d| d.as_secs() as i64);
         let pass = Pass::open(ask.pass.as_deref().unwrap_or(""), &self.name, unix)
             .ok()
-            .filter(|p| p.used_for == For::Room && self.homes.contains(&p.home.0))
+            .filter(|p| p.used_for == For::Room && self.homes.serves(&p.home.0))
             .ok_or(No::NotServed)?;
         let home = pass.home.0;
         // Asked twice, because the first answer was lost.

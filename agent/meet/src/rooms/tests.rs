@@ -1,5 +1,6 @@
 use super::*;
 use daedalus_core::identity::Identity;
+use std::collections::HashSet;
 
 const NAME: &str = "meet.example.org";
 
@@ -10,7 +11,7 @@ struct Rig {
 }
 fn rig() -> Rig {
     let home = Identity::generate();
-    let homes = Arc::new(HashSet::from([home.public_key().to_bytes()]));
+    let homes = Arc::new(Homes::new(HashSet::from([home.public_key().to_bytes()])));
     Rig {
         rooms: Rooms::new(NAME.into(), homes),
         home,

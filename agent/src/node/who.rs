@@ -74,7 +74,7 @@ impl NodeWho {
     /// starts over: Some, the key to trust instead. Words of a home which
     /// that key is no part of are of another home, and go.
     pub fn settle(&self, pin: &[u8; 32]) -> Option<[u8; 32]> {
-        let ours = self.now.lock_ok().held.as_ref().map(|h| h.follows(pin));
+        let ours = self.now.lock_ok().held.as_ref().map(|h| h.held_by(pin));
         if ours == Some(false) {
             self.forget();
         }
@@ -108,7 +108,9 @@ impl NodeWho {
         match &now.held {
             Some(held) if *held == new => return Ok(false),
             Some(held) => {
-                if !new.beats(held) {
+                // Or the home lost its own, began again, and has it back.
+                let back = new.restores(held) && new.number() > held.number();
+                if !new.beats(held) && !back {
                     tracing::warn!("who belongs: an older or a foreign list was not taken");
                     return Ok(false);
                 }

@@ -6,6 +6,10 @@
 //! line needs nobody else. `[controller] line = false` keeps it off, and the
 //! computers forget it with their next question.
 //!
+//! **The meeting server knows the home by its key.** After a rotation the home
+//! says its words there (`who::Words`), and again whenever its relay turns it
+//! away, since that server keeps them in memory alone.
+//!
 //! **Who may speak** is one question, `Registry::may_speak`. It is asked
 //! before anything a caller says is read, and again while its line is open.
 //!
@@ -22,7 +26,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 use daedalus_core::meeting::address::{Address, Reach};
-use daedalus_core::meeting::pass::{For, Pass};
+use daedalus_core::meeting::pass::{For, Pass, LINE_LIFE};
 use daedalus_core::net::line::{Held, Line, Relay, Setup, Stream, KIND};
 
 use super::link::Registry;
@@ -40,6 +44,8 @@ const HEALTH: Duration = Duration::from_secs(60);
 /// A pass runs a week; it is made anew after a day, in seconds of the clock,
 /// which goes on while a computer sleeps.
 const PASS_FRESH: i64 = 24 * 3600;
+/// How often the home's words are said to a server that did not take them.
+const SAY_AGAIN: Duration = Duration::from_secs(30);
 const SESSION_DIAL: Duration = Duration::from_secs(10);
 
 pub struct Place {
@@ -67,8 +73,17 @@ struct Now {
 struct On {
     line: Arc<Line>,
     id: Identity,
+    /// The time of the pass it showed first (`Line::old_pass`).
+    since: i64,
     note: Option<(Reach, String)>,
     passes: HashMap<String, (String, i64)>,
+}
+
+/// What the meeting server was told of who holds the settings, and when.
+#[derive(Default)]
+struct Said {
+    words: Option<String>,
+    at: Option<Instant>,
 }
 
 pub struct HomeLine {
@@ -116,6 +131,7 @@ impl HomeLine {
         let file = self.place.dir.join(FILE);
         let mut kept = Kept::load(&file);
         let mut asked: Option<Instant> = None;
+        let mut said = Said::default();
         while !self.stop.is_stopped() {
             if !kept.on && asked.is_none_or(|at| at.elapsed() >= HEALTH) {
                 asked = Some(Instant::now());
@@ -131,9 +147,36 @@ impl HomeLine {
                     tracing::warn!(error = format!("{e:#}"), "line: the home's end");
                 }
             }
+            self.say_who(&mut said);
             self.now.lock_ok().held.retain(|_, held| !held.ended());
             if self.stop.wait(Duration::from_secs(5)) {
                 return;
+            }
+        }
+    }
+
+    fn say_who(&self, said: &mut Said) {
+        let registry = self.place.registry.upgrade();
+        let words = registry.and_then(|r| r.who()?.words());
+        let Some(words) = words else {
+            return;
+        };
+        let refused = {
+            let now = self.now.lock_ok();
+            now.on.as_ref().is_some_and(|on| on.line.refused())
+        };
+        let known = said.words.as_ref() == Some(&words);
+        if (known && !refused) || said.at.is_some_and(|at| at.elapsed() < SAY_AGAIN) {
+            return;
+        }
+        said.at = Some(Instant::now());
+        match self.place.server.say_who(&words) {
+            Ok(()) => said.words = Some(words),
+            Err(e) => {
+                tracing::warn!(
+                    error = format!("{e:#}"),
+                    "line: the meeting server does not know this home's new key"
+                );
             }
         }
     }
@@ -144,14 +187,22 @@ impl HomeLine {
         let id = self.place.keys.forward();
         let held = {
             let now = self.now.lock_ok();
-            now.on
-                .as_ref()
-                .map(|on| (on.line.clone(), on.id.public_key() == id.public_key()))
+            now.on.as_ref().map(|on| {
+                (
+                    on.line.clone(),
+                    on.id.public_key() == id.public_key(),
+                    on.since,
+                )
+            })
         };
         let line = match held {
             // One that the relay turned away for a pass that ended starts
             // again with the new one.
-            Some((line, true)) if !(line.old_pass() && line.refused()) => line,
+            Some((line, true, since))
+                if !(line.old_pass() && (line.refused() || unix() - since >= LINE_LIFE)) =>
+            {
+                line
+            }
             old => {
                 if old.is_some() {
                     self.off();
@@ -209,6 +260,7 @@ impl HomeLine {
         self.now.lock_ok().on = Some(On {
             line: line.clone(),
             id,
+            since: unix(),
             note: None,
             passes: HashMap::new(),
         });

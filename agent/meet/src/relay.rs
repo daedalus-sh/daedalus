@@ -23,19 +23,30 @@ use iroh_relay::{
     },
 };
 
+use crate::homes::Homes;
+
 /// Lines of one home at once.
 const OF_A_HOME: usize = 64;
+/// How long a pass that ended is good for: time to ask the home for a new
+/// one, over the line this lets it make.
+const KNOCK: i64 = 60;
+/// Lines of one home at once whose pass had ended. They have places of their
+/// own, so they never take one from the others.
+const KNOCKING: usize = 8;
+/// And of one computer, so that one that was removed does not take them all.
+const KNOCKING_ALONE: usize = 2;
 
 struct Held {
     home: [u8; 32],
     line: EndpointId,
     until: i64,
+    knocks: bool,
 }
 
 #[derive(Debug)]
 struct Door {
     name: String,
-    homes: Arc<HashSet<[u8; 32]>>,
+    homes: Arc<Homes>,
     held: Mutex<HashMap<ConnectionId, Held>>,
 }
 impl std::fmt::Debug for Held {
@@ -58,18 +69,28 @@ impl Door {
     /// must be for that address, from a home served here.
     fn admit(&self, request: &ClientRequest) -> Result<(), &'static str> {
         let line = request.endpoint_id();
-        let pass = Pass::open(&request.auth_token().unwrap_or_default(), &self.name, now())
+        let now = now();
+        let pass = Pass::open_ended(&request.auth_token().unwrap_or_default(), &self.name, now)
             .ok()
             .filter(|p| p.used_for == For::Line(line.to_string()))
-            .filter(|p| self.homes.contains(&p.home.0))
+            .filter(|p| self.homes.serves(&p.home.0))
             .ok_or("no pass from a home served here")?;
         let mut held = self.held();
         let home = pass.home.0;
-        if held.values().filter(|h| h.home == home).count() >= OF_A_HOME {
+        let knocks = pass.ended(now);
+        let most = if knocks { KNOCKING } else { OF_A_HOME };
+        let same = |h: &&Held| h.home == home && h.knocks == knocks;
+        let alone = held.values().filter(|h| h.knocks && h.line == line).count();
+        if held.values().filter(same).count() >= most || (knocks && alone >= KNOCKING_ALONE) {
             return Err("this home has too many lines");
         }
-        let until = pass.until;
-        held.insert(request.connection_id(), Held { home, line, until });
+        let one = Held {
+            home,
+            line,
+            until: if knocks { now + KNOCK } else { pass.until },
+            knocks,
+        };
+        held.insert(request.connection_id(), one);
         Ok(())
     }
 }
@@ -95,7 +116,7 @@ pub struct Relay {
 }
 
 impl Relay {
-    pub fn new(url: &str, name: String, homes: Arc<HashSet<[u8; 32]>>, rate: u32) -> Result<Self> {
+    pub fn new(url: &str, name: String, homes: Arc<Homes>, rate: u32) -> Result<Self> {
         let door = Arc::new(Door {
             name,
             homes,

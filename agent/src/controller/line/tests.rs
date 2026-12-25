@@ -17,10 +17,13 @@ use sha2::{Digest, Sha256};
 use super::*;
 use crate::api::wire::DesiredState;
 use crate::controller::link::{listen_with, DesiredEntry, Limits};
+use crate::controller::who as belongs;
 use crate::core::config::Config;
 use crate::core::shared::Shared;
 use crate::identity::{digest, format_fingerprint};
 use crate::link::Way;
+
+mod who;
 
 const ROLE: &str = "DAEDALUS_LINE_TEST";
 /// A closed port: the way of before leads nowhere.
@@ -56,6 +59,7 @@ fn as_a_process() {
             var("RELAY").unwrap(),
             var("ONLY_RELAY").is_some(),
         ),
+        "cut" => who::keeps_until_cut(&dir, &id),
         "node" => node(&dir, id, &at, var("PIN").unwrap()),
         _ => unreachable!(),
     }
@@ -66,7 +70,14 @@ fn say(key: &str, value: &str) {
 }
 
 fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
-    let registry = Arc::new(Registry::new(Arc::default(), Limits::default()));
+    let file = dir.join(crate::identity::FILE);
+    if !file.exists() {
+        let sealed = crate::os::seal(&*id.seed()).unwrap();
+        crate::util::write_atomic(&file, &sealed, crate::util::Access::Private).unwrap();
+    }
+    let keys = Arc::new(Keys::load(dir).unwrap());
+    let registry = Registry::new(Arc::default(), Limits::default());
+    let registry = Arc::new(registry.with_who(Arc::new(belongs::Home::open(dir, keys.clone()))));
     let allow = |keys: &str| {
         let known = keys.split_whitespace().map(|key| {
             let key: [u8; 32] = hex::decode(key).unwrap().try_into().unwrap();
@@ -89,10 +100,9 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
     let known = dir.join("known");
     allow(&std::fs::read_to_string(&known).unwrap_or_default());
     let address: SocketAddr = at.parse().unwrap();
-    let keys = Arc::new(Keys::fixed(&id).unwrap());
     let _listener = listen_with(address, keys.clone(), registry.clone()).unwrap();
     let open = HomeLine::open(Place {
-        keys,
+        keys: keys.clone(),
         registry: Arc::downgrade(&registry),
         server: Server::at(&relay),
         dir: dir.into(),
@@ -115,6 +125,8 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
             say("lines", &held.to_string());
             let on = open.0.now.lock_ok().on.is_some();
             say("answers", if on { "yes" } else { "no" });
+            let _ = registry.refresh_who();
+            who::say_home(registry.who().unwrap());
             std::thread::sleep(Duration::from_millis(100));
         });
         for line in std::io::stdin().lines() {
@@ -128,7 +140,7 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
                     address: at.into(),
                     public_key: "00".repeat(32),
                 }),
-                other => panic!("{other:?}"),
+                (what, with) => who::told(what, with, &keys, &registry),
             }
         }
         std::process::exit(0);
@@ -208,6 +220,7 @@ fn node(dir: &Path, id: Identity, at: &str, pin: String) {
                     say("way", way);
                 }
                 last = way.into();
+                who::say_node(dir);
                 if let Some(e) = l.error {
                     say("error", &e);
                 }
@@ -500,6 +513,7 @@ fn attempt(world: &World, id: &Identity, at: SocketAddr, line: bool) -> (Arc<Sha
     std::fs::create_dir_all(&dir).unwrap();
     if line {
         shared.link.line.open(dir.clone(), id.clone());
+        shared.link.who.open(&dir);
     }
     let target = Target {
         address: at.to_string(),
@@ -555,10 +569,12 @@ fn an_agent_from_before_the_line_stays_linked_to_a_new_home() {
     assert_eq!(old.link.status().unwrap().way, Some(Way::Address));
     home.wait("linked", "2", 2);
     home.wait("lines", "1", 2);
+    // And is said to hold no list.
+    home.wait("without", "1", 2);
     stop.stop();
 }
 
-/// It answers `line` as every method it does not know.
+/// It answers `line` and `who` as every method it does not know.
 #[test]
 fn a_new_agent_stays_linked_to_a_home_from_before_the_line() {
     use crate::ipc::rpc::{ApiError, ErrorCode, Request, Response};
@@ -604,10 +620,10 @@ fn a_new_agent_stays_linked_to_a_home_from_before_the_line() {
         }
     });
     let (new, stop) = attempt(&world, &id, at, true);
-    assert_eq!(
-        asking.recv_timeout(Duration::from_secs(10)).unwrap(),
-        "line"
-    );
+    let next = || asking.recv_timeout(Duration::from_secs(10)).unwrap();
+    let mut first = [next(), next()];
+    first.sort();
+    assert_eq!(first, ["line", "who"]);
     std::thread::sleep(Duration::from_secs(3));
     assert!(new.link.linked());
     assert_eq!(new.link.status().unwrap().way, Some(Way::Address));
@@ -740,7 +756,8 @@ fn a_pass_that_ended_is_followed_by_the_new_one() {
         let line = For::Line(address.into());
         Pass::sign(&world.home, &home.place.server.name, line, at).unwrap()
     };
-    let ended = unix() - 8 * PASS_FRESH;
+    // One that ended a week ago still lets it knock (`pass::AWAY`).
+    let ended = unix() - LINE_LIFE - daedalus_core::meeting::pass::AWAY - PASS_FRESH;
     let kept = Kept::load(&world.dir.join("none"));
     let line = home.start(&kept, world.home.clone()).unwrap();
     line.set_relay(&Relay {

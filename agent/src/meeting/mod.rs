@@ -83,6 +83,15 @@ impl Server {
             .call()
             .is_ok_and(|r| r.status() == 200)
     }
+    /// The home's words (`daedalus_core::who::Words`): which key it has now.
+    pub fn say_who(&self, words: &str) -> Result<()> {
+        crate::http::agent()
+            .post(&format!("{}{}", self.url, daedalus_core::who::PATH))
+            .set("content-type", "application/json")
+            .timeout(Duration::from_secs(10))
+            .send_string(words)?;
+        Ok(())
+    }
     pub fn post(&self, stop: Arc<AtomicBool>) -> Http {
         Http {
             url: self.url.clone(),

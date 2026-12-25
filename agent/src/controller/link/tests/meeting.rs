@@ -78,8 +78,11 @@ fn town(name: &str, bend: Bend) -> Result<Option<Town>> {
     let mut key = String::new();
     let site = site_with(name, &[], |registry, home| {
         key = home.public_key_hex();
+        let keys = Arc::new(Keys::fixed(home).unwrap());
+        let who = scratch(&format!("{name}-who"));
         let home = Home {
-            keys: Arc::new(Keys::fixed(home).unwrap()),
+            who: Arc::new(crate::controller::who::Home::open(&who, keys.clone())),
+            keys,
             name: "The House".into(),
             origin: "https://home.example.org".into(),
             at: "home.example.org:7788".into(),

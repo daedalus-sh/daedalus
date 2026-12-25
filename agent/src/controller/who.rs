@@ -27,7 +27,7 @@ use serde::{Deserialize, Serialize};
 use super::rotation::Keys;
 use crate::identity::Identity;
 use crate::util::{write_atomic, Access, LockExt};
-use crate::who::{self, now, Ask, By, Kind, Member, Told, Who};
+use crate::who::{self, Ask, By, Kind, Member, Told, Who};
 
 pub const HEARD_FILE: &str = "who-heard.json";
 /// Removals still waiting to be heard that are kept, the newest.
@@ -239,8 +239,17 @@ impl Home {
         let ours = now.who.as_ref().context("no list yet")?;
         let mut taken = false;
         if let Some(theirs) = &theirs {
-            if theirs.beats(ours) || (theirs.restores(ours) && self.signer(theirs).is_some()) {
-                self.keep(now, theirs.clone())?;
+            let back = self.signer(theirs).filter(|_| theirs.restores(ours));
+            let next = match back {
+                // Signed anew, over the number of what this home began since.
+                Some(id) => {
+                    let number = who::now().max(ours.number() + 1);
+                    Some(theirs.with_members(&id, ours.members().to_vec(), number)?)
+                }
+                None => theirs.beats(ours).then(|| theirs.clone()),
+            };
+            if let Some(next) = next {
+                self.keep(now, next)?;
                 self.follow_keys(now)?;
                 taken = true;
                 if now.who.as_ref().is_some_and(|w| self.signer(w).is_none()) {
@@ -276,6 +285,10 @@ impl Home {
             who: Some(who.text()),
         };
         Some((who.mark(), told))
+    }
+    /// The words alone, for a meeting server.
+    pub fn words(&self) -> Option<String> {
+        self.now.lock_ok().who.as_ref()?.words()
     }
     pub fn mark(&self) -> Option<[u8; 32]> {
         self.now.lock_ok().who.as_ref().map(Who::mark)

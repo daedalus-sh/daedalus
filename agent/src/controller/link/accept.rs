@@ -145,7 +145,7 @@ fn refuse(tls: &mut Tls, id: Option<u64>, e: ApiError) {
 
 /// What a connection says first.
 enum First {
-    Hello(Hello),
+    Hello(Box<Hello>),
     /// Which list of who belongs a computer holds, and nothing else: it
     /// trusts another key than this home's (node/who.rs).
     Who(Value),
@@ -219,7 +219,7 @@ fn pre_admission(tls: &mut Tls, deadline: Instant, known: bool) -> Option<(u64, 
             h.check().map(|()| h)
         });
     match hello {
-        Ok(h) => Some((req_id, First::Hello(h))),
+        Ok(h) => Some((req_id, First::Hello(Box::new(h)))),
         Err(e) => {
             refuse(
                 tls,
@@ -325,7 +325,7 @@ fn serve_connection(
     let known = registry.decided_key(&key);
     let hello = match pre_admission(&mut tls, deadline, known) {
         None => return,
-        Some((req_id, First::Hello(hello))) => (req_id, hello),
+        Some((req_id, First::Hello(hello))) => (req_id, *hello),
         Some((req_id, First::Who(p))) => {
             let node = node_id_of(&key);
             tracing::info!(%peer, %node, "link: a computer asks who belongs");

@@ -246,3 +246,37 @@ fn a_computer_that_trusts_an_earlier_key_follows_the_words() {
         assert_eq!(moved.follows(&digest(&public(&key(n)))), follows, "{n}");
     }
 }
+
+/// A stranger (3) begins a chain, names the trusted key (1) as its second
+/// holder with a recovery key of its own (4), and lets that name a thief (5).
+#[test]
+fn a_chain_that_only_names_the_trusted_key_is_not_believed() {
+    let trusts = digest(&public(&key(1)));
+    let listed = |k: &[u8; 32]| *k == public(&key(1));
+    let mut who = Who::begin(&key(3), vec![], NOW).unwrap();
+    for (by, signer, holder) in [(By::Holder, 3, 1), (By::Recovery, 4, 5)] {
+        let head = who.head();
+        let word = Word {
+            v: VERSION,
+            number: head.number + 1,
+            by,
+            holder: Bytes32(public(&key(holder))),
+            recovery: Some(Bytes32(public(&key(4)))),
+        };
+        let word = signed::sign(&key(signer), WORD, &head.mark, &word).unwrap();
+        who.heads.push(who.head().after(&word).unwrap());
+        who.whole.words.push(word);
+        // Not a word of the trusted key either way.
+        assert!(Words::read(who.words().unwrap().as_bytes(), listed).is_err());
+    }
+    who.sign_list(&key(5), members(&[5]), NOW).unwrap();
+    let who = Who::read(&who.text()).unwrap();
+    assert!(!who.follows(&trusts), "the thief's list would be taken");
+
+    // The same way in with the trusted key's own signature is a home's.
+    let moved = home().with_word(By::Holder, &key(1), &key(2), None, NOW);
+    let words = Words::read(moved.unwrap().words().unwrap().as_bytes(), listed).unwrap();
+    assert_eq!(words.known(), public(&key(1)));
+    assert_eq!(words.holder(), public(&key(2)));
+    assert!(home().words().is_some());
+}

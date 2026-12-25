@@ -1693,11 +1693,7 @@ fn converse(
 
 /// What the home says of who belongs. Some: the words name another key, this
 /// machine trusts it now, and the link starts over under it.
-fn heard_who(
-    shared: &Shared,
-    (key, repin): &([u8; 32], &dyn Fn(&[u8; 32]) -> Result<(), String>),
-    told: Value,
-) -> Option<Ended> {
+fn heard_who(shared: &Shared, (key, repin): &([u8; 32], Repin<'_>), told: Value) -> Option<Ended> {
     let pin = digest(key);
     if let Err(e) = shared.link.who.told(&pin, told) {
         tracing::warn!(error = format!("{e:#}"), "who belongs: the home's answer");

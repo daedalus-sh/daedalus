@@ -33,8 +33,10 @@ async fn meets() -> Result<Option<Meets>> {
         "homes": [f.server.public_key_hex()],
     });
     let _program = meet::start(serde_json::from_value(config)?).await?;
+    let keys = Arc::new(crate::controller::rotation::Keys::fixed(&f.server)?);
     let home = Home {
-        keys: Arc::new(crate::controller::rotation::Keys::fixed(&f.server)?),
+        who: Arc::new(crate::controller::who::Home::open(&f._dir.0, keys.clone())),
+        keys,
         name: "The House".into(),
         origin: ORIGIN.into(),
         at: "box.example.org:7788".into(),

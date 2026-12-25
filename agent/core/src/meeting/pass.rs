@@ -15,6 +15,9 @@ const MAX: usize = 1024;
 /// ends without a list of the taken back.
 pub const ROOM_LIFE: i64 = 600;
 pub const LINE_LIFE: i64 = 7 * 24 * 3600;
+/// So long after its end a line's pass still gets a moment at the relay:
+/// enough for a computer that was away to ask its home for a new one.
+pub const AWAY: i64 = 180 * 24 * 3600;
 /// How far apart two clocks may be.
 const SKEW: i64 = 300;
 
@@ -56,13 +59,28 @@ impl Pass {
     /// What the server `server` reads. Whether it serves the home is its own
     /// question.
     pub fn open(text: &str, server: &str, now: i64) -> Result<Self> {
+        let pass = Self::open_ended(text, server, now)?;
+        ensure!(!pass.ended(now), "the pass has ended");
+        Ok(pass)
+    }
+
+    pub fn ended(&self, now: i64) -> bool {
+        self.until <= now - SKEW
+    }
+
+    /// The same, and a line's that ended not long ago (`AWAY`).
+    pub fn open_ended(text: &str, server: &str, now: i64) -> Result<Self> {
         let pass: Self = signed::open(text, MAX, WHAT, b"", |p: &Self| p.home.0)?;
         ensure!(pass.server == server, "a pass for another server");
         let life = match pass.used_for {
             For::Room => ROOM_LIFE,
             For::Line(_) => LINE_LIFE,
         };
-        ensure!(pass.until > now - SKEW, "the pass has ended");
+        let after = match pass.used_for {
+            For::Room => SKEW,
+            For::Line(_) => AWAY,
+        };
+        ensure!(pass.until > now - after, "the pass has ended");
         ensure!(pass.until <= now + life + SKEW, "the pass runs too long");
         Ok(pass)
     }
@@ -83,6 +101,14 @@ mod tests {
         assert_eq!(pass.used_for, For::Line("abc".into()));
         assert!(read("other.example.org", now).is_err());
         assert!(read("meet.example.org", now + LINE_LIFE + SKEW).is_err());
+        // One that ended is good for a moment at the relay, and no more.
+        let late = |now| Pass::open_ended(&text, "meet.example.org", now);
+        assert!(!late(now).unwrap().ended(now));
+        let away = now + LINE_LIFE + AWAY;
+        assert!(late(away - 1).unwrap().ended(away - 1) && late(away).is_err());
+        let room = Pass::sign(&home, "meet.example.org", For::Room, now).unwrap();
+        let ended = now + ROOM_LIFE + SKEW;
+        assert!(Pass::open_ended(&room, "meet.example.org", ended).is_err());
         // Signed to run for ever by a clock years ahead.
         assert!(read("meet.example.org", now - 2 * SKEW).is_err());
         assert!(Pass::open(&text[1..], "meet.example.org", now).is_err());

@@ -122,6 +122,7 @@ pub struct View {
 /// The home, as a newcomer must know it.
 pub struct Home {
     pub keys: Arc<Keys>,
+    pub who: Arc<super::who::Home>,
     pub name: String,
     /// Its pages: `https://host`.
     pub origin: String,
@@ -309,12 +310,13 @@ impl Meetings {
             system: System::HERE,
             address: Some(self.note()?),
         };
-        let pass = Pass::sign(
-            &self.home.keys.forward(),
-            &self.server.name,
-            For::Room,
-            unix(),
-        )?;
+        // The server knows the home by its key: which one it has now.
+        if let Some(words) = self.home.who.words() {
+            if let Err(e) = self.server.say_who(&words) {
+                tracing::info!(error = format!("{e:#}"), "meeting: the home's words");
+            }
+        }
+        let pass = Pass::sign(&ours, &self.server.name, For::Room, unix())?;
         let make = if linked { Code::linked } else { Code::typed };
         let meeting = room::invite(self.server.post(stop.clone()), pass, me, make, |code| {
             let text = code.show(&self.server.name).to_string();

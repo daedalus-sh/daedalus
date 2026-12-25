@@ -125,7 +125,11 @@ pub fn write_atomic(path: &Path, bytes: &[u8], access: Access) -> std::io::Resul
                 opts.open(&tmp)?
             }
         };
-        f.write_all(bytes)?;
+        let (one, two) = bytes.split_at(bytes.len() / 2);
+        f.write_all(one)?;
+        power_cut();
+        f.write_all(two)?;
+        power_cut();
         #[cfg(unix)]
         if let Access::Mode(m) = access {
             use std::os::unix::fs::PermissionsExt;
@@ -133,18 +137,35 @@ pub fn write_atomic(path: &Path, bytes: &[u8], access: Access) -> std::io::Resul
         }
         f.sync_all()?;
         drop(f);
+        power_cut();
         std::fs::rename(&tmp, path)
     })();
     if written.is_err() {
         let _ = std::fs::remove_file(&tmp);
     }
     written?;
+    power_cut();
     #[cfg(unix)]
     if let Ok(d) = std::fs::File::open(dir) {
         let _ = d.sync_all();
     }
     Ok(())
 }
+
+/// Between two steps of `write_atomic`, where a power cut can come.
+#[cfg(not(test))]
+fn power_cut() {}
+/// A test's process ends here, at once, the n-th time it passes by
+/// (`CUT_AT`; 0, never).
+#[cfg(test)]
+fn power_cut() {
+    use std::sync::atomic::Ordering;
+    if CUT_AT.load(Ordering::Relaxed) > 0 && CUT_AT.fetch_sub(1, Ordering::Relaxed) == 1 {
+        std::process::abort();
+    }
+}
+#[cfg(test)]
+pub static CUT_AT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// A fingerprint as the menu shows it: the first two groups and the last —
 /// `f876:e2c7…8029`. Anything else goes through `short`.

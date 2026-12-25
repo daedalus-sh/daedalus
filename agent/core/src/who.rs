@@ -37,6 +37,8 @@ const MAX_WORDS: usize = 256;
 const MAX_HOLDERS_WORDS: usize = 192;
 /// The whole, as it travels and as it is kept.
 pub const MAX: usize = 384 * 1024;
+/// Where a meeting server takes a home's words (`Words`).
+pub const PATH: &str = "/meet/who";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -86,6 +88,15 @@ struct Whole {
     origin: Bytes32,
     words: Vec<String>,
     list: String,
+}
+
+/// The words without the list, for a meeting server: it learns which key
+/// the home it serves has now, and no computer's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Only {
+    origin: Bytes32,
+    words: Vec<String>,
 }
 
 /// What stands after a word.
@@ -138,6 +149,83 @@ fn mark(what: &[u8], of: &[u8]) -> [u8; 32] {
     all.finalize().into()
 }
 
+/// The first key and every word after it, checked.
+fn heads(origin: [u8; 32], words: &[String]) -> Result<Vec<Head>> {
+    ensure!(words.len() <= MAX_WORDS, "too many words");
+    let mut heads = vec![Head::first(origin)];
+    for word in words {
+        let next = heads[heads.len() - 1].after(word)?;
+        heads.push(next);
+    }
+    Ok(heads)
+}
+
+/// Whether the chain `new` stands over `old`, both from one first key; None
+/// when they are the same.
+fn over(new: &[Head], old: &[Head]) -> Option<bool> {
+    let same = new.iter().zip(old).take_while(|(n, o)| n.mark == o.mark);
+    let same = same.count();
+    Some(match (new.get(same), old.get(same)) {
+        (None, None) => return None,
+        (Some(_), None) => true,
+        (None, Some(_)) => false,
+        (Some(n), Some(o)) => match (n.by, o.by) {
+            (By::Recovery, By::Holder) => true,
+            (By::Recovery, By::Recovery) => (n.number, n.mark) > (o.number, o.mark),
+            (By::Holder, _) => false,
+        },
+    })
+}
+
+/// Where the key `is` looks for stands in the chain, if that key itself
+/// signed what comes after it. A stranger can begin a chain, name that key as
+/// its second holder and a recovery key of its own beside it; until the key
+/// has signed, nothing there is its word.
+fn proved(heads: &[Head], is: impl Fn(&[u8; 32]) -> bool) -> Option<usize> {
+    let signed = |at: usize| heads.get(at + 1).is_none_or(|next| next.by == By::Holder);
+    (0..heads.len()).find(|at| is(&heads[*at].holder) && signed(*at))
+}
+
+/// A home's words alone, checked (`Only`).
+#[derive(Debug, Clone)]
+pub struct Words {
+    /// From the known key on.
+    heads: Vec<Head>,
+}
+
+impl Words {
+    /// `known` is asked about each key the text names, before any signature
+    /// is checked: a stranger's words cost nothing.
+    pub fn read(text: &[u8], known: impl Fn(&[u8; 32]) -> bool) -> Result<Self> {
+        ensure!(text.len() <= MAX, "too long");
+        let only: Only = serde_json::from_slice(text)?;
+        ensure!(only.words.len() <= MAX_WORDS, "too many words");
+        let mut any = known(&only.origin.0);
+        for word in &only.words {
+            any |= known(&signed::peek::<Word>(word, MAX_WORD)?.holder.0);
+        }
+        ensure!(any, "not a home known here");
+        let mut heads = heads(only.origin.0, &only.words)?;
+        let from = proved(&heads, known).context("the key known here did not sign it")?;
+        // No list is here, so a chain that ends at that key proves nothing.
+        ensure!(from + 1 < heads.len(), "nothing new");
+        heads.drain(..from);
+        Ok(Self { heads })
+    }
+    /// The key it was believed by.
+    pub fn known(&self) -> [u8; 32] {
+        self.heads[0].holder
+    }
+    /// The key that holds the settings today.
+    pub fn holder(&self) -> [u8; 32] {
+        self.heads[self.heads.len() - 1].holder
+    }
+    /// As `Who::beats`.
+    pub fn beats(&self, ours: &Self) -> bool {
+        over(&self.heads, &ours.heads) == Some(true)
+    }
+}
+
 /// The words and the list, checked: there is no other way to have one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Who {
@@ -172,12 +260,7 @@ impl Who {
     pub fn read(text: &str) -> Result<Self> {
         ensure!(text.len() <= MAX, "too long");
         let whole: Whole = serde_json::from_str(text)?;
-        ensure!(whole.words.len() <= MAX_WORDS, "too many words");
-        let mut heads = vec![Head::first(whole.origin.0)];
-        for word in &whole.words {
-            let next = heads[heads.len() - 1].after(word)?;
-            heads.push(next);
-        }
+        let heads = heads(whole.origin.0, &whole.words)?;
         let head = &heads[heads.len() - 1];
         let list: List = signed::open(&whole.list, MAX_LIST, LIST, &head.mark, |_| head.holder)?;
         ensure!(list.v == VERSION, "a list of another version");
@@ -191,6 +274,16 @@ impl Who {
 
     pub fn text(&self) -> String {
         serde_json::to_string(&self.whole).expect("texts and a key")
+    }
+
+    /// The words alone (`Words`); None before the first one.
+    pub fn words(&self) -> Option<String> {
+        let only = Only {
+            origin: self.whole.origin,
+            words: self.whole.words.clone(),
+        };
+        let text = || serde_json::to_string(&only).expect("texts and a key");
+        (!self.is_first()).then(text)
     }
 
     fn head(&self) -> &Head {
@@ -225,9 +318,16 @@ impl Who {
         self.whole.words.is_empty()
     }
 
-    /// Whether whoever trusts the key of digest `pin` can follow the chain
-    /// from there to the holder of today.
+    /// Whether whoever trusts the key of digest `pin`, and nothing else, can
+    /// follow the chain from there to the holder of today (`proved`; at the
+    /// end of the chain the list is what that key signed).
     pub fn follows(&self, pin: &[u8; 32]) -> bool {
+        proved(&self.heads, |key| digest(key) == *pin).is_some()
+    }
+
+    /// Whether the key of digest `pin` ever held the settings, in a chain
+    /// that is believed already.
+    pub fn held_by(&self, pin: &[u8; 32]) -> bool {
         self.heads.iter().any(|h| digest(&h.holder) == *pin)
     }
 
@@ -296,22 +396,8 @@ impl Who {
     /// Whether a computer that holds `ours` takes this one instead (module
     /// doc). Never for the same one, an older one, or another home's.
     pub fn beats(&self, ours: &Self) -> bool {
-        if self.whole.origin != ours.whole.origin {
-            return false;
-        }
-        let (new, old) = (&self.heads[1..], &ours.heads[1..]);
-        let same = new.iter().zip(old).take_while(|(n, o)| n.mark == o.mark);
-        let same = same.count();
-        match (new.get(same), old.get(same)) {
-            (None, None) => self.list.number > ours.list.number,
-            (Some(_), None) => true,
-            (None, Some(_)) => false,
-            (Some(n), Some(o)) => match (n.by, o.by) {
-                (By::Recovery, By::Holder) => true,
-                (By::Recovery, By::Recovery) => (n.number, n.mark) > (o.number, o.mark),
-                (By::Holder, _) => false,
-            },
-        }
+        self.whole.origin == ours.whole.origin
+            && over(&self.heads, &ours.heads).unwrap_or(self.list.number > ours.list.number)
     }
 
     /// Whether this one goes on where the holder lost its own and began again:

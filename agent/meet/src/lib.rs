@@ -1,6 +1,7 @@
-//! The parts of the meeting server (main.rs): `rooms`, `relay`, and here the
+//! The parts of the meeting server (main.rs): `homes`, `rooms`, `relay`, and here the
 //! one port both answer on.
 
+mod homes;
 mod relay;
 mod rooms;
 
@@ -12,6 +13,7 @@ use std::time::Duration;
 
 use anyhow::{ensure, Context, Result};
 use daedalus_core::meeting::{code, room};
+use daedalus_core::who;
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::{
     body::{Bytes, Incoming},
@@ -26,10 +28,13 @@ use serde::Deserialize;
 use subtle::ConstantTimeEq;
 use tokio::{net::TcpListener, sync::Semaphore, time::timeout};
 
+use homes::Homes;
 use rooms::Rooms;
 
 /// A request's longest body: one message and what is around it.
 const BODY: usize = 12 * 1024;
+/// Homes that say their words at once: those are longer (`who::MAX`).
+const SAYING: usize = 8;
 /// Connections at once, over all.
 const CONNECTIONS: usize = 4096;
 /// A connection says something, or a request ends, within this.
@@ -43,7 +48,8 @@ pub struct Config {
     /// What computers call it: `https://meet.example.org`. Passes are for this
     /// name, and so are the signatures the relay takes.
     pub url: String,
-    /// The homes it serves: their public keys, in hex. None, nobody.
+    /// The homes it serves: their public keys, in hex. None, nobody. A home
+    /// that got a new key says so itself (`homes`).
     pub homes: Vec<String>,
     /// Behind a proxy that writes the caller's address in a header: its name.
     /// Without a proxy it must stay unset, or any caller writes its own.
@@ -92,6 +98,8 @@ impl Running {
 }
 
 struct Server {
+    homes: Arc<Homes>,
+    saying: Semaphore,
     rooms: Rooms,
     relay: relay::Relay,
     address_header: Option<HeaderName>,
@@ -119,9 +127,11 @@ pub async fn start(config: Config) -> Result<Running> {
         hex::decode_to_slice(k, &mut key).with_context(|| format!("not a home's key: {k}"))?;
         Ok(key)
     });
-    let homes: Arc<std::collections::HashSet<[u8; 32]>> = Arc::new(homes.collect::<Result<_>>()?);
+    let homes = Arc::new(Homes::new(homes.collect::<Result<_>>()?));
     let address_header = config.address_header.as_deref().map(str::parse);
     let server = Arc::new(Server {
+        homes: homes.clone(),
+        saying: Semaphore::new(SAYING),
         rooms: Rooms::new(name.clone(), homes.clone()),
         relay: relay::Relay::new(&config.url, name, homes, config.line_bytes_per_second)?,
         address_header: address_header.transpose()?,
@@ -239,6 +249,10 @@ impl Server {
                     ),
                 }
             }
+            (&Method::POST, who::PATH) => match self.words(request).await {
+                Ok(()) => plain(200, "text/plain", "heard"),
+                Err(_) => plain(403, "text/plain", "not a home served here"),
+            },
             (&Method::GET, "/healthz") => plain(200, "text/plain", "ok"),
             // For a person who opens the address.
             (&Method::GET, "/") => plain(
@@ -251,6 +265,14 @@ impl Server {
                 None => plain(404, "text/plain", "nothing here"),
             },
         }
+    }
+
+    async fn words(&self, request: Request<Incoming>) -> Result<()> {
+        let _place = self.saying.try_acquire()?;
+        let body = Limited::new(request.into_body(), who::MAX).collect();
+        let body = timeout(PATIENCE, body).await?;
+        let body = body.map_err(|e| anyhow::anyhow!(e))?.to_bytes();
+        self.homes.hear(&body)
     }
 
     async fn room(

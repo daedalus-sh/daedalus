@@ -66,6 +66,7 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
     if let (Some(host), Some(at)) = (host, parts.advertise.first()) {
         let home = crate::controller::meeting::Home {
             keys: Arc::clone(&parts.keys),
+            who: Arc::clone(&parts.who),
             name: crate::core::facts::hostname(),
             origin: format!("https://{host}"),
             at: at.clone(),
