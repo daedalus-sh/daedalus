@@ -568,6 +568,7 @@ fn a_name_of_two_computers_goes_by_the_router() {
     assert_eq!(to["api_base"], format!("{TO}/chat/v1"));
     assert_eq!(to["api_key"], "word");
     assert_eq!(to["timeout"], 600);
+    assert_eq!(to["num_retries"], 0);
 
     // Asleep, one or both, or not allowed: the row stays, the router says it.
     for n in [0, 1] {

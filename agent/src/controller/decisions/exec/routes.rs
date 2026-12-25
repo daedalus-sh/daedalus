@@ -108,6 +108,8 @@ impl Offers<'_> {
         let to = &mut route["litellm_params"];
         to["api_base"] = json!(router.base(alias));
         to["api_key"] = json!(router.key);
+        // The gateway would ask once more, unseen, when a computer stops half way.
+        to["num_retries"] = json!(0);
         // The gateway waits as long as a computer may take to wake up.
         if let (true, Some(n)) = (binding.wake, to["timeout"].as_u64()) {
             to["timeout"] = json!(n + Limits::default().wake.as_secs());
