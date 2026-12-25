@@ -9,7 +9,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-#[cfg_attr(not(target_os = "linux"), path = "authority/no_host.rs")]
+#[cfg_attr(not(unix), path = "authority/no_host.rs")]
 mod host;
 
 // Alphabetical fields match the writer's canonical encoding.
