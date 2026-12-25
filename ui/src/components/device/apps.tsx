@@ -4,7 +4,7 @@ import { OutIcon } from '../out-icon'
 import { type Asked, AskFirst } from '../settings/ask-first'
 import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
-import { Code, Details, Lines, Setting } from './kit'
+import { Code, Details, type LineRow, Lines, Setting } from './kit'
 import type { View } from './view'
 
 /** The apps this computer runs, each with who can open it and where; on the computer itself, also the
@@ -30,7 +30,8 @@ export function Apps({ v }: { v: View }) {
         .filter((r) => !own.some((a) => a.id === r.id))
         .map((r) => (
           <Details key={r.id} title={r.name} place="device/work#App" note="App">
-            <Version of={r} v={v} />
+            <Lines rows={versionOf(r)} />
+            <Newer of={r} v={v} />
           </Details>
         ))}
       {others.length > 0 && (
@@ -60,8 +61,11 @@ function Address({ of: { address } }: { of: Opens }) {
   )
 }
 
-/** The version an app runs, and the newer one a server has tested: one press, on the computer itself. */
-function Version({ of, v: { d, here } }: { of: ContainerApp; v: View }) {
+const versionOf = (r: ContainerApp | undefined): LineRow[] =>
+  r?.version == null ? [] : [{ k: 'Version', v: r.version }]
+
+/** The newer version that is tested: one press, on the computer itself. */
+function Newer({ of, v: { d, here } }: { of: ContainerApp; v: View }) {
   const [asking, setAsking] = useState<Asked | null>(null)
   const { name, version, newer } = of
   const { doing, last } = d.status?.containers ?? {}
@@ -79,16 +83,19 @@ function Version({ of, v: { d, here } }: { of: ContainerApp; v: View }) {
       : go()
   return (
     <>
-      {version != null && <Lines rows={[{ k: 'Version', v: version }]} />}
       {newer != null && (
         <Setting
-          name={newer.version === version ? 'A newer build is ready' : `Version ${newer.version} is ready`}
+          name={
+            newer.version === version
+              ? 'A newer build is ready'
+              : `Version ${newer.version} is ready`
+          }
           what={
             updating
               ? 'Updating. It is closed until the new version answers.'
               : here === null
-                ? 'Tested on a server. Updated in Daedalus on that computer.'
-                : 'Tested on a server.'
+                ? 'It ran well in another home first. Updated in Daedalus on that computer.'
+                : 'It ran well in another home first.'
           }
           {...(failed === null ? {} : { wrong: failed })}
         >
@@ -165,6 +172,7 @@ function App({
                 },
               ]
             : []),
+          ...versionOf(runs),
         ]}
       />
       <Setting
@@ -196,7 +204,7 @@ function App({
           />
         )}
       </Setting>
-      {runs !== undefined && <Version of={runs} v={v} />}
+      {runs !== undefined && <Newer of={runs} v={v} />}
       <AskFirst asked={asking} onClose={() => setAsking(null)} />
     </Details>
   )

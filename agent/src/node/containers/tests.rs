@@ -1970,8 +1970,7 @@ fn an_update_that_starts_stays_and_one_that_does_not_goes_back() {
     let (ran, born) = (f.running(), f.born("daedalus-b.web"));
     f.0.borrow_mut().broken.insert(image('c'));
     let why = move_on(&f).unwrap_err();
-    let start =
-        "The new version did not start, so the one before runs again: apps.a.runs.web stops";
+    let start = "The new version did not start, so the one before runs again: a stops as soon";
     assert!(why.starts_with(start), "{why}");
     assert_eq!(f.running(), ran);
     assert_eq!(f.0.borrow().disk.current, Some(both.clone()));

@@ -226,6 +226,22 @@ fn run_name(app: &str, run: &str) -> String {
     format!("{app}/{run}")
 }
 
+/// `why` with the app's name where it says a field of the plan, for its owner.
+fn in_words(id: &str, app: &App, mut why: String) -> String {
+    // The longest name first: `web2` starts as `web` does.
+    for run in app.runs.keys().rev() {
+        let name = match app.runs.len() {
+            1 => app.name.clone(),
+            _ => format!("{} ({run})", app.name),
+        };
+        why = why.replace(&format!("apps.{id}.runs.{run}"), &name);
+    }
+    for address in app.addresses.keys().rev() {
+        why = why.replace(&format!("apps.{id}.addresses.{address}"), &app.name);
+    }
+    why
+}
+
 /// An app's runs, each after those it starts after.
 fn in_order(app: &App) -> Vec<(&String, &Run)> {
     let mut left: Vec<_> = app.runs.iter().collect();
@@ -279,13 +295,16 @@ impl<M: Machine> Containers<M> {
 
     /// Bring it, start it, and go back when it does not answer. In between a
     /// power cut finds the same record any change leaves.
-    pub fn update(&mut self, app: &str) -> Result<(), String> {
-        let plan = self.updated(app)?;
-        self.check(&plan)?;
+    pub fn update(&mut self, id: &str) -> Result<(), String> {
+        let plan = self.updated(id)?;
+        self.check(&plan)
+            .map_err(|e| in_words(id, &plan.apps[id], e))?;
         self.apply().map_err(|e| {
-            e.strip_suffix(AGAIN).map_or(e.clone(), |why| {
+            let app = &plan.apps[id];
+            let why = e.strip_suffix(AGAIN).map_or(e.clone(), |why| {
                 format!("The new version did not start, so the one before runs again: {why}")
-            })
+            });
+            in_words(id, app, why)
         })
     }
 
