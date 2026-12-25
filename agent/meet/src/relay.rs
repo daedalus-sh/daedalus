@@ -162,6 +162,8 @@ impl Relay {
             .collect();
         for (line, connection) in over {
             self.service.clients().disconnect(line, Some(connection));
+            // One that broke while it opened: the relay tells nobody.
+            self.door.held().remove(&connection);
         }
     }
 
