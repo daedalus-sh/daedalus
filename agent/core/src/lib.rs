@@ -13,7 +13,8 @@
 //! are bytes in and bytes out.
 //!
 //! The tunnel exists where its crypto builds — macOS, Linux, iOS. Windows
-//! has none, and builds no C at all (boringtun's AEAD is ring's).
+//! has none. The direct line (net/line.rs) is behind the feature `line`,
+//! which the agent turns on and the phone does not.
 
 pub mod identity;
 pub mod invitation;

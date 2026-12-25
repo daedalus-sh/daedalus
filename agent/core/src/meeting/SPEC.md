@@ -134,6 +134,13 @@ endian) and a signed text `{"key": …}`, for `line/1`, bound to `lv(part, value
 connection (RFC 8446 7.5, label `line/1`, no context). The answering side sends
 nothing until it knows the caller. ALPN: `line/1`.
 
+After the proofs either side opens streams, each a talk of its own: one byte of
+length, then the talk's name (`link`, `sessions`), then its bytes. A side drops a
+name it does not know. The answering side asks whether the caller may speak
+before it reads a stream, and again while the line is open; when the answer turns
+to no it reads nothing more and closes. Each side is heard from every 3 seconds;
+8 seconds of silence end the line.
+
 ## The server
 
 `POST` over HTTPS, JSON both ways, at most 12 KB:

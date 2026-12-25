@@ -165,7 +165,7 @@ core/src/
                      certificates (cert.rs), the messages (wire.rs), and a node's side as far as every
                      node shares it — the hello exchange, and a light node's whole conversation (client.rs)
   tunnel/            the machine's WireGuard tunnel (macOS, Linux, iOS); testbox.rs, a box in the test's process
-  net.rs             the Dialer: direct, or through the tunnel alone
+  net.rs             the Dialer: direct, or through the tunnel alone; net/line.rs, the direct line (feature `line`)
   ipc/               the one envelope (rpc.rs), line framing (jsonl.rs), deadlines that do not move (deadline.rs)
 app/                 the desktop app, a crate of its own over this one (see "The app")
 src/
@@ -178,11 +178,12 @@ src/
                      shared/ — what the service's threads share, one hub per concern, each its own lock —
                      and status.rs, the status document built from it
   ipc/               doors that know their callers (door.rs), the local socket (local/)
-  node/              a machine's side: the link (link.rs), leaving and the tunnel (enroll.rs), its file (tunnel/),
+  line.rs            what the two ends of the direct line say about it, and what each keeps
+  node/              a machine's side: the link (link.rs), the line (line.rs), leaving and the tunnel (enroll.rs), its file (tunnel/),
                      pairing (pair.rs), the awake hold (power.rs), its settings (settings.rs), providers/, runners/,
                      apps in containers (containers/),
                      santree's door (santree.rs), self-update (update/)
-  controller/        the box's side, feature `controller`: api/, the machines' links (link/),
+  controller/        the box's side, feature `controller`: api/, the machines' links (link/), their lines (line.rs),
                      key rotation (rotation.rs), session_host.rs, root/ (relay and helper), metrics_page.rs
   api/               the app↔controller contract both sides share: wire.rs, the version, capabilities
   link/              the keys the service follows and their files; wire.rs, the golden tests of the messages
@@ -238,8 +239,9 @@ controller's.
 
 **Transport.** TLS 1.3 on every OS through rustls, over pure-Rust
 primitives the crate plugs in itself (`core/src/link/crypto.rs`), so the link
-builds no C crypto library; Windows builds none at all, and the gate checks
-it. Each end presents a certificate made from its ed25519 identity key;
+builds no C crypto library; the tunnel and the direct line bring ring. It goes
+over the direct line where one is up (below), else over TCP to the address.
+Each end presents a certificate made from its ed25519 identity key;
 there is no CA and no hostname. A key is shown as the SHA-256 of its public
 key, four hex characters to a group (`3f2a:9c01:…`); a node id is the first
 sixteen hex characters of the same digest.
@@ -302,6 +304,44 @@ written whole or not at all, never through a planted link
 (`util::write_atomic`). The key is its owner's alone — 0600 on unix, a
 protected DACL on Windows — set as it is created.
 
+## The direct line
+
+One line between a computer and its home for everything the two say to each
+other, over iroh (`core/src/net/line.rs`, the only file that knows it): straight
+from one to the other where their networks allow it, else through the home's
+relay, which cannot read it. Its maker's servers are never used.
+
+**What goes over it.** The link, whole: its own TLS, keys and grants, so a line
+gives no right that the link does not. And santree's pipe to the session host.
+Updates never do: they come from the release feed.
+
+**When it is on.** The home (`src/controller/line.rs`) looks for the meeting
+server of `names/names.json` once a minute. The first answer turns its line on
+for good: after that a computer on the same network needs no server. Each
+approved computer asks over its link (`line`) and is told the home's signed
+address, its relay and a pass; it keeps them in `line.json`, so its next start
+calls by the line first, from anywhere. `[controller] line = false` in the
+home's `config.toml` keeps it off, and computers forget it when they next ask.
+
+**In which order** (`src/node/line.rs`). Direct, then the relay, then the way
+without a line: the address, or the tunnel. On that last way the computer calls
+again in the background, after 5 seconds and up to a minute apart, and the link
+moves over when the line is up. An agent or a home from before the line goes on
+as it was.
+
+**Who may speak.** `Registry::may_speak` alone, asked before the home reads
+anything a caller says and twice a second while its line is open. A computer
+taken out of the home is off within a second.
+
+**Off and back.** Each side says every 3 seconds that it is there. One that
+sleeps or loses its power is known to be off after about 10, and calls by itself
+when it is back. The computer's page says how its link goes: directly, through
+the relay, or to the address.
+
+A phone has no line: its library is built without it. `src/controller/line/tests.rs`
+runs a home and its computers as processes with a relay that misbehaves;
+`e2e-meet.sh` puts two computers behind real routers.
+
 ## A tunnel, away from home
 
 A Mac or a Linux machine under its own approval may ask the box for a
@@ -331,13 +371,6 @@ smoltcp on one thread — no utun device, no route — reaching one address,
 the box's, and dialling nothing else. Linux builds the same code, so its
 tests and `e2e-tunnel.sh` (against a real wg-easy) run there; Windows
 builds none of it.
-
-**Meeting by a code** (`core/src/meeting/`, format in its `SPEC.md`), **the
-direct line** (`core/src/net/line.rs`, the only file that knows iroh) and the
-server for both (`meet/`, run by `nix/modules/meeting`). Joining uses the first
-where that server is on. No computer uses the line yet: it is behind the feature
-`line`, off in every program that ships. `e2e-meet.sh` joins two computers behind separate
-routers, then moves bytes between them.
 
 ## The local socket
 

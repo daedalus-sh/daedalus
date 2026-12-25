@@ -9,8 +9,8 @@
 //!
 //! Why not rustls' ring provider: ring is C and assembly, built by a C
 //! compiler for each target, and the link must build without one on every
-//! OS — Windows has no C crypto library at all. (On macOS and Linux ring is
-//! in the tree anyway, for the WireGuard tunnel alone: tunnel/.) The suite
+//! OS. (ring is in the agent's tree anyway, for the WireGuard tunnel and the
+//! direct line's QUIC: tunnel/, net/line.rs.) The suite
 //! is the one ring's provider offers under the same name; the record layer
 //! below follows ring's provider line for line (nonce from the IV and
 //! sequence number, the TLS 1.3 additional data, the content type appended

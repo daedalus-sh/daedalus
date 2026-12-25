@@ -2,7 +2,7 @@
 //!
 //!   two prepare <dir> <server name>      a certificate, a home's key, the config
 //!   two invite  <dir> <server name>      shows the code in <dir>/code
-//!   two join    <dir> <server name> <direct|relay>   types it, then calls
+//!   two join    <dir> <server name> <direct|relay|moves>   types it, then calls
 
 use std::io::{Read, Write};
 use std::net::Shutdown;
@@ -187,6 +187,33 @@ fn join(dir: &Path, name: &str, path: &str) -> Result<()> {
     let line = me.line.dial(&to, Duration::from_secs(20))?;
     let mut call = line.open("bytes", Duration::from_secs(5))?;
     println!("connected in {:?}", started.elapsed());
+    if path == "moves" {
+        // One talk the whole time; the other side counts every byte of it.
+        let mut sent = 0u64;
+        for (says, how) in [
+            ("on relay", How::Relay),
+            ("then direct", How::Direct),
+            ("back on relay", How::Relay),
+        ] {
+            let since = Instant::now();
+            while line.how() != Some(how) {
+                let waited = since.elapsed();
+                ensure!(waited < Duration::from_secs(80), "never {says}");
+                call.write_all(&[7; 1024])?;
+                sent += 1024;
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            println!("{says}");
+            println!("after {:?}", since.elapsed());
+        }
+        call.shutdown(Shutdown::Write)?;
+        let mut back = [0; 8];
+        call.read_exact(&mut back)?;
+        ensure!(u64::from_be_bytes(back) == sent, "bytes lost");
+        println!("JOINER_OK moves");
+        me.line.close();
+        return Ok(());
+    }
     let how = Some(match path {
         "direct" => How::Direct,
         _ => How::Relay,
@@ -221,6 +248,6 @@ fn main() -> Result<()> {
         ["prepare", dir, name] => prepare(dir.as_ref(), name),
         ["invite", dir, name] => invite(dir.as_ref(), name),
         ["join", dir, name, path] => join(dir.as_ref(), name, path),
-        _ => anyhow::bail!("two prepare|invite|join <dir> <server name> [direct|relay]"),
+        _ => anyhow::bail!("two prepare|invite|join <dir> <server name> [direct|relay|moves]"),
     }
 }

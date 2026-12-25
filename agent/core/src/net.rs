@@ -10,6 +10,10 @@
 //! closed instead of quietly talking to whoever answers on the network. A
 //! tunnel config that could not be brought up (`Refused`) refuses every
 //! dial and says why.
+//!
+//! **The line** (line.rs) is not a dial: the agent tries it before the
+//! Dialer, with a tunnel or without one, and it reaches the holder of the
+//! pinned key or nobody.
 
 #[cfg(feature = "line")]
 pub mod line;

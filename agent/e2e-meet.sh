@@ -7,12 +7,14 @@
 #   hard   routers that give every connection a new port: it must stay on the
 #          relay, and work
 #   closed routers that drop all UDP: the same, over TCP alone
+#   moves  routers that drop UDP, then let it through, then drop it again: the
+#          same line goes from the relay to direct and back, and loses nothing
 #
 # Needs podman, and the network for the image and the crates. Prints E2E_OK.
 #
-# Usage: agent/e2e-meet.sh [easy|hard|closed ...]
+# Usage: agent/e2e-meet.sh [easy|hard|closed|moves ...]
 #   E2E_CARGO, E2E_TARGET: cargo's home and target folders to use again
-#   E2E_NET: the second number of the networks, 10.<it>.*, and the two after it
+#   E2E_NET: the second number of the networks, 10.<it>.*, and the three after it
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -22,7 +24,7 @@ first="${E2E_NET:-221}"
 image=localhost/e2e-meet
 name=meet.example.org
 mkdir -p "$cargo" "$target"
-[ $# -gt 0 ] || set -- easy hard closed
+[ $# -gt 0 ] || set -- easy hard closed moves
 
 podman build -q -t "$image" - >/dev/null <<'F'
 FROM docker.io/library/rust:1.95.0-bookworm
@@ -39,6 +41,7 @@ one() {
   local kind=$1 n=$2 path=relay
   local net="10.$n.0"
   [ "$kind" = easy ] && path=direct
+  [ "$kind" = moves ] && path=moves
   dir=$(mktemp -d "$target/run.XXXXXX")
   drop() {
     podman rm -f -t0 "$p"-{server,ra,rb,a,b} >/dev/null 2>&1 || :
@@ -58,14 +61,16 @@ one() {
   # nothing else, 15 ms away from the internet.
   local side i h how=masquerade udp=""
   [ "$kind" = hard ] && how="masquerade random,fully-random"
-  [ "$kind" = closed ] && udp="ip protocol udp drop;"
+  # `u` is empty, or holds the drop.
+  case "$kind" in closed | moves) udp="ip protocol udp drop;" ;; esac
   for side in a:1:11 b:2:12; do
     IFS=: read -r side i h <<<"$side"
     podman run -d --name "$p-r$side" --cap-add NET_ADMIN --sysctl net.ipv4.ip_forward=1 \
       --network "$p-net:ip=$net.$h" --network "$p-$side:ip=10.$n.$i.2" "$image" sh -ec "
         nft -f - <<N
         table ip r {
-          chain f { type filter hook forward priority 0; policy drop; $udp
+          chain u { $udp }
+          chain f { type filter hook forward priority 0; policy drop; jump u
             ct state established,related accept; ip saddr 10.$n.$i.0/24 accept; }
           chain i { type filter hook input priority 0; policy accept;
             ip saddr $net.0/24 ip protocol udp drop; }
@@ -89,6 +94,17 @@ N
   # The two really are apart: one's private address does not answer the other.
   if podman exec "$p-a" timeout 2 bash -c "echo >/dev/tcp/10.$n.2.5/1" 2>&1 | grep -q refused; then
     echo "$kind: the two networks are not apart"; return 1
+  fi
+  if [ "$kind" = moves ]; then
+    # The joiner says which way it goes, and waits for the next.
+    says() {
+      for _ in $(seq 900); do podman logs "$p-b" 2>&1 | grep -qx "$1" && return; sleep 0.1; done
+      echo "moves: never '$1'"
+    }
+    says "on relay"
+    for side in a b; do podman exec "$p-r$side" nft flush chain ip r u; done
+    says "then direct"
+    for side in a b; do podman exec "$p-r$side" nft add rule ip r u ip protocol udp drop; done
   fi
   local ok=0
   timeout 90 podman wait "$p-b" "$p-a" >/dev/null || :
