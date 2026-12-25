@@ -2,7 +2,7 @@
 # for two that no direct path joins (README.md beside this file). The program
 # is agent/meet, its wire format agent/core/src/meeting/SPEC.md.
 #
-# Off by default, and no computer uses it yet.
+# Off by default. Computers and phones join a home by a code where it is on.
 #
 # Open to the internet when `exposeRemotely` is on, with no sign-in: a caller
 # shows a pass signed by a home in `homes`, or knows a room. What holds it in:

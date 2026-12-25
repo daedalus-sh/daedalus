@@ -146,6 +146,8 @@ fn unix() -> i64 {
 
 impl Meetings {
     pub fn new(home: Home, server: Server) -> Self {
+        // What the server's list of homes takes (nix/modules/meeting).
+        tracing::info!(home = %home.id.public_key_hex(), server = %server.name, "meeting: this home's key");
         Self {
             home,
             server,

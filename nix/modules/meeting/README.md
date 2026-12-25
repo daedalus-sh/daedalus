@@ -20,6 +20,8 @@ fleet.modules.meeting = {
 
 - **Whom it serves.** The homes in `homes`, and nobody when that is empty. A
   home signs a pass for each of its computers; the server keeps no list of them.
+  Its key is in the control plane's log at every start ("meeting: this home's
+  key"); after that key is rotated, put the new one here.
 - **What it learns.** Network addresses, which home, when, how much. Never what
   is said, and no computer's name.
 - **Health** is `/healthz`. **Figures** go to Prometheus when the monitoring
