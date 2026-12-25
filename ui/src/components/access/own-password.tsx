@@ -5,6 +5,7 @@ import { ERROR_NOTE } from '../settings/shared'
 import { AskDialog, DialogCancel, DialogFoot } from '../settings/side-panel'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
+import { proven, useProof } from './proof'
 
 // A person's own password, changed with the one they have: a session left open on a shared screen
 // must not be enough. Their other sessions end; this one stays.
@@ -45,7 +46,7 @@ export function OwnPassword() {
 }
 
 function PasswordForm({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [password, setPassword] = useState('')
+  const proof = useProof({ className: 'w-full' })
   const [newPassword, setNewPassword] = useState('')
   const { run, busy, error } = useAction()
   return (
@@ -58,16 +59,13 @@ function PasswordForm({ onClose, onDone }: { onClose: () => void; onDone: () => 
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault()
-          run(() => post('password', { password, newPassword }), { invalidate: false, onDone })
+          run(() => proven(proof, (password) => post('password', { password, newPassword })), {
+            invalidate: false,
+            onDone,
+          })
         }}
       >
-        <TextField
-          label="Password now"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onValue={setPassword}
-        />
+        {proof.field}
         <TextField
           label="New password"
           type="password"
@@ -83,7 +81,7 @@ function PasswordForm({ onClose, onDone }: { onClose: () => void; onDone: () => 
         )}
         <DialogFoot>
           <DialogCancel />
-          <Button type="submit" disabled={busy || password === '' || newPassword === ''}>
+          <Button type="submit" disabled={busy || !proof.ready || newPassword === ''}>
             {busy ? 'Changing it' : 'Change it'}
           </Button>
         </DialogFoot>

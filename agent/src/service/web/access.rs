@@ -476,10 +476,10 @@ impl Gate {
         match (path, get, post) {
             ("session", true, _) => {
                 let me = self.principal(&parts.headers).await?;
-                Ok(reply(
-                    StatusCode::OK,
-                    &session(me.as_ref(), owner_exists().await?),
-                ))
+                let mut said = session(me.as_ref(), owner_exists().await?);
+                // Whether the page that signs in offers a passkey first.
+                said["passkeys"] = blocking(move || people.passkeys_any()).await?.into();
+                Ok(reply(StatusCode::OK, &said))
             }
             ("people", true, _) => {
                 let Some(me) = self.principal(&parts.headers).await? else {

@@ -38,6 +38,7 @@ export type {
   HealthAsk,
   HealthDays,
   Methods,
+  OwnHome,
   Playing,
   RunList,
   SessionAction,

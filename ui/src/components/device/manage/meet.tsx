@@ -12,11 +12,11 @@ import {
 import { osName } from '../../../lib/os-name'
 import { LEVEL_OPTIONS, type Level } from '../../../lib/phones'
 import { FIELD } from '../../access/frame'
+import { proven, useProof } from '../../access/proof'
 import { HAS_SESSION } from '../../in-browser'
 import { useNow, usePoll } from '../../poll'
 import { ERROR_NOTE, FIELD_LABEL } from '../../settings/shared'
 import { Button } from '../../ui/button'
-import { Input } from '../../ui/input'
 import { Picker } from '../../ui/picker'
 import { useAction } from '../../use-action'
 import { DevicePhoto } from '../photo'
@@ -194,13 +194,13 @@ export function Code({
 }
 
 function Whose({ id, them, set }: { id: string; them: Newcomer; set: Meets['set'] }) {
-  const ids = { level: useId(), password: useId() }
-  const [password, setPassword] = useState('')
+  const levelId = useId()
+  const proof = useProof({ autoFocus: true })
   const [level, setLevel] = useState<Level>('look')
   const { run, busy, error, what } = useAction()
-  const answer = (path: string, more: Record<string, string>) =>
-    run(() => post(path, { id, key: them.key, ...more }), {
-      what: path,
+  const refuse = () =>
+    run(() => post('meeting/refuse', { id, key: them.key }), {
+      what: 'meeting/refuse',
       invalidate: false,
       onDone: set,
     })
@@ -211,7 +211,18 @@ function Whose({ id, them, set }: { id: string; them: Newcomer; set: Meets['set'
         className="flex min-w-56 flex-1 flex-col items-start gap-4"
         onSubmit={(e) => {
           e.preventDefault()
-          answer('meeting/mine', them.phone ? { password, level } : { password })
+          run(
+            () =>
+              proven(proof, (password) =>
+                post('meeting/mine', {
+                  id,
+                  key: them.key,
+                  password,
+                  ...(them.phone ? { level } : {}),
+                }),
+              ),
+            { what: 'meeting/mine', invalidate: false, onDone: set },
+          )
         }}
       >
         <div>
@@ -224,11 +235,11 @@ function Whose({ id, them, set }: { id: string; them: Newcomer; set: Meets['set'
         <div className="flex flex-wrap gap-4">
           {them.phone && (
             <div className={FIELD}>
-              <label className={FIELD_LABEL} htmlFor={ids.level}>
+              <label className={FIELD_LABEL} htmlFor={levelId}>
                 What it can do
               </label>
               <Picker
-                id={ids.level}
+                id={levelId}
                 value={level}
                 options={LEVEL_OPTIONS}
                 onChange={(v) => setLevel(v as Level)}
@@ -236,31 +247,13 @@ function Whose({ id, them, set }: { id: string; them: Newcomer; set: Meets['set'
               />
             </div>
           )}
-          <div className={FIELD}>
-            <label className={FIELD_LABEL} htmlFor={ids.password}>
-              Your password
-            </label>
-            <Input
-              id={ids.password}
-              type="password"
-              value={password}
-              autoComplete="current-password"
-              autoFocus
-              className="h-9 w-64"
-              onChange={(e) => setPassword(e.target.value)}
-            />
-          </div>
+          {proof.field}
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={busy || password === ''}>
+          <Button type="submit" disabled={busy || !proof.ready}>
             {busy && what === 'meeting/mine' ? 'Adding it' : 'It is mine'}
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            disabled={busy}
-            onClick={() => answer('meeting/refuse', {})}
-          >
+          <Button type="button" variant="ghost" disabled={busy} onClick={refuse}>
             {busy && what === 'meeting/refuse' ? 'Turning it away' : 'I do not know it'}
           </Button>
         </div>

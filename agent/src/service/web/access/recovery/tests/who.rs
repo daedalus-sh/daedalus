@@ -20,7 +20,7 @@ struct House {
 }
 
 fn house(name: &str) -> House {
-    let mut f = fixture(name, HOST, ORIGIN);
+    let mut f = fixture(name, ORIGIN);
     let id = Identity::generate();
     let home = Arc::new(Home::open(&f.dir, Arc::new(Keys::fixed(&id).unwrap())));
     let registry = Registry::new(Arc::default(), Limits::default()).with_who(home.clone());

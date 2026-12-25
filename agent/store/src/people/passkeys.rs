@@ -46,6 +46,11 @@ pub(super) fn end_of(tx: &Transaction, person: i64) -> Result<()> {
 }
 
 impl Store {
+    /// Whether anybody signs in with one.
+    pub fn passkeys_any(&mut self) -> Result<bool> {
+        let tx = self.people_tx()?;
+        Ok(tx.query_row("SELECT EXISTS(SELECT 1 FROM passkeys)", [], |r| r.get(0))?)
+    }
     /// The passkey with this id, and whose it is.
     pub fn passkey(&mut self, id: &[u8]) -> Result<Option<Passkey>> {
         let tx = self.people_tx()?;

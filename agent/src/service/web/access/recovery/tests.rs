@@ -22,7 +22,7 @@ impl Drop for Fixture {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
-fn fixture(name: &str, host: &str, origin: &str) -> Fixture {
+fn fixture(name: &str, origin: &str) -> Fixture {
     let dir = std::env::temp_dir().join(format!("access-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("assets")).unwrap();
@@ -154,7 +154,7 @@ async fn makes_key(web: &Arc<Web>, cookie: &str) -> String {
 /// fresh browser comes back with the key alone.
 #[tokio::test]
 async fn the_key_restores_the_owner_once() {
-    let f = fixture("rec-key", HOST, ORIGIN);
+    let f = fixture("rec-key", ORIGIN);
     let web = &f.web;
     let (lost, key) = first_owner(&f).await;
     assert_eq!(key.len(), 47);
@@ -301,7 +301,7 @@ async fn the_key_restores_the_owner_once() {
 /// owner restored once with a key in place of the lost one.
 #[tokio::test]
 async fn the_console_code_restores_the_owner_once() {
-    let f = fixture("rec-console", HOST, ORIGIN);
+    let f = fixture("rec-console", ORIGIN);
     let web = &f.web;
     let request = f.dir.join("console-request");
     // SAFETY of the test: the only test that reads this variable.

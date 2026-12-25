@@ -287,6 +287,8 @@ impl ControllerDoors {
             shared
                 .front
                 .home(daedalus_names::HOME, daedalus_names::PRODUCT, &socket);
+            super::web::own_home::provide(shared);
+            crate::controller::home::apps::keep(shared, &shared.stop)?;
         }
         // A healthy page alone cannot acknowledge a new controller.
         // Invocation identity prevents reusing an earlier process's receipt.

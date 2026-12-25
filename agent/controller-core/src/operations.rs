@@ -39,6 +39,7 @@ mod apps;
 mod builds;
 mod claude;
 mod health;
+mod home;
 mod machines;
 mod modules;
 mod parts;
@@ -60,6 +61,7 @@ const DOMAINS: &[&[Action]] = &[
     builds::ACTIONS,
     claude::ACTIONS,
     health::ACTIONS,
+    home::ACTIONS,
     machines::ACTIONS,
     modules::ACTIONS,
     parts::ACTIONS,

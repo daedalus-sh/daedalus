@@ -53,6 +53,17 @@ export function GateLinks({ children }: { children: ReactNode }) {
   )
 }
 
+/** Another way to do the same, under the button. */
+export const OtherWay = ({ onClick, children }: { onClick: () => void; children: string }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    className="mx-auto cursor-pointer border-0 bg-transparent py-2 text-ui text-muted-foreground underline decoration-faint underline-offset-[3px] hover:text-foreground"
+  >
+    {children}
+  </button>
+)
+
 /** Why the last press did not work. */
 export function GateError({ children }: { children: string | null }) {
   if (children === null) return null

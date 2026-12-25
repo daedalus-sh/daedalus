@@ -34,6 +34,8 @@ nonisolated enum PageAction {
         "communications.matrix_report",
         "deploy.trigger",
         "engine.update",
+        "home.add_app",
+        "home.own",
         "host.request_reboot",
         "image.update",
         "integrations.forget",

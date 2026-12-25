@@ -24,6 +24,7 @@ fn main() {
         "uninstall" => uninstall(rest),
         "join" => join(rest),
         "code" => code(rest),
+        "home" => home(rest),
         "pair" => pair(rest),
         "tunnel" => tunnel(rest),
         "run" => run_as_service(),
@@ -113,6 +114,7 @@ fn print_help() {
          install [--key FINGERPRINT] [--at HOST:PORT]\n                       register and start the service and the tray (administrator);\n                       with --key it is paired at once, without it it runs unpaired\n                       (macOS: from inside Daedalus Agent.app, which it puts in place;\n                       [--installer-uid UID] is the app's own, [--replace-operator]\n                       lets another user become the one it serves)\n  \
          join CODE            join the home that shows this code (administrator): it says whose\n                       home it is, and asks before it trusts it\n  \
          code                 show your home's code, for another computer or a phone to join by\n  \
+         home [start]         the page of the home this computer keeps itself; start: it keeps one from now on\n  \
          pair --key FINGERPRINT [--at HOST:PORT]\n                       trust the home with that key (administrator), written\n                       to config.toml; the running service connects to it at once;\n                       --at where it is (else DNS). pair --check: exit 0 if paired\n                       it prints six digits: an owner compares and approves them\n  \
          tunnel               (macOS, Linux) once approved: a tunnel of its own to your home,\n                       to reach it away from home\n  \
          uninstall [--app]    stop and remove the service and the tray (administrator);\n                       macOS --app: log out, and remove the app too (the data stays)\n  \
@@ -521,6 +523,35 @@ fn code(args: &[String]) -> Result<()> {
          sudo daedalus-agent join {code}\n(Windows: without sudo, in an administrator \
          PowerShell)\n\nIt works once, for {left} more minutes. Then open Daedalus, Computers › \
          Add and manage, and say whose computer it is."
+    );
+    Ok(())
+}
+
+/// `home`: the page of the home this computer keeps; `home start`: it keeps
+/// one from now on. The window's "Start here", for a computer without one.
+fn home(args: &[String]) -> Result<()> {
+    use daedalus_agent::core::home::HomeDoor;
+    use daedalus_agent::ipc::local::call;
+    match args.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+        [] => {}
+        ["start"] => {
+            role().allow_install("home start")?;
+            call::<()>(&LocalRequest::HomeStart)?;
+        }
+        _ => bail!("usage: daedalus-agent home [start]"),
+    }
+    // It starts over as a home first, which takes some seconds.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    let door = loop {
+        match call::<HomeDoor>(&LocalRequest::HomeDoor) {
+            Ok(door) => break door,
+            Err(e) if args.is_empty() || std::time::Instant::now() > until => return Err(e.into()),
+            Err(_) => std::thread::sleep(std::time::Duration::from_millis(500)),
+        }
+    };
+    println!(
+        "Open this in a browser on this computer, as the person who installed Daedalus:\n\n  {}\n",
+        door.url
     );
     Ok(())
 }

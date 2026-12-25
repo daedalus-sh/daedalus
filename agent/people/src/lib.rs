@@ -289,6 +289,11 @@ impl People {
         self.access(false, |s| s.people_owner_exists())
     }
 
+    /// Whether anybody here signs in with a passkey, for the page that offers it.
+    pub fn passkeys_any(&self) -> Result<bool> {
+        self.access(false, |s| s.passkeys_any())
+    }
+
     /// The host's half of the first-owner ceremony: a fresh code, shown
     /// once to whoever ran it. None once the site has an owner.
     pub fn mint_setup_code(&self, now: i64) -> Result<Option<String>> {

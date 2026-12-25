@@ -24,7 +24,7 @@ impl Drop for Fixture {
         let _ = std::fs::remove_dir_all(&self.dir);
     }
 }
-pub(super) fn fixture(name: &str, host: &str, origin: &str) -> Fixture {
+pub(super) fn fixture(name: &str, origin: &str) -> Fixture {
     let dir = std::env::temp_dir().join(format!("access-{name}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(dir.join("assets")).unwrap();
@@ -155,7 +155,7 @@ fn plain_http_is_for_loopback_only() {
 /// The pages are the app's; the endpoints under them are the door's.
 #[tokio::test]
 async fn the_pages_are_the_app_s() {
-    let f = fixture("pages", HOST, ORIGIN);
+    let f = fixture("pages", ORIGIN);
     for page in [
         "/access",
         "/access/sign-in",
@@ -176,7 +176,7 @@ async fn the_pages_are_the_app_s() {
 /// and a password sign-in: no Pocket ID, no paired device.
 #[tokio::test]
 async fn fresh_browser_first_owner_and_sign_in() {
-    let f = fixture("fresh", HOST, ORIGIN);
+    let f = fixture("fresh", ORIGIN);
     let web = &f.web;
     let empty = session(web, HOST, None).await;
     assert_eq!(empty["signedIn"], false);
@@ -275,7 +275,7 @@ async fn fresh_browser_first_owner_and_sign_in() {
 /// is read.
 #[tokio::test]
 async fn forms_are_same_origin_only() {
-    let f = fixture("csrf", HOST, ORIGIN);
+    let f = fixture("csrf", ORIGIN);
     let b = json!({"username": "ana", "password": PW}).to_string();
     for (origin, site, ctype, status) in [
         (
@@ -359,7 +359,7 @@ fn gate(web: &Arc<Web>) -> &Gate {
 /// "signed out"; the first request after it is back finds it.
 #[tokio::test]
 async fn an_absent_store_is_503_and_is_found_again() {
-    let mut f = fixture("absent", HOST, ORIGIN);
+    let mut f = fixture("absent", ORIGIN);
     let (away, late) = (f.dir.join("away"), f.dir.join("late"));
     std::fs::create_dir(&away).unwrap();
     let people = People::open(&away.join("core.sqlite")).unwrap();
@@ -384,7 +384,7 @@ async fn an_absent_store_is_503_and_is_found_again() {
 
 #[tokio::test]
 async fn failures_slow_one_name_down() {
-    let f = fixture("slow", HOST, ORIGIN);
+    let f = fixture("slow", ORIGIN);
     let bad = json!({"username": "ana", "password": "not the password"});
     for _ in 0..FREE_FAILURES {
         assert_eq!(
@@ -423,7 +423,7 @@ async fn failures_slow_one_name_down() {
 async fn ownership_never_from_localhost_or_a_foreign_cookie() {
     let host = "localhost:8443";
     let origin = "http://localhost:8443";
-    let f = fixture("local", host, origin);
+    let f = fixture("local", origin);
     let web = &f.web;
     let node = "__Secure-authjs.session-token=sealed; daedalus_local=sealed";
     let forged = [
@@ -476,7 +476,7 @@ async fn ownership_never_from_localhost_or_a_foreign_cookie() {
 /// ended, the last owner kept, and nothing for anyone but an owner.
 #[tokio::test]
 async fn owners_manage_people() {
-    let f = fixture("people", HOST, ORIGIN);
+    let f = fixture("people", ORIGIN);
     let web = &f.web;
     let code = f.people.mint_setup_code(now()).unwrap().unwrap();
     let (token, _) = f.people.setup(&code, "ana", PW, now()).unwrap().unwrap();
@@ -626,7 +626,7 @@ async fn owners_manage_people() {
 /// Switching a person off and on is an owner's; a password is everyone's own.
 #[tokio::test]
 async fn switched_off_and_on_and_ones_own_password() {
-    let f = fixture("disable", HOST, ORIGIN);
+    let f = fixture("disable", ORIGIN);
     let web = &f.web;
     let code = f.people.mint_setup_code(now()).unwrap().unwrap();
     let (token, ana_is) = f.people.setup(&code, "ana", PW, now()).unwrap().unwrap();
@@ -688,7 +688,7 @@ async fn switched_off_and_on_and_ones_own_password() {
 /// that moment.
 #[tokio::test]
 async fn operations_follow_the_role_now() {
-    let mut f = fixture("roles", HOST, ORIGIN);
+    let mut f = fixture("roles", ORIGIN);
     // The same open page asks again after the owner reduces its reader's role.
     let live = Arc::get_mut(&mut f.web).unwrap();
     let export = f.dir.join("export");
@@ -808,7 +808,7 @@ async fn operations_follow_the_role_now() {
 /// the phone API and the retired joins are answered here.
 #[tokio::test]
 async fn our_session_decides_everything() {
-    let f = fixture("only", HOST, ORIGIN);
+    let f = fixture("only", ORIGIN);
     let web = &f.web;
     let code = f.people.mint_setup_code(now()).unwrap().unwrap();
     let (ana_token, ana) = f.people.setup(&code, "ana", PW, now()).unwrap().unwrap();
@@ -992,7 +992,7 @@ async fn our_session_decides_everything() {
 /// operation is served here.
 #[tokio::test]
 async fn the_login_page_read_is_anyone_s() {
-    let f = fixture("login-shell", HOST, ORIGIN);
+    let f = fixture("login-shell", ORIGIN);
     let web = &f.web;
     let code = f.people.mint_setup_code(now()).unwrap().unwrap();
     let (ana_token, _) = f.people.setup(&code, "ana", PW, now()).unwrap().unwrap();
@@ -1026,7 +1026,7 @@ fn the_app_s_sign_in_doors_are_retired() {
 #[tokio::test]
 async fn approving_a_machine_asks_the_owner_s_password() {
     const PATH: &str = "/access/api/machine/approve";
-    let f = fixture("machine", HOST, ORIGIN);
+    let f = fixture("machine", ORIGIN);
     let web = &f.web;
     let code = f.people.mint_setup_code(now()).unwrap().unwrap();
     let setup = json!({"code": code, "username": "ana", "password": PW});

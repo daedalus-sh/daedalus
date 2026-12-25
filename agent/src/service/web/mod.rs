@@ -25,6 +25,7 @@ mod mcp;
 mod module_page;
 pub(super) mod nodes;
 mod operations;
+pub(super) mod own_home;
 mod parts;
 mod phone;
 pub(crate) mod playing;

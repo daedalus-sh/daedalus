@@ -58,6 +58,9 @@ pub(super) async fn bootstrap(
         // Whose answers these are: an app drops what it kept when this changes.
         value["as"] = format!("{} {:?}", device.person, device.caller).into();
     }
+    if super::own_home::here() {
+        value["ownHome"] = true.into();
+    }
     if !by_reader {
         value["signedIn"] = (!matches!(caller, Caller::Stranger)).into();
     }

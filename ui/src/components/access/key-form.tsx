@@ -5,6 +5,7 @@ import { ERROR_NOTE } from '../settings/shared'
 import { AskDialog, DialogCancel, DialogFoot } from '../settings/side-panel'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
+import { proven, useProof } from './proof'
 import { ShownOnce } from './shown-once'
 
 // Everything an owner does with their recovery key. Each asks for the password again: a session
@@ -72,7 +73,7 @@ export function KeyDialog({
 }) {
   const [shown, setShown] = useState<string | null>(null)
   const [key, setKey] = useState('')
-  const [password, setPassword] = useState('')
+  const proof = useProof({ className: 'w-full' })
   const { run, busy, error } = useAction()
   const a = ASKS[ask]
   if (shown !== null)
@@ -87,17 +88,20 @@ export function KeyDialog({
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault()
-          run(() => post(a.path, a.typed ? { password, key } : { password }), {
-            invalidate: false,
-            onDone: (v) => {
-              const next = recoveryKeyOf(v)
-              setPassword('')
-              setKey('')
-              onDone()
-              if (next === null) onClose()
-              else setShown(next)
+          run(
+            () =>
+              proven(proof, (password) => post(a.path, a.typed ? { password, key } : { password })),
+            {
+              invalidate: false,
+              onDone: (v) => {
+                const next = recoveryKeyOf(v)
+                setKey('')
+                onDone()
+                if (next === null) onClose()
+                else setShown(next)
+              },
             },
-          })
+          )
         }}
       >
         {a.typed && (
@@ -109,13 +113,7 @@ export function KeyDialog({
             onValue={setKey}
           />
         )}
-        <TextField
-          label="Your password"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onValue={setPassword}
-        />
+        {proof.field}
         {error !== null && (
           <p role="alert" className={ERROR_NOTE}>
             {error}
@@ -126,7 +124,7 @@ export function KeyDialog({
           <Button
             type="submit"
             variant={ask === 'revoke' ? 'destructive' : 'default'}
-            disabled={busy || password === '' || (a.typed && key === '')}
+            disabled={busy || !proof.ready || (a.typed && key === '')}
           >
             {busy ? a.going : a.go}
           </Button>

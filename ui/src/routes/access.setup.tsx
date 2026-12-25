@@ -5,6 +5,7 @@ import {
   GateError,
   GateLinks,
   Off,
+  OtherWay,
   Shell,
   useSession,
   Waiting,
@@ -14,9 +15,11 @@ import { TextField } from '../components/settings/parts'
 import { Button } from '../components/ui/button'
 import { useAction } from '../components/use-action'
 import { homeOf, post } from '../lib/browser-sign-in'
+import { makePasskey, TAKES_PASSKEYS } from '../lib/passkey'
 
-// The first owner. The proof is a code made on the server (`daedalus-access-setup`), never this
-// browser's address or another sign-in: whoever can run it there may own the home.
+// The first owner. The proof is a code made on the home computer, by its window or by
+// `daedalus-access-setup`, never this browser's address or another sign-in: whoever can make one
+// there may own the home.
 
 export const Route = createFileRoute('/access/setup')({ component: SetupPage })
 
@@ -52,17 +55,42 @@ function SetupPage() {
   )
 }
 
+type Way = 'passkey' | 'password'
+
+/** What a sign-in takes for a name: "Ana María" is `ana-maria`. */
+export const userNameOf = (name: string): string =>
+  name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '-')
+    .replace(/^[^a-z0-9]+|-+$/g, '')
+    .slice(0, 32)
+
+/** The code, when the home's own window or its command opened this page: after the `#`. */
+const given = () => (typeof window === 'undefined' ? '' : window.location.hash.slice(1))
+
 function SetupForm() {
-  const [code, setCode] = useState('')
-  const [username, setUsername] = useState('')
+  const [sent] = useState(given)
+  const [code, setCode] = useState(sent)
+  const [name, setName] = useState('')
   const [password, setPassword] = useState('')
+  const [way, setWay] = useState<Way>(TAKES_PASSKEYS ? 'passkey' : 'password')
   const { run, busy, error } = useAction()
+  const username = userNameOf(name)
+  const make = async () => {
+    if (way === 'password') return post('setup', { code, username, password })
+    const passkey = await makePasskey(username, { code })
+    if (typeof passkey === 'string') return post('setup', { code, username, passkey })
+    if (passkey.error === 'cannot') setWay('password')
+    return passkey
+  }
   return (
     <form
       className="flex flex-col gap-4"
       onSubmit={(e) => {
         e.preventDefault()
-        run(() => post('setup', { code, username, password }), {
+        run(make, {
           invalidate: false,
           onDone: (v) => {
             setPassword('')
@@ -72,38 +100,65 @@ function SetupForm() {
       }}
     >
       <TextField
-        label="User name"
+        label="Your name"
         autoComplete="username"
-        autoCapitalize="none"
-        value={username}
-        onValue={setUsername}
+        autoFocus
+        hint={
+          name === '' || username === name
+            ? undefined
+            : username.length < 2
+              ? 'Use two letters or more, from a to z.'
+              : `You sign in as ${username}.`
+        }
+        value={name}
+        onValue={setName}
       />
-      <TextField
-        label="Password"
-        type="password"
-        autoComplete="new-password"
-        hint={PASSWORD_HINT}
-        value={password}
-        onValue={setPassword}
-      />
-      <TextField
-        label="The code from your home"
-        autoComplete="off"
-        className="font-mono"
-        hint="It works once, for ten minutes. On the home computer, run"
-        value={code}
-        onValue={setCode}
-      />
-      <Shell>sudo daedalus-access-setup</Shell>
+      {way === 'password' && (
+        <TextField
+          label="Password"
+          type="password"
+          autoComplete="new-password"
+          hint={PASSWORD_HINT}
+          value={password}
+          onValue={setPassword}
+        />
+      )}
+      {sent === '' && (
+        <>
+          <TextField
+            label="The code from your home"
+            autoComplete="off"
+            className="font-mono"
+            hint="It works once, for ten minutes. On the home computer, run"
+            value={code}
+            onValue={setCode}
+          />
+          <Shell>sudo daedalus-access-setup</Shell>
+        </>
+      )}
       <GateError>{error}</GateError>
       <Button
         type="submit"
         size="lg"
         className="mt-2 w-full"
-        disabled={busy || code === '' || username === '' || password === ''}
+        disabled={
+          busy || code === '' || username.length < 2 || (way === 'password' && password === '')
+        }
       >
-        {busy ? 'Checking' : 'Become the owner'}
+        {busy ? 'One moment' : way === 'passkey' ? 'Continue with a passkey' : 'Continue'}
       </Button>
+      {way === 'passkey' ? (
+        <>
+          <p className="m-0 text-pretty text-note text-muted-foreground">
+            A passkey opens your home with your finger, your face or this computer’s own password.
+          </p>
+          <OtherWay onClick={() => setWay('password')}>Use a password instead</OtherWay>
+        </>
+      ) : (
+        TAKES_PASSKEYS && (
+          <OtherWay onClick={() => setWay('passkey')}>Use a passkey instead</OtherWay>
+        )
+      )}
     </form>
   )
 }

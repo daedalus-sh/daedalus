@@ -26,7 +26,8 @@ export type Limits = { maxSeconds: number; idleSeconds: number }
 export type Session =
   /** `reason` when the door is on and cannot answer now. */
   | { state: 'off'; reason?: string }
-  | { state: 'signed-out'; ownerExists: boolean; limits: Limits }
+  /** `passkeys`: somebody signs in with one here. */
+  | { state: 'signed-out'; ownerExists: boolean; passkeys: boolean; limits: Limits }
   | {
       state: 'signed-in'
       username: string
@@ -76,7 +77,13 @@ const limitsOf = (v: unknown): Limits =>
 export function readSession(v: unknown): Session {
   if (!isRecord(v) || typeof v.signedIn !== 'boolean') return { state: 'off' }
   const limits = limitsOf(v.limits)
-  if (!v.signedIn) return { state: 'signed-out', ownerExists: v.ownerExists === true, limits }
+  if (!v.signedIn)
+    return {
+      state: 'signed-out',
+      ownerExists: v.ownerExists === true,
+      passkeys: v.passkeys === true,
+      limits,
+    }
   if (
     typeof v.username !== 'string' ||
     !isRole(v.role) ||

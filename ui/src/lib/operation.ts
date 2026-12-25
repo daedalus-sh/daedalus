@@ -43,6 +43,8 @@ type Session = {
   allowed: ReadonlySet<string>
   /** Everything this server has, said to an app: its screens may be newer. */
   offers: ReadonlySet<string> | null
+  /** One computer keeps this home by itself: it has one page (routes/start.tsx). */
+  ownHome: boolean
   /** What all of it was read from, to tell a change. */
   said: string
 }
@@ -82,8 +84,10 @@ function toSession(info: unknown): Session {
   if (typeof revision !== 'string' || !revision || !allowed) throw new ControllerError('invalid')
   const offers = names(field(info, 'offers'))
   const said = JSON.stringify([revision, [...allowed], offers && [...offers], field(info, 'as')])
-  return { revision, allowed, offers, said }
+  return { revision, allowed, offers, ownHome: field(info, 'ownHome') === true, said }
 }
+
+export const isOwnHome = (): boolean => session?.ownHome === true
 
 /** Ask who may do what, and begin anew with the answer. */
 export async function bootstrap(within = timeout) {

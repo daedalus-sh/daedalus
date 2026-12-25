@@ -56,6 +56,8 @@ export type Ask =
   /** One of its apps is open to the home network, or not. */
   | { do: 'app_network'; app: string; on: boolean }
   | { do: 'open_url'; url: string }
+  /** This computer keeps a home of its own from now on; its page, in the browser. */
+  | { do: 'start_home' | 'open_home' }
   /** The server's page that lets this app in, in the browser, which sends its link back. */
   | { do: 'let_in'; tunnel: boolean }
   /** Whether the home its code led to is theirs. */

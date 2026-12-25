@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { Gate, GateError, GateLinks, Off, useSession, Waiting } from '../components/access/frame'
 import { OwnPassword } from '../components/access/own-password'
+import { Passkeys } from '../components/access/passkeys'
 import { RecoveryRows } from '../components/access/recovery'
 import { SessionNote } from '../components/access/session-note'
 import { SettingRow } from '../components/settings/parts'
@@ -35,6 +36,7 @@ function AccountPage() {
         <a href="/">Open Daedalus</a>
       </Button>
       <div className="mt-6 text-left">
+        <Passkeys username={me.username} />
         <OwnPassword />
         {me.role === 'owner' && <RecoveryRows />}
         <SettingRow
