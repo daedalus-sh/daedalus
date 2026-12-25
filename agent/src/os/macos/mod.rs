@@ -10,6 +10,8 @@
 //!   it is staged, sealed and checked before it replaces the one there;
 //! - `launchd`: `install`, `uninstall`, `run` and the menu bar app's
 //!   kickstart — the `svc` surface;
+//! - `linux`: the small Linux apps run in, and the program that runs it;
+//! - `containers`: podman, which is in that Linux;
 //! - `jobs`: Claude's server and resumed sessions as launchd jobs of the
 //!   user's gui domain;
 //! - `telemetry`: the collector and its tiers.
@@ -18,12 +20,12 @@
 //! login; unix.rs has what Linux shares.
 
 pub mod bundle;
-#[path = "../containers_none.rs"]
 pub mod containers;
 mod facts;
 pub mod jobs;
 pub mod launchd;
 pub mod lemonade;
+mod linux;
 mod net;
 mod power;
 pub mod runner;

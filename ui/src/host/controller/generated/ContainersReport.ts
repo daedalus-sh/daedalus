@@ -13,4 +13,8 @@ problem: string | null,
 /**
  * What it does right now.
  */
-doing: string | null, apps: Array<ContainerApp>, can_undo: boolean, last: ContainersLast | null, };
+doing: string | null, 
+/**
+ * What to know of apps on this computer, a sentence each.
+ */
+notes: Array<string>, apps: Array<ContainerApp>, can_undo: boolean, last: ContainersLast | null, };

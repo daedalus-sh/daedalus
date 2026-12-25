@@ -1,6 +1,7 @@
 //! Apps in containers on a machine that has only the agent (Daedalus 1.0
 //! wave 9.1): the plan NixOS builds from (plan/src/document.rs), carried out with
-//! rootless podman. Linux only (`os::containers`).
+//! rootless podman. On Linux in the machine itself, on a Mac in a small Linux
+//! the agent brings (`os::containers`, os/macos/containers.rs).
 //!
 //! **Off until someone at this machine turns it on**, on its own page or with
 //! `daedalus-agent containers on`: `apps` in the machine's `allow`
@@ -53,14 +54,24 @@ use serde::{Deserialize, Serialize};
 
 use crate::core::shared::Shared;
 use crate::os::containers as os;
-use crate::util::{write_atomic, Access, LockExt, Shutdown};
+use crate::util::{mint_id, write_atomic, Access, LockExt, Shutdown};
 
+#[cfg(unix)]
+pub mod calls;
 mod render;
 mod runner;
 mod state;
 
+pub use render::PORTS;
 pub use runner::{Containers, Look, Machine, Ready};
 pub use state::{ContainersLast, State};
+
+/// The Daedalus folder, on the Linux that has the apps.
+pub const BASE: &str = "/var/lib/daedalus-apps";
+/// The plan's files.
+pub const FILES: &str = "/var/lib/daedalus-apps/files";
+/// Those that have a secret in them: memory, not a disk.
+pub const PRIVATE: &str = "/run/daedalus-agent-containers/files";
 
 const POLL: Duration = Duration::from_secs(1);
 /// How often what should run is looked at, and what does not is started.
@@ -68,7 +79,7 @@ const KEEP: Duration = Duration::from_secs(60);
 /// The same while something is not well.
 const AGAIN: Duration = Duration::from_secs(5);
 
-fn dir() -> PathBuf {
+pub fn dir() -> PathBuf {
     crate::core::paths::data_dir().join("containers")
 }
 
@@ -106,6 +117,19 @@ fn said_on() -> Option<SystemTime> {
     said.ok()
 }
 
+/// It was said that what the apps kept goes too, once they are off.
+fn remove_file() -> PathBuf {
+    dir().join("remove")
+}
+
+/// Off, and nothing kept: written down first, so that it is finished whatever
+/// happens to the agent.
+pub fn remove() -> std::io::Result<()> {
+    std::fs::create_dir_all(dir())?;
+    write_atomic(&remove_file(), b"", Access::Private)?;
+    switch(false)
+}
+
 /// The Controller it was said to is gone (pair.rs, enroll.rs).
 pub fn forget() {
     if let Err(e) = switch(false) {
@@ -115,7 +139,7 @@ pub fn forget() {
 
 // ── the files ─────────────────────────────────────────────────────────────
 
-fn load(dir: &Path) -> Result<State, String> {
+pub fn load(dir: &Path) -> Result<State, String> {
     match std::fs::read(dir.join("state.json")) {
         Ok(b) => serde_json::from_slice(&b).map_err(|e| {
             format!("the record of what runs here cannot be read, so nothing is touched: {e}")
@@ -229,6 +253,27 @@ fn note_made_at(dir: &Path, app: &str, name: &str) -> Result<(), String> {
     write_atomic(&note, format!("{when}\n").as_bytes(), Access::Private).map_err(|e| e.to_string())
 }
 
+/// Make a secret's value and keep it.
+pub fn mint_secret(app: &str, name: &str, variable: &str) -> Result<(), String> {
+    let value: String = (0..4).map(|_| mint_id()).collect();
+    put_secret(app, name, &format!("{variable}={value}\n"))
+}
+
+/// A GET of `http://HOST PATH` came back under 500.
+pub fn answers(host: &str, path: &str) -> bool {
+    let asked = ureq::AgentBuilder::new()
+        .timeout(Duration::from_secs(5))
+        .redirects(0)
+        .build()
+        .get(&format!("http://{host}{path}"))
+        .call();
+    match asked {
+        Ok(_) => true,
+        Err(ureq::Error::Status(code, _)) => code < 500,
+        Err(_) => false,
+    }
+}
+
 // ── the hub ───────────────────────────────────────────────────────────────
 
 /// What may be asked of the runner. One at a time.
@@ -259,6 +304,9 @@ pub struct ContainersReport {
     pub problem: Option<String>,
     /// What it does right now.
     pub doing: Option<String>,
+    /// What to know of apps on this computer, a sentence each.
+    #[serde(default)]
+    pub notes: Vec<String>,
     pub apps: Vec<ContainerApp>,
     pub can_undo: bool,
     pub last: Option<ContainersLast>,
@@ -374,6 +422,7 @@ fn report<M: Machine>(r: &mut Containers<M>, problem: Option<String>) -> Contain
     let mut out = ContainersReport {
         on: true,
         problem,
+        notes: os::notes(),
         can_undo: r.state.previous.is_some(),
         last: r.state.last.clone(),
         ..Default::default()
@@ -446,7 +495,10 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
         let since = said_on();
         let on = since.is_some();
         let mut problem = None;
-        if was_on != Some(since) || Instant::now() >= due {
+        if on && r.m.restarted() {
+            due = Instant::now();
+        }
+        if was_on != Some(since) || Instant::now() >= due || remove_file().exists() {
             due = Instant::now() + KEEP;
             if on {
                 if was_on != Some(since) {
@@ -459,7 +511,7 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
                     due = Instant::now() + AGAIN;
                 }
                 hub.publish(now);
-            } else if was_on != Some(None) {
+            } else if was_on != Some(None) || remove_file().exists() {
                 hub.begin(on, "Removing the apps");
                 problem = leave(&mut r).err();
                 // Not all gone: tried again.
@@ -481,8 +533,8 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
         }
         if on {
             if let Some((id, ask)) = hub.take() {
-                answer(hub, &mut r, id, ask);
-                due = Instant::now() + KEEP;
+                let settled = answer(hub, &mut r, id, ask);
+                due = Instant::now() + if settled { KEEP } else { Duration::ZERO };
             }
         }
         if stop.wait(POLL) {
@@ -493,6 +545,9 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
 
 /// The machine able, an interrupted plan taken back, the current one up.
 fn up(r: &mut Containers<os::Podman>) -> Result<(), String> {
+    if r.idle() && r.m.resting()? {
+        return Ok(());
+    }
     able(r)?;
     r.keep()
 }
@@ -516,11 +571,32 @@ fn able(r: &mut Containers<os::Podman>) -> Result<(), String> {
     Ok(())
 }
 
-/// Everything that was made here gone, but folders and secrets.
+/// Everything that was made here gone, but folders and secrets, unless those
+/// were said to go too.
 fn leave(r: &mut Containers<os::Podman>) -> Result<(), String> {
     r.m.leave();
+    if remove_file().exists() {
+        r.m.remove()?;
+        r.forget();
+        forget_all(&dir()).map_err(|e| format!("not all was removed: {e}"))?;
+        tracing::info!("containers: everything of the apps was removed");
+        return Ok(());
+    }
     r.off()?;
     r.m.rest()
+}
+
+/// The secrets, the places and the record; the word that they go, last.
+fn forget_all(dir: &Path) -> std::io::Result<()> {
+    for e in std::fs::read_dir(dir)? {
+        let e = e?;
+        match e.file_name().to_str() {
+            Some("remove") => {}
+            _ if e.file_type()?.is_dir() => std::fs::remove_dir_all(e.path())?,
+            _ => std::fs::remove_file(e.path())?,
+        }
+    }
+    std::fs::remove_dir_all(dir)
 }
 
 fn remember<M: Machine>(r: &mut Containers<M>, last: ContainersLast) {
@@ -530,7 +606,9 @@ fn remember<M: Machine>(r: &mut Containers<M>, last: ContainersLast) {
     }
 }
 
-fn answer(hub: &ContainersHub, r: &mut Containers<os::Podman>, id: u32, ask: Ask) {
+/// Do what was asked. False when the loop should look at once: something is
+/// not up (a check may have brought another Linux), or nothing is to run now.
+fn answer(hub: &ContainersHub, r: &mut Containers<os::Podman>, id: u32, ask: Ask) -> bool {
     let (doing, done) = match &ask {
         Ask::Check(_) => ("Checking", "This computer can run it."),
         Ask::Apply(_) => ("Starting", "It runs."),
@@ -571,9 +649,13 @@ fn answer(hub: &ContainersHub, r: &mut Containers<os::Podman>, id: u32, ask: Ask
         },
     };
     remember(r, last);
-    if switched_on() {
-        hub.publish(report(r, None));
+    if !switched_on() {
+        return false;
     }
+    let now = report(r, None);
+    let settled = now.well() && !r.idle();
+    hub.publish(now);
+    settled
 }
 
 /// The agent leaves this machine (`uninstall`, its service stopped): as when

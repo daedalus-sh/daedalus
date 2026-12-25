@@ -23,7 +23,7 @@ use daedalus_plan::document::{
     App, Checked, Filled, Folder, Need, Observed, Plan, Probe, Runner, Source,
 };
 use daedalus_plan::places::{self, Found, Place, Places};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
@@ -38,7 +38,7 @@ const LOOK: Duration = Duration::from_secs(3);
 const RESTARTS: u32 = 3;
 
 /// What the machine offers once it can run containers at all.
-#[derive(Clone, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Ready {
     /// As images name it: `amd64`, `arm64`.
     pub architecture: String,
@@ -46,7 +46,7 @@ pub struct Ready {
     pub controllers: Vec<String>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Look {
     Nothing,
     Folder,
@@ -76,10 +76,22 @@ pub trait Machine {
     fn save_places(&mut self, places: &Places) -> Result<(), String>;
     /// The ID of the disk `path` is on: of the nearest folder there is.
     fn disk(&mut self, path: &str) -> Option<String>;
+    /// Why a folder at `path` may not be given to an app here, if so.
+    fn off_limits(&self, _path: &str) -> Option<String> {
+        None
+    }
     /// What is at `path`, no symlink followed.
     fn look(&mut self, path: &str) -> Look;
     /// The machine's ID for one inside a container.
-    fn host_id(&self, inside: u32) -> Result<u32, String>;
+    fn host_id(&mut self, inside: u32) -> Result<u32, String>;
+    /// What a person does so that `id` may `may` (setfacl's word) in `path`.
+    fn give(&self, id: u32, may: &str, path: &str) -> String {
+        // Never `chown`: the folder stays its person's.
+        format!(
+            "To let it, run: sudo setfacl -R -m u:{id}:{may},d:u:{id}:{may} '{}'",
+            path.replace('\'', "'\\''")
+        )
+    }
     /// The end of what a container wrote.
     fn wrote(&mut self, container: &str) -> Result<String, String>;
     /// Whole or not at all, over what was there.
@@ -328,12 +340,11 @@ impl<M: Machine> Containers<M> {
         } else {
             ("open", "rX")
         };
-        // Never `chown`: the folder stays its person's.
         Some((
             true,
             format!(
-                "The app may not {does} the folder {path}. To let it, run: sudo setfacl -R -m u:{id}:{may},d:u:{id}:{may} '{}'",
-                path.replace('\'', "'\\''")
+                "The app may not {does} the folder {path}. {}",
+                self.m.give(id, may, path)
             ),
         ))
     }
@@ -454,6 +465,9 @@ impl<M: Machine> Containers<M> {
                 }
                 if render::overlap(at, &root) {
                     return Err(format!("{at} is Daedalus's own folder, or around it"));
+                }
+                if let Some(why) = self.m.off_limits(at) {
+                    return Err(why);
                 }
                 match self.m.look(at) {
                     Look::Folder => {}
@@ -831,6 +845,18 @@ impl<M: Machine> Containers<M> {
         Ok(())
     }
 
+    /// Nothing runs and nothing is half done.
+    pub fn idle(&self) -> bool {
+        self.state.next.is_none() && (self.state.current.as_ref()).is_none_or(|p| p.apps.is_empty())
+    }
+
+    /// The record of everything here was removed with it.
+    pub fn forget(&mut self) {
+        self.state = State::default();
+        self.saved = State::default();
+        self.waiting.clear();
+    }
+
     /// Everything made here gone, but the folders, what is kept of them and
     /// the secrets.
     pub fn off(&mut self) -> Result<(), String> {
@@ -1047,7 +1073,8 @@ impl<M: Machine> Runner for Containers<M> {
         let mut waited = Duration::ZERO;
         loop {
             let mut found = Observed::default();
-            if let Some(plan) = self.state.current.clone() {
+            // Nothing meant to run: nothing to ask podman, which may rest.
+            if let Some(plan) = self.state.current.clone().filter(|p| !p.apps.is_empty()) {
                 let have = self.containers(&plan.machine)?;
                 for (id, app) in &plan.apps {
                     for run in app.runs.keys() {

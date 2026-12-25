@@ -12,6 +12,7 @@
 //! - `systemd`: `install`, `uninstall` and `run` — the `svc` surface — and
 //!   the unit files they write;
 //! - `containers`: podman for the apps' user;
+//! - `inside`: the agent in the small Linux of a Mac;
 //! - `jobs`: Claude's server and resumed sessions as transient user units;
 //! - `telemetry`: the collector and its tiers.
 //!
@@ -19,6 +20,7 @@
 //! command; unix.rs has what macOS shares.
 
 pub mod containers;
+pub mod inside;
 pub mod jobs;
 pub mod lemonade;
 mod net;

@@ -1,0 +1,62 @@
+//! What the agent on a Mac asks of the agent inside its small Linux: this
+//! runner's `Machine` (runner.rs), one call to a connection, a line of JSON
+//! each way. The answer is `Result<_, String>`, the reason in words.
+//!
+//! The image is pinned and is older than the agent that starts it, so a
+//! change here needs a new image: raise `PROTOCOL`, make the image
+//! (agent/macos/linux/README.md) and pin it. An agent never talks to a Linux of
+//! another number.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use serde::{Deserialize, Serialize};
+
+pub const PROTOCOL: u32 = 1;
+/// The vsock ports the Linux answers on, to the Mac alone: helper.swift has
+/// the same two.
+pub const CALLS: u32 = 1024;
+/// Takes an app's port as two bytes, the high one first, then is a connection
+/// to it.
+pub const DOOR: u32 = 1026;
+/// The longest line either side reads.
+pub const LONGEST: u64 = 32 << 20;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Call {
+    /// `Hello`.
+    Hello,
+    /// The Mac's time. `{"off_ms": …}`, how far off it was.
+    Time {
+        ms: i64,
+    },
+    /// Stop every app, then the Linux.
+    Stop,
+    Setup,
+    Ready,
+    Podman {
+        args: Vec<String>,
+        env: Option<String>,
+        limit: Duration,
+    },
+    HostId(u32),
+    Look(String),
+    Wrote(String),
+    WriteFile {
+        path: String,
+        text: String,
+    },
+    KeepFiles(BTreeSet<String>),
+    /// The folders of the Mac that are there and no others, by the place
+    /// each is shared at: found at the path they have on the Mac.
+    Folders(BTreeMap<String, String>),
+    /// Podman's own store gone, as when apps are switched off.
+    Rest,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Hello {
+    pub protocol: u32,
+    pub version: String,
+}

@@ -123,6 +123,7 @@ pub(super) fn handle(
         }
         R::ContainersPlan(p) => containers_plan(shared, peer, &p),
         R::ContainersUndo => containers_ask(shared, peer, crate::node::containers::Ask::Undo),
+        R::ContainersRemove => containers_remove(shared, peer),
         R::ContainersPlace(p) => {
             containers_ask(shared, peer, crate::node::containers::Ask::Place(p))
         }
@@ -301,11 +302,43 @@ fn containers_here(shared: &Shared) -> Result<(), ApiError> {
     let why = if !shared.role.link {
         "your home runs its apps with its system"
     } else if !crate::os::containers::SUPPORTED {
-        "this agent runs apps on Linux only"
+        "this agent runs apps on Linux and on a Mac"
     } else {
         return Ok(());
     };
     Err(ApiError::new(ErrorCode::Unsupported, why))
+}
+
+/// What this computer runs is root's to change, or whoever runs a service that
+/// is not root's (a development run).
+fn root_s(shared: &Shared, peer: Option<&Peer>) -> Result<(), ApiError> {
+    containers_here(shared)?;
+    match peer {
+        Some(Peer::Uid(u)) if *u == 0 || crate::os::own_uid() == Some(*u) => Ok(()),
+        _ => Err(ApiError::new(
+            ErrorCode::Forbidden,
+            "only root may change what this computer runs (sudo)",
+        )),
+    }
+}
+
+/// `containers.remove`: off, and nothing the apps kept stays.
+fn containers_remove(shared: &Shared, peer: Option<&Peer>) -> Result<Value, ApiError> {
+    root_s(shared, peer)?;
+    if !cfg!(target_os = "macos") {
+        return Err(ApiError::new(
+            ErrorCode::Unsupported,
+            "this computer does not remove what its apps kept yet",
+        ));
+    }
+    crate::node::containers::remove()
+        .map_err(|e| ApiError::new(ErrorCode::Internal, format!("not written down: {e}")))?;
+    let p = AllowParams {
+        entry: crate::core::allow::Entry::Apps,
+        on: false,
+    };
+    shared.containers.switched();
+    allow_set(shared, peer, p, &crate::core::paths::config_path())
 }
 
 /// `containers.plan`, `.undo` and `.place`: root's, since what a plan names
@@ -315,13 +348,7 @@ fn containers_ask(
     peer: Option<&Peer>,
     ask: crate::node::containers::Ask,
 ) -> Result<Value, ApiError> {
-    containers_here(shared)?;
-    if peer != Some(&Peer::Uid(0)) {
-        return Err(ApiError::new(
-            ErrorCode::Forbidden,
-            "only root may change what this computer runs (sudo)",
-        ));
-    }
+    root_s(shared, peer)?;
     let id = shared
         .containers
         .ask(ask)

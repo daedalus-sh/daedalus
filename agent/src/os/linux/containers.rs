@@ -18,27 +18,29 @@ use serde::Deserialize;
 
 use crate::exec::{self, locate, Text};
 use crate::node::containers::{
-    made, note_made, places, put_secret, save, save_places, secret, secret_path, switched_on, Look,
-    Machine, Ready, State,
+    answers, made, mint_secret, note_made, places, save, save_places, secret, secret_path,
+    switched_on, Look, Machine, Ready, State, BASE, FILES, PRIVATE,
 };
+use crate::os::unix::look_at;
 use crate::telemetry::parse::linux_sys::{mountinfo, Mount};
 use crate::util::{mint_id, write_atomic, Access, Shutdown};
 
 pub const SUPPORTED: bool = true;
+pub const SHOWN: bool = true;
+
+/// What a person should know of apps here: nothing that is not so of any.
+pub fn notes() -> Vec<String> {
+    Vec::new()
+}
 
 const USER: &str = "daedalus-apps";
-/// The Daedalus folder.
-const BASE: &str = "/var/lib/daedalus-apps";
 /// The shelves of the Daedalus folder that hold the apps' own
 /// (plan/src/places.rs): what is kept, and what is made again.
 const APPS: &str = "/var/lib/daedalus-apps/apps";
 const CACHE: &str = "/var/lib/daedalus-apps/cache";
-const FILES: &str = "/var/lib/daedalus-apps/files";
 const HOME: &str = "/var/lib/daedalus-apps/home";
 /// Where a run's secrets wait for podman to read them: memory, not a disk.
 const HANDOVER: &str = "/run/daedalus-agent-containers";
-/// The apps' files that have one in them.
-const PRIVATE: &str = "/run/daedalus-agent-containers/files";
 
 /// Podman 4 mounts over this where the apps' networks are, or over the first
 /// directory above it that is there: `/var/lib`, and its own store with it.
@@ -63,7 +65,7 @@ pub struct Podman {
     leaving: bool,
 }
 
-fn tool(name: &str, args: &[&str]) -> Result<String, String> {
+pub(super) fn tool(name: &str, args: &[&str]) -> Result<String, String> {
     let path = locate(name).ok_or_else(|| format!("no `{name}` on this machine"))?;
     let mut cmd = Command::new(path);
     cmd.args(args);
@@ -304,6 +306,22 @@ impl Podman {
         Ok(())
     }
 
+    /// Nothing is to run. True when that is all there is to do: here the
+    /// apps' user stays up, ready.
+    pub fn resting(&mut self) -> Result<bool, String> {
+        Ok(false)
+    }
+
+    /// Only a Mac's Linux starts again beside the agent.
+    pub fn restarted(&self) -> bool {
+        false
+    }
+
+    /// What the apps kept, gone: only a Mac does this yet (10.9).
+    pub fn remove(&mut self) -> Result<(), String> {
+        Err("this computer does not remove what its apps kept yet".into())
+    }
+
     /// Everything made here is about to go.
     pub fn leave(&mut self) {
         self.leaving = true;
@@ -415,22 +433,6 @@ fn unit_args(unit: &str, command: &[String], limit: Duration) -> Vec<String> {
     all
 }
 
-/// No symlink on the way to `path`, and what is there.
-fn look_at(path: &Path) -> Look {
-    let mut at = PathBuf::new();
-    for part in path.components() {
-        at.push(part);
-        match std::fs::symlink_metadata(&at) {
-            Ok(m) if m.is_dir() => {}
-            Ok(m) if m.is_symlink() => return Look::Other("goes through a link".into()),
-            Ok(_) => return Look::Other("is not a folder".into()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Look::Nothing,
-            Err(e) => return Look::Other(format!("cannot be read: {e}")),
-        }
-    }
-    Look::Folder
-}
-
 /// The mount `path` is in, whether or not the path is there. Of two on one
 /// mount point the later covers the other.
 fn mount_of<'a>(mounts: &'a [Mount], path: &str) -> Option<&'a Mount> {
@@ -532,7 +534,7 @@ impl Machine for Podman {
         look_at(Path::new(path))
     }
 
-    fn host_id(&self, inside: u32) -> Result<u32, String> {
+    fn host_id(&mut self, inside: u32) -> Result<u32, String> {
         let a = self.account.ok_or("the apps' user is not there")?;
         if inside > IDS {
             return Err(format!("{inside} is not an ID a container has here"));
@@ -588,8 +590,7 @@ impl Machine for Podman {
     }
 
     fn mint(&mut self, app: &str, name: &str, variable: &str) -> Result<(), String> {
-        let value: String = (0..4).map(|_| mint_id()).collect();
-        put_secret(app, name, &format!("{variable}={value}\n"))
+        mint_secret(app, name, variable)
     }
 
     fn made(&mut self, app: &str, name: &str) -> Option<String> {
@@ -609,17 +610,7 @@ impl Machine for Podman {
     }
 
     fn answers(&mut self, host: &str, path: &str) -> bool {
-        let asked = ureq::AgentBuilder::new()
-            .timeout(Duration::from_secs(5))
-            .redirects(0)
-            .build()
-            .get(&format!("http://{host}{path}"))
-            .call();
-        match asked {
-            Ok(_) => true,
-            Err(ureq::Error::Status(code, _)) => code < 500,
-            Err(_) => false,
-        }
+        answers(host, path)
     }
 
     fn sleep(&mut self, time: Duration) {
@@ -709,18 +700,5 @@ mod tests {
         assert_eq!(of("/mnt/films2"), "/dev/sda2");
         assert_eq!(mount_of(&mounts[..1], "/mnt/films").unwrap().dev, "8:2");
         assert_eq!(disk_id(of("/mnt/tank/a")), "tank/books");
-    }
-
-    #[test]
-    fn a_link_on_the_way_is_no_folder() {
-        let dir = std::env::temp_dir().join(format!("daedalus-look-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(dir.join("real/in")).unwrap();
-        std::os::unix::fs::symlink(dir.join("real"), dir.join("link")).unwrap();
-        assert_eq!(look_at(&dir.join("real/in")), Look::Folder);
-        assert_eq!(look_at(&dir.join("real/none")), Look::Nothing);
-        assert!(matches!(look_at(&dir.join("link/in")), Look::Other(_)));
-        assert!(matches!(look_at(&dir.join("link")), Look::Other(_)));
-        std::fs::remove_dir_all(dir).unwrap();
     }
 }

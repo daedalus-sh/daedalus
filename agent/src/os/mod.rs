@@ -45,7 +45,8 @@
 //!   session, watched, stopped and cleaned up (`runner`, node/runners/) —
 //!   macOS today; `runner_none.rs` refuses on the others;
 //! - containers: podman for the apps' own user (`containers`,
-//!   node/containers/) — Linux; `containers_none.rs` refuses on the others;
+//!   node/containers/) — Linux, and a Mac through the small Linux it brings;
+//!   `containers_none.rs` refuses on Windows;
 //! - telemetry: the `Collector` and the OS-updates reader (telemetry.rs);
 //! - `svc`: installing, removing and running the service, and starting
 //!   the tray (the verbs in bin/daedalus-agent.rs, the watchdog in lib.rs);
@@ -127,10 +128,13 @@ pub mod lemonade {
         find, install, log_path, set_startup, start, stop, uninstall, INSTALLERS,
     };
 }
+/// The agent in the small Linux of a Mac.
+#[cfg(target_os = "linux")]
+pub use imp::inside;
 /// Podman for the apps' own user (node/containers/): the same names on every
 /// OS, refusing where the agent runs no apps (`SUPPORTED`).
 pub mod containers {
-    pub use super::imp::containers::{Podman, SUPPORTED};
+    pub use super::imp::containers::{notes, Podman, SHOWN, SUPPORTED};
 }
 /// GitHub's runner as a job of the OS in its user's session, and the
 /// account it runs as (node/runners/): the same names on every OS, refusing

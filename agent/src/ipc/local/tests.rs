@@ -198,7 +198,7 @@ fn an_update_is_the_operator_s_to_ask_for_here() {
 
 /// Apps in containers: the switch is the operator's, a plan is root's, and
 /// neither is a controller's. Off, a plan goes nowhere.
-#[cfg(target_os = "linux")]
+#[cfg(any(target_os = "linux", target_os = "macos"))]
 #[test]
 fn a_plan_is_root_s_to_give_and_only_where_apps_are_on() {
     let s = shared(Role::plain());
@@ -214,6 +214,8 @@ fn a_plan_is_root_s_to_give_and_only_where_apps_are_on() {
         (None, "containers.plan", &plan),
         (Some(&user), "containers.plan", &plan),
         (Some(&user), "containers.undo", &Value::Null),
+        (None, "containers.remove", &Value::Null),
+        (Some(&user), "containers.remove", &Value::Null),
         (None, "containers.place", &place),
         (Some(&user), "containers.place", &place),
     ] {

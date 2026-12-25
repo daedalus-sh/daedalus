@@ -172,6 +172,12 @@ impl Entry {
         }
     }
 
+    /// Whether a screen offers it. One that is not is switched by its name, at
+    /// the machine, and shown while it is on.
+    fn shown(self) -> bool {
+        self != Entry::Apps || crate::os::containers::SHOWN
+    }
+
     pub fn parse(s: &str) -> Option<Entry> {
         Entry::all().find(|e| e.name() == s)
     }
@@ -244,7 +250,7 @@ impl Allow {
             return vec![];
         }
         Entry::all()
-            .filter(|e| e.offered())
+            .filter(|e| e.offered() && (e.shown() || self.permits(*e)))
             .map(|e| Switch {
                 entry: e.name().into(),
                 label: e.label(),
@@ -603,5 +609,16 @@ mod tests {
         }
         assert_eq!(l.len(), MAX_REFUSED);
         assert_eq!(l.last().unwrap().what, "m39");
+    }
+
+    #[test]
+    fn a_switch_no_screen_offers_yet_is_shown_while_it_is_on() {
+        let shows = |on: &[Entry]| {
+            let list: Vec<String> = on.iter().map(|e| e.name().into()).collect();
+            let all = Allow::of(Some(&list)).switches();
+            all.iter().any(|s| s.entry == Entry::Apps.name())
+        };
+        assert_eq!(shows(&[]), crate::os::containers::SHOWN);
+        assert_eq!(shows(&[Entry::Apps]), crate::os::containers::SUPPORTED);
     }
 }

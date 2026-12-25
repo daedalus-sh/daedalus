@@ -1,4 +1,4 @@
-//! Apps in containers on an OS the agent does not run them on: there is no
+//! Apps in containers on Windows, where the agent does not run them: there is no
 //! loop and no switch (`SUPPORTED`), and every call refuses.
 
 use std::collections::BTreeSet;
@@ -10,8 +10,13 @@ use crate::node::containers::{Look, Machine, Ready, State};
 use crate::util::Shutdown;
 
 pub const SUPPORTED: bool = false;
+pub const SHOWN: bool = false;
 
-const WHY: &str = "this agent runs apps on Linux only";
+pub fn notes() -> Vec<String> {
+    Vec::new()
+}
+
+const WHY: &str = "this agent runs apps on Linux and on a Mac";
 
 pub struct Podman;
 
@@ -22,7 +27,16 @@ impl Podman {
     pub fn setup(&mut self) -> Result<(), String> {
         Err(WHY.into())
     }
+    pub fn resting(&mut self) -> Result<bool, String> {
+        Err(WHY.into())
+    }
+    pub fn restarted(&self) -> bool {
+        false
+    }
     pub fn leave(&mut self) {}
+    pub fn remove(&mut self) -> Result<(), String> {
+        Ok(())
+    }
     pub fn rest(&mut self) -> Result<(), String> {
         Ok(())
     }
@@ -56,7 +70,7 @@ impl Machine for Podman {
     fn look(&mut self, _: &str) -> Look {
         Look::Nothing
     }
-    fn host_id(&self, _: u32) -> Result<u32, String> {
+    fn host_id(&mut self, _: u32) -> Result<u32, String> {
         Err(WHY.into())
     }
     fn wrote(&mut self, _: &str) -> Result<String, String> {

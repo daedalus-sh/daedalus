@@ -278,6 +278,9 @@ impl Machine for Fake {
         let on = w.disks.iter().filter(|(at, _)| path.starts_with(*at));
         on.max_by_key(|(at, _)| at.len()).map(|(_, id)| id.clone())
     }
+    fn off_limits(&self, path: &str) -> Option<String> {
+        (path == "/mnt/shut").then(|| "not here".into())
+    }
     fn look(&mut self, path: &str) -> Look {
         match self.0.borrow().folders.get(path) {
             Some(o) if o == "link" => Look::Other("goes through a link".into()),
@@ -285,7 +288,7 @@ impl Machine for Fake {
             None => Look::Nothing,
         }
     }
-    fn host_id(&self, inside: u32) -> Result<u32, String> {
+    fn host_id(&mut self, inside: u32) -> Result<u32, String> {
         Ok(900 + inside)
     }
     fn wrote(&mut self, _: &str) -> Result<String, String> {
@@ -1277,4 +1280,44 @@ fn a_computer_starts_its_apps_with_no_other_one_on() {
     holds_only(&f, &p, "after the power cut");
     let did = f.0.borrow().did.join("\n");
     assert!(!did.contains("pull"), "{did}");
+}
+
+#[test]
+fn a_machine_rests_only_when_nothing_is_to_run() {
+    let f = Fake::new();
+    let mut r = f.runner();
+    assert!(r.idle(), "nothing was ever asked");
+    run(&f, &plan(&[("a", app("a", 'a'))])).unwrap();
+    r = f.runner();
+    assert!(!r.idle());
+    run(&f, &plan(&[])).unwrap();
+    r = f.runner();
+    assert!(r.idle(), "the plan has no app");
+    // What does not run is not asked for.
+    f.0.borrow_mut().did.clear();
+    r.observe(&[], &[], false).unwrap();
+    assert!(f.0.borrow().did.is_empty());
+    assert!(r.state.previous.is_some());
+    r.forget();
+    assert_eq!(r.state, State::default());
+}
+
+#[test]
+fn a_machine_may_refuse_a_folder() {
+    let f = Fake::new();
+    (f.0.borrow_mut().folders).insert("/mnt/shut".into(), "ana".into());
+    let mut r = f.runner();
+    let why = r.place("a", "data", Some("/mnt/shut")).unwrap_err();
+    assert_eq!(why, "not here");
+    assert!(f.0.borrow().places.is_empty());
+}
+
+#[test]
+fn removing_leaves_no_record_and_says_so_last() {
+    let dir = std::env::temp_dir().join(format!("daedalus-forget-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("secrets/a")).unwrap();
+    std::fs::write(dir.join("state.json"), "{}").unwrap();
+    std::fs::write(dir.join("remove"), "").unwrap();
+    forget_all(&dir).unwrap();
+    assert!(!dir.exists());
 }

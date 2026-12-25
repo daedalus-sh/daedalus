@@ -76,6 +76,9 @@ fn main() {
         "outcome" => outcome(rest),
         "allow" => allow_cmd(rest),
         "containers" => containers_cmd(rest),
+        // The agent in the small Linux of a Mac: its unit starts it.
+        #[cfg(target_os = "linux")]
+        "inside" => os::inside::run(rest),
         "claude" => claude_cmd(rest),
         // A resumed Claude session's terminal on Windows (os/windows/holder.rs):
         // started by the tray as a detached job, never by hand.
@@ -119,9 +122,10 @@ fn print_help() {
          update [--apply]     check the release feed now; --apply installs the release your home asks for, else the newest\n  \
          session              the Claude session without a tray; what the Linux user unit runs\n  \
          allow [on NAME | off NAME]\n                       what your home may use this computer for: nothing until it is\n                       switched on here; without words, the list (Windows: as an administrator)\n  \
-         containers on|off|status\n                       (Linux) whether this computer runs apps for your home, and which run\n  \
-         containers check FILE | apply FILE | undo\n                       (Linux, root) a computer's plan: could it run, run it, go back\n  \
-         containers place APP FOLDER [PATH]\n                       (Linux, root) where a folder of an app is kept, and on which disk;\n                       without PATH, with Daedalus again. Nothing is moved\n  \
+         containers on|off|status\n                       (Linux, macOS) whether this computer runs apps for your home, and which run\n  \
+         containers check FILE | apply FILE | undo\n                       (Linux, macOS; root) a computer's plan: could it run, run it, go back\n  \
+         containers place APP FOLDER [PATH]\n                       (Linux, macOS; root) where a folder of an app is kept, and on which disk;\n                       without PATH, with Daedalus again. Nothing is moved\n  \
+         containers remove\n                       (macOS, root) as off, and all the apps kept is gone too\n  \
          claude restart       ask the session to restart `claude remote-control`\n  \
          claude-holder …      (Windows) a resumed session's terminal; the tray starts it\n  \
          root-helper --table FILE\n                       (home computer) one connection to the root helper; systemd starts it\n  \
@@ -741,7 +745,7 @@ fn containers_cmd(args: &[String]) -> Result<()> {
     let look = || -> Result<ContainersReport> {
         let doc: StatusDocument = call(&LocalRequest::Status)?;
         doc.containers
-            .context("this agent runs no apps here (Linux only, and not on the home computer)")
+            .context("this agent runs no apps here (not on Windows, and not on the home computer)")
     };
     let wait = |done: &dyn Fn(&ContainersReport) -> bool| -> Result<ContainersReport> {
         loop {
@@ -771,6 +775,15 @@ fn containers_cmd(args: &[String]) -> Result<()> {
             );
             return Ok(());
         }
+        ["remove"] => {
+            call::<serde_json::Value>(&LocalRequest::ContainersRemove)?;
+            let r = wait(&|r| !r.on && r.doing.is_none())?;
+            if let Some(why) = r.problem {
+                bail!("{why}");
+            }
+            println!("removed: the apps and all they kept are gone from this computer");
+            return Ok(());
+        }
         ["status"] => {
             println!("{}", serde_json::to_string_pretty(&look()?)?);
             return Ok(());
@@ -793,7 +806,7 @@ fn containers_cmd(args: &[String]) -> Result<()> {
             }))?
         }
         _ => bail!(
-            "usage: daedalus-agent containers on|off|status|check FILE|apply FILE|undo|place APP FOLDER [PATH]"
+            "usage: daedalus-agent containers on|off|status|check FILE|apply FILE|undo|remove|place APP FOLDER [PATH]"
         ),
     };
     let last = |r: &ContainersReport| r.last.clone().filter(|l| l.id == id);

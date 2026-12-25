@@ -710,6 +710,23 @@ where
     })
 }
 
+/// No symlink on the way to `path`, and what is there.
+pub fn look_at(path: &Path) -> crate::node::containers::Look {
+    use crate::node::containers::Look;
+    let mut at = std::path::PathBuf::new();
+    for part in path.components() {
+        at.push(part);
+        match std::fs::symlink_metadata(&at) {
+            Ok(m) if m.is_dir() => {}
+            Ok(m) if m.is_symlink() => return Look::Other("goes through a link".into()),
+            Ok(_) => return Look::Other("is not a folder".into()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Look::Nothing,
+            Err(e) => return Look::Other(format!("cannot be read: {e}")),
+        }
+    }
+    Look::Folder
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1096,5 +1113,21 @@ mod tests {
         let (a, _b) = std::os::unix::net::UnixStream::pair().unwrap();
         assert_eq!(peer_uid(&a), Some(euid()));
         assert_eq!(peer_cred(&a), (Some(euid()), Some(std::process::id())));
+    }
+
+    #[test]
+    fn a_link_on_the_way_is_no_folder() {
+        use crate::node::containers::Look;
+        // macOS keeps its temporary directory behind a link.
+        let tmp = std::fs::canonicalize(std::env::temp_dir()).unwrap();
+        let dir = tmp.join(format!("daedalus-look-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("real/in")).unwrap();
+        std::os::unix::fs::symlink(dir.join("real"), dir.join("link")).unwrap();
+        assert_eq!(look_at(&dir.join("real/in")), Look::Folder);
+        assert_eq!(look_at(&dir.join("real/none")), Look::Nothing);
+        assert!(matches!(look_at(&dir.join("link/in")), Look::Other(_)));
+        assert!(matches!(look_at(&dir.join("link")), Look::Other(_)));
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }
