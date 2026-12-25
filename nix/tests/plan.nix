@@ -257,4 +257,17 @@ assert
   && lib.all (a: homes.homes ? ${a.app} && homes.homes ? "door/${a.door}") (
     lib.attrValues homes.addresses
   );
+# What puts an app on another computer: its files, its settings and where its
+# data is here. One that is not data alone has no settings, and says why.
+assert
+  let
+    inherit (host.config.fleet.export.domains.placing.data) apps computer images;
+  in
+  computer == host.config.networking.hostName
+  && images ? memos-database
+  && apps.memos.enabled
+  && lib.length apps.memos.folders == 2
+  && apps.memos.settings.authGroups == [ "admins" ]
+  && apps.memos.manifest.secrets.database.source == "generated"
+  && !(apps.immich ? settings);
 pkgs.writeText "plan" "ok"

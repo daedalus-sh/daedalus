@@ -82,7 +82,10 @@ fn home(dir: &Path, id: Identity, at: &str, relay: String, only_relay: bool) {
     let registry = registry.with_who(Arc::new(belongs::Home::open(dir, keys.clone())));
     let placed = crate::controller::placed::Places::open(dir);
     let registry = Arc::new(registry.with_placed(placed.clone()));
-    placed.start(Arc::downgrade(&registry), keys.clone(), Shutdown::new());
+    // An older home knows no such talk.
+    if std::env::var(format!("{ROLE}_OLDER")).is_err() {
+        placed.start(Arc::downgrade(&registry), keys.clone(), Shutdown::new());
+    }
     let allow = |keys: &str| {
         let known = keys.split_whitespace().map(|key| {
             let (key, name) = key.split_once(':').unwrap_or((key, ""));

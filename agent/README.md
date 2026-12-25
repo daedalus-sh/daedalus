@@ -761,8 +761,36 @@ what it was tried on.
   holds there. Apple silicon and macOS 26. Until the first run is made for
   people (10.5) no screen offers it: `containers on` does.
 - `containers remove` (Mac) removes what the apps kept too.
-- The link does not carry a plan yet: root gives one with `containers check`
-  and `containers apply`.
+- **Root gives it a plan** with `containers check` and `containers apply`, or the
+  home sends an app ([below](#an-app-the-home-put-here)).
+
+## An app the home put here
+
+A person picks a computer on an app's page and it runs there ("Run Memos on
+studio"). `src/orders.rs` is what the two say, `src/controller/placed.rs` the
+home's end and `src/node/orders.rs` the computer's.
+
+- **An order is a difference**: the apps to run, to stop, or to delete with what
+  they kept. An app the home does not know of is never touched. It is signed for
+  one computer by the key that holds the settings, and it has a number: an older
+  one, one said again, or one of another home changes nothing.
+- **The choice is kept at the home** (`placed.json`, for root and the home alone)
+  before it is said, and at the computer before it is carried out. It waits while the
+  computer is away, it is done once, and the home asks again until it has the
+  answer.
+- **The computer has the last word.** Its owner lets it run apps or it refuses,
+  and what a plan cannot have there is refused before anything is pulled, in the
+  same words the page shows. A refused first start leaves nothing.
+- **What a person enters** goes with the order to that computer alone and is not
+  kept at the home. A secret Daedalus makes is made where the app runs.
+- **An app has one home.** With data at the server or on another computer it
+  stays there: nothing moves data yet.
+- **Which apps can** is read from their own files (`src/controller/placing.rs`):
+  the plan is made for that computer, and what stands in its way is said in words.
+  `private: true` in `module.json` keeps an app to the computers of the person
+  who puts it there.
+- The computer speaks first on that talk, so an agent from before this hears
+  nothing and is marked as sent nothing. A home from before this never opens it.
 
 ## Opening an app
 

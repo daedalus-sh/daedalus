@@ -410,6 +410,34 @@ fn an_older_computer_is_sent_nothing() {
     node.wait("apps", &up("notes", 1), 5);
 }
 
+#[test]
+fn an_older_home_leaves_the_apps_of_a_computer_alone() {
+    let world = World::new("run-older-home");
+    let a = one();
+    let studio = on(&a, "studio");
+    let mut home = world.home();
+    home.tell(&format!("known {studio}"));
+    let mut node = world.node("a", &a, &world.at());
+    node.tell("apps_on -");
+    home.tell(&format!("put notes {studio}"));
+    home.wait("placed", RUNS, 40);
+    // The home goes back to a version from before, and the computer starts anew.
+    home.kill();
+    let mut home = world.home_with(&[("OLDER", "1")]);
+    node.kill();
+    let node = world.node("a", &a, &world.at());
+    node.wait("way", "direct", 30);
+    has(&node, "apps", &kept("notes"), 20);
+    has(&node, "apps", "runs daedalus-notes.db", 20);
+    std::thread::sleep(Duration::from_secs(2));
+    has(&node, "apps", "runs daedalus-notes.db", 1);
+    // And forward again: it is taken off as ever.
+    home.kill();
+    let mut home = world.home();
+    home.tell("delete notes");
+    home.wait("placed", "", 40);
+}
+
 // ---- the power goes -------------------------------------------------------
 
 /// Whether the process is gone by itself.

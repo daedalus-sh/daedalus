@@ -99,10 +99,7 @@ let
     assert says folder (names.newer raw);
     assert validate "root" "manifest" raw;
     assert says folder (
-      if m.private && m.version < 4 then
-        "private is version 4 of the words. Say \"version\": 4"
-      else
-        null
+      if m.private && m.version < 4 then "private is version 4 of the words. Say \"version\": 4" else null
     );
     assert says folder (parts.refusal m);
     assert require "root.version" (m.version > 0);
