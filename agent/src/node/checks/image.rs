@@ -37,15 +37,48 @@ const KINDS: &str = "application/vnd.oci.image.index.v1+json, \
 const LIMIT: Duration = Duration::from_secs(20);
 const LONGEST: u64 = 4 << 20;
 
-/// `host`, `repository` and `digest` of `docker.io/library/postgres@sha256:…`.
-fn parts(reference: &str) -> Option<(&str, &str, &str)> {
+/// Where podman was told an image of some name really is.
+#[derive(Deserialize)]
+#[serde(rename_all = "PascalCase")]
+struct Place {
+    location: String,
+    #[serde(default)]
+    insecure: bool,
+}
+
+/// Where the manifests of `docker.io/library/postgres@sha256:…` are, and its
+/// digest. `registries` is podman's own list, `podman info`'s `.Registries`.
+fn parts<'a>(reference: &'a str, registries: &str) -> Option<(String, &'a str)> {
     let (name, digest) = reference.split_once('@')?;
+    let told: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(registries).unwrap_or_default();
+    let of = |prefix: &str| {
+        let rest = name.strip_prefix(prefix)?;
+        (rest.is_empty() || rest.starts_with('/')).then_some(rest)
+    };
+    let nearest = told
+        .iter()
+        .filter_map(|(prefix, place)| {
+            let place: Place = serde_json::from_value(place.clone()).ok()?;
+            Some((prefix.len(), of(prefix)?, place))
+        })
+        .max_by_key(|(long, ..)| *long);
+    let (name, scheme) = match nearest {
+        Some((_, rest, p)) => {
+            let scheme = if p.insecure { "http" } else { "https" };
+            (format!("{}{rest}", p.location), scheme)
+        }
+        None => (name.to_string(), "https"),
+    };
     let (host, repository) = name.split_once('/')?;
     let host = match host {
         "docker.io" => "registry-1.docker.io",
         h => h,
     };
-    Some((host, repository, digest))
+    Some((
+        format!("{scheme}://{host}/v2/{repository}/manifests"),
+        digest,
+    ))
 }
 
 /// Where to ask for leave to read, from `WWW-Authenticate: Bearer realm="…",…`.
@@ -136,13 +169,13 @@ fn choose(text: &str, architecture: &str) -> Result<Result<Vec<Layer>, String>, 
 }
 
 /// The layers of `reference` (`HOST/NAME@sha256:…`) on `architecture`.
-pub fn layers(reference: &str, architecture: &str) -> Result<Vec<Layer>, String> {
-    let (host, repository, digest) = parts(reference).ok_or("it has no whole name")?;
+pub fn layers(reference: &str, architecture: &str, registries: &str) -> Result<Vec<Layer>, String> {
+    let (at, digest) = parts(reference, registries).ok_or("it has no whole name")?;
     let mut r = Registry {
         http: crate::http::agent(),
         token: None,
     };
-    let at = |digest: &str| format!("https://{host}/v2/{repository}/manifests/{digest}");
+    let at = |digest: &str| format!("{at}/{digest}");
     match choose(&r.get(&at(digest))?, architecture)? {
         Ok(layers) => Ok(layers),
         Err(own) => choose(&r.get(&at(&own))?, architecture)?
@@ -198,14 +231,31 @@ mod tests {
         assert!(token("{}").is_err() && token("no").is_err());
     }
 
+    /// The lists as `podman info` 6.2.1 answers them.
     #[test]
-    fn docker_io_is_asked_at_its_own_address() {
-        let of = parts("docker.io/library/postgres@sha256:ab").unwrap();
+    fn an_image_is_asked_for_where_podman_would() {
+        let at = |name: &str, told: &str| parts(&format!("{name}@sha256:ab"), told).unwrap().0;
+        let valkey = "https://registry-1.docker.io/v2/valkey/valkey/manifests";
+        assert_eq!(at("docker.io/valkey/valkey", ""), valkey);
+        let hub = r#"{"docker.io":{"Prefix":"docker.io","Location":"docker.io","Insecure":false,
+            "Mirrors":[{"Location":"mirror.gcr.io","Insecure":false}],"Blocked":false},"search":["docker.io"]}"#;
+        assert_eq!(at("docker.io/valkey/valkey", hub), valkey);
+        assert_eq!(at("ghcr.io/a/b", hub), "https://ghcr.io/v2/a/b/manifests");
+        let own = r#"{"example.org":{"Location":"localhost:5000","Insecure":true},
+            "example.org/far":{"Location":"far.example/deep","Insecure":false}}"#;
         assert_eq!(
-            of,
-            ("registry-1.docker.io", "library/postgres", "sha256:ab")
+            at("example.org/x", own),
+            "http://localhost:5000/v2/x/manifests"
         );
-        assert_eq!(parts("postgres"), None);
+        assert_eq!(
+            at("example.org/far/x", own),
+            "https://far.example/v2/deep/x/manifests"
+        );
+        assert_eq!(
+            at("example.org.evil/x", own),
+            "https://example.org.evil/v2/x/manifests"
+        );
+        assert!(parts("docker.io/valkey/valkey:8", hub).is_none());
     }
 
     /// Asks two real registries: `cargo test -- --ignored a_real_image`.
@@ -216,7 +266,7 @@ mod tests {
             ("docker.io/valkey/valkey@sha256:4f4df4329a2987d49cc51196136f523cbba2f8bd331cca23a7d85ca058e2d28d", 40),
             ("ghcr.io/alexta69/metube@sha256:fe1db8c44aab65141376a7e4057fee1bc42e5ed3277cada2432cf83992566132", 200),
         ] {
-            let all = layers(r, "amd64").unwrap();
+            let all = layers(r, "amd64", "").unwrap();
             let mb = all.iter().map(|l| l.size).sum::<u64>() / 1_000_000;
             assert!(mb > least, "{r}: {mb} MB");
         }

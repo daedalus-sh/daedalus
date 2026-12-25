@@ -80,7 +80,10 @@ pub trait Machine {
     }
     /// What there is to download of an image.
     fn layers(&mut self, image: &str, architecture: &str) -> Result<Vec<Layer>, String> {
-        checks::layers(image, architecture)
+        // Podman may have been told that a registry is elsewhere.
+        let ask = ["info", "--format", "{{json .Registries}}"].map(String::from);
+        let told = self.podman(&ask, None, QUICK)?;
+        checks::layers(image, architecture, &told)
     }
     /// Whether it can run containers, or why not and what fixes it.
     fn ready(&mut self) -> Result<Ready, String>;
