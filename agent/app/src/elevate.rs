@@ -73,8 +73,7 @@ pub fn pkexec_argv(
 
 /// macOS: osascript's arguments to run the agent as root behind the
 /// administrator prompt, which says `prompt` (the app's install, `pair`,
-/// "Uninstall…"). The script is
-/// fixed; the binary, its arguments and the prompt ride `argv`, and each
+/// taking Daedalus off). The script is fixed; the binary, its arguments and the prompt ride `argv`, and each
 /// word of the command is shell-quoted by AppleScript's `quoted form of`,
 /// so nothing pasted — nor an account's name — is ever spliced
 /// into the script or the shell line. The binary comes first: an absolute

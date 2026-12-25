@@ -326,6 +326,14 @@ fn launchctl_print_and_list_read_as_job_states() {
             4242
         )]
     );
+    // Taken away is what is loaded, with a process or without one.
+    assert_eq!(
+        loaded_jobs(list, "me.toscanini.daedalus-agent.claude-session-"),
+        [
+            "me.toscanini.daedalus-agent.claude-session-a",
+            "me.toscanini.daedalus-agent.claude-session-b"
+        ]
+    );
 }
 
 #[test]

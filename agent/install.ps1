@@ -16,8 +16,8 @@
   (the site serves this file from agent/install.ps1 on main, so the line never
   names a version; the script finds the newest agent-v* release itself).
   Re-running on an installed machine replaces the binaries and keeps
-  config.toml. `daedalus-agent uninstall` removes the service and the
-  app's Run key.
+  config.toml. `daedalus-agent uninstall` takes all of it away
+  again: it says first what goes and what stays.
 
   Trust at install is HTTPS to GitHub, and each file is checked against the
   release's manifest (release.json) by SHA-256. Every later update is verified by
