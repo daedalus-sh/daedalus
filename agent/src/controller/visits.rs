@@ -42,7 +42,7 @@ pub const FILE: &str = "home-apps.json";
 /// What the home itself is called where a computer's ID stands.
 pub const HOME: &str = "home";
 /// How long the computer with the app has to answer. The visitor's waits a
-/// little longer (node/front/away.rs), to be told.
+/// little longer (node/front/away.rs), and knows by then that the home does.
 const WAY: Duration = Duration::from_millis(700);
 const LOOK: Duration = Duration::from_millis(500);
 /// Visits at once to one computer. Its line takes 64 talks, the link's too.
@@ -222,6 +222,9 @@ impl Visits {
         let Some(ask) = Ask::read(&mut from) else {
             return;
         };
+        if !Said::Asking.say(&mut from) {
+            return;
+        }
         let to = match self.way(&ask, line, registry, asker) {
             Ok(to) => to,
             Err(said) => {

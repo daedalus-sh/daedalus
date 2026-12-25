@@ -41,6 +41,9 @@ pub struct Ask {
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Said {
+    /// The home, at once: it is awake, and asks the computer with the app.
+    /// Whoever hears no more knows which of the two does not answer.
+    Asking,
     Go,
     /// The computer it is on has no line now, or does not answer.
     Asleep,
@@ -62,8 +65,15 @@ impl Ask {
             || Some(until.saturating_duration_since(Instant::now())).filter(|d| !d.is_zero());
         to.set_write_timeout(Some(left()?)).ok()?;
         to.write_all(&one_line(self)).ok()?;
-        let said = carry::line(to, LINE, left()?).ok()?;
-        serde_json::from_str(&said).ok()
+        let mut asked = None;
+        loop {
+            let said = left().and_then(|d| carry::line(to, LINE, d).ok());
+            match said.and_then(|s| serde_json::from_str(&s).ok()) {
+                Some(Said::Asking) => asked = Some(Said::Asleep),
+                None => return asked,
+                said => return said,
+            }
+        }
     }
 }
 
@@ -98,7 +108,7 @@ pub fn open(line: &NodeLine, app: &Elsewhere) -> Result<Sock, Why> {
         }),
         Some(Said::Gone) => Err(Why::NoApp(app.id.clone())),
         Some(Said::Full) => Err(Why::Full),
-        None => Err(no_home()),
+        Some(Said::Asking) | None => Err(no_home()),
     }
 }
 
