@@ -51,8 +51,9 @@ def off():
 def up(m):
     """Started, with the programs of the test."""
     m.start()
-    m.succeed("mkdir -p /run/test && { mountpoint -q /nix/store ||"
-              " mount -t 9p -o trans=virtio,version=9p2000.L,ro,msize=262144 nix-store /nix/store; }")
+    # The share is there a moment after the shell is.
+    m.wait_until_succeeds("mkdir -p /run/test && { mountpoint -q /nix/store ||"
+                          " mount -t 9p -o trans=virtio,version=9p2000.L,ro,msize=262144 nix-store /nix/store; }", timeout=60)
     m.succeed(f"systemd-run --unit=test-registry --collect {REGISTRY}")
     m.wait_until_succeeds(f"{CURL} -sf http://127.0.0.1:5000/v2/", timeout=60)
     m.succeed(f"mkdir -p /run/test/home && HOME=/run/test/home TMPDIR=/run/test {PUSH}")
@@ -221,7 +222,7 @@ def case_away():
     m = computer("away", installed)
     up(m)
     m.succeed(f"daedalus-agent pair --key {HOME} --at 10.0.2.77:7788 2>&1")
-    assert "If your home cannot be reached" in m.succeed("daedalus-agent uninstall everything 2>&1 || true")
+    assert "If your home cannot be reached" in m.succeed("daedalus-agent uninstall everything 2>&1 </dev/null || true")
     said = m.succeed(remove("everything"))
     print(said)
     assert "It lists this computer until you remove it there" in said
