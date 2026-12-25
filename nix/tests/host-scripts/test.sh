@@ -898,6 +898,14 @@ runner_case remove '{"op":"remove","owner":13,"repo":"demo","runner":3}'
 check "runner-github: a renamed account's runner is removed under its new name" \
   'grep -qx "DELETE /repos/new-name/demo/actions/runners/3" "$T/names-remove/trace"'
 
+# The run reader finds a token by the account's number, so its copy holds it.
+mkdir -p "$T/rt/in" "$T/rt/out"
+echo '{"state":"ok","installationId":5,"account":{"login":"op","id":12},"token":"ghs_a"}' >"$T/rt/in/installation.json"
+echo '{"version":1,"installations":[{"state":"ok","installationId":6,"account":{"login":"friend","id":34},"token":"ghs_b"}]}' >"$T/rt/in/installations.json"
+HOST="$HOST" TOKEN_DIR="$T/rt/in" OUT_DIR="$T/rt/out" READER_UID="$(id -u)" bash -c 'chown() { :; }; . "$HOST/runners-tokens.sh"'
+check "runners-tokens copies state, number, name and token, nothing else" \
+  '[ "$(jq -Sc . "$T/rt/out/installation.json" "$T/rt/out/installations.json" | tr -d "\n")" = "{\"account\":{\"id\":12,\"login\":\"op\"},\"state\":\"ok\",\"token\":\"ghs_a\"}{\"installations\":[{\"account\":{\"id\":34,\"login\":\"friend\"},\"state\":\"ok\",\"token\":\"ghs_b\"}]}" ]'
+
 # The hourly files still say the old names; deploy-grant asks GitHub itself.
 grant_case() {
   local run="$T/names-$1"

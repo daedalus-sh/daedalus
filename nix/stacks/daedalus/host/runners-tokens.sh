@@ -6,8 +6,8 @@
 # operator's files, 0400; the reader runs as an adapter uid of its own, never
 # the operator, so it cannot read them there. Rather than run the reader as
 # the operator, this copies what it uses, and nothing else, into OUT_DIR (a
-# tmpfs directory under /run): each installation's state, account login and
-# token, in the verb's two file names, 0400, owned by READER_UID alone. The
+# tmpfs directory under /run): each installation's state, its account's number and
+# name, and the token, in the verb's two file names, 0400, owned by READER_UID alone. The
 # tokens expire within the hour and carry only what the App grants; nothing
 # is minted here and the App's key is never read.
 #
@@ -33,6 +33,6 @@ project() {
   mv -f "$tmp" "$OUT_DIR/$1"
 }
 
-entry='{state: (.state // null), account: {login: (.account.login // null)}, token: (.token // null)}'
+entry='{state: (.state // null), account: {login: (.account.login // null), id: (.account.id // null)}, token: (.token // null)}'
 project installation.json "$entry"
 project installations.json "{installations: [(.installations // [])[] | $entry]}"
