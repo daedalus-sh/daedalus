@@ -11,6 +11,8 @@ struct PairView: View {
     var body: some View {
         if let digits = box.pairDigits {
             ApprovalView(digits: digits)
+        } else if let home = box.metHome {
+            MetHomeView(name: home)
         } else {
             start
         }
@@ -188,6 +190,34 @@ private struct QRScanner: UIViewControllerRepresentable {
                 return
             }
         }
+    }
+}
+
+/// The home the code led to, before this device joins it.
+private struct MetHomeView: View {
+    let name: String
+    @State private var box = Box.shared
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Spacer()
+            Text("Is “\(name)” your home?")
+                .font(.largeTitle.bold())
+                .multilineTextAlignment(.center)
+            Text("It shows this device’s name, and asks the same there. In this version every computer belongs to you.")
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Spacer()
+            Button { box.answerMet(mine: true) } label: {
+                Text("It is mine").frame(maxWidth: .infinity).padding(.vertical, 6)
+            }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            Button("I do not know it", role: .cancel) { box.answerMet(mine: false) }
+        }
+        .padding(24)
+        .frame(maxWidth: 480)
+        .frame(maxWidth: .infinity)
     }
 }
 

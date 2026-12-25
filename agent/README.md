@@ -282,6 +282,18 @@ hand. Rotation is no way out of a compromised key — whoever holds it can
 sign a statement of their own; a leaked key is replaced by pinning a new
 one on every machine (`pair --key`).
 
+**Joining by a code** (`src/meeting/`, `src/controller/meeting.rs`), where the
+home has a meeting server (`nix/modules/meeting`; its address is
+`names/names.json`'s `meeting`). The home shows one code, typed or scanned, for
+ten minutes: asked for by an owner on Computers › Add and manage, or by `code`
+on any approved machine. The other side gives it to `join CODE`, the app or the
+phone. The two meet at the server, each shows the other's name, and both people
+say it is theirs. That yes is the approval: an owner said it, the home knows
+the key it met, and the machine pins the key it met, so there are no digits. It
+is approved as any other is and allows nothing until its owner says so. What a
+machine publishes about where it is carries a number kept on its disk that only
+rises (`src/meeting/number.rs`).
+
 **Files that hold trust.** `identity.key`, `config.toml` and `policy.json`
 are read only when their owner is trusted (SYSTEM or Administrators on
 Windows, root or the agent's own user elsewhere), and `install` refuses a
@@ -322,9 +334,9 @@ builds none of it.
 
 **Meeting by a code** (`core/src/meeting/`, format in its `SPEC.md`), **the
 direct line** (`core/src/net/line.rs`, the only file that knows iroh) and the
-server for both (`meet/`, run by `nix/modules/meeting`) are built and tested,
-and no computer uses them yet. The line is behind the feature `line`, off in
-every program that ships. `e2e-meet.sh` joins two computers behind separate
+server for both (`meet/`, run by `nix/modules/meeting`). Joining uses the first
+where that server is on. No computer uses the line yet: it is behind the feature
+`line`, off in every program that ships. `e2e-meet.sh` joins two computers behind separate
 routers, then moves bytes between them.
 
 ## The local socket
@@ -340,8 +352,9 @@ Linux the session user `install` recorded, on macOS the console user, on
 Windows every logged-on user — and the client checks the other end is the
 service, so a socket squatted while the service is down cannot give the
 session orders. One request per connection, within a deadline on both ends
-(`src/ipc/door.rs`). There is no pairing method: naming the controller is
-an administrator's.
+(`src/ipc/door.rs`). The socket carries a meeting by a code for
+root and the user who installed the agent; trusting the home it met is an
+administrator's, as `pair` is.
 
 **santree's socket** (`src/node/santree.rs`, macOS and Linux):
 `run/santree.sock` beside it, served to root and the user who installed the
@@ -374,9 +387,10 @@ and never which person, so it opens no screen. The app's token is kept in
 the user's own files (Windows: sealed with DPAPI) and never reaches the
 page.
 
-**What the page can do.** Five commands (`app/src/main.rs`): `bootstrap`,
+**What the page can do.** Its commands (`app/src/main.rs`): `bootstrap`,
 `act` (an action by its declared name, checked in Rust against the
-declarations), `computer`, `ask_computer` (a fixed list) and `join`. There
+declarations), `computer`, `ask_computer` (a fixed list), `join`, `code` (the
+home's code, to show) and `report`. There
 is no general fetch, and only the bundled page may call them
 (`app/capabilities/main.json`). An action this box does not have yet says to
 update the box.
@@ -471,8 +485,9 @@ set. Neither installs a release older than `MIN_VERSION`.
 ### Pairing
 
 A machine installed without a pin is unpaired: the service, session and app run, but it dials nobody
-(`src/node/pair.rs`). Three ways to pair it, each with the key Settings ›
-Machines shows:
+(`src/node/pair.rs`). Where the home has a meeting server, `join CODE` or the
+app's Join takes the code it shows (Joining by a code, above). Three ways without
+one, each with the key Settings › Machines shows:
 
 - **The installer asks** at its end, where it has a terminal.
 - **`daedalus-agent pair --key KEY [--at HOST:PORT]`**, as root or
@@ -676,6 +691,8 @@ daedalus-agent install [--at HOST:PORT] [--key FINGERPRINT]
                                     --installer-uid UID, --replace-operator
 daedalus-agent pair --key FINGERPRINT [--at HOST:PORT]
                                     trust that controller key (administrator / sudo); pair --check
+daedalus-agent join CODE            join the home that shows this code (administrator / sudo)
+daedalus-agent code                 show the home's code, for another computer or a phone to join by
 daedalus-agent tunnel               (macOS, Linux) once approved: a tunnel of its own to the box
 daedalus-agent uninstall [--app]    stop and remove them; macOS --app: log out and remove the app too
 daedalus-agent run                  the service's entry point (the SCM, launchd, systemd — and nix for the controller)

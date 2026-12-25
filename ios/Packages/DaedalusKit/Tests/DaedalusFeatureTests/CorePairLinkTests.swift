@@ -16,6 +16,17 @@ struct CorePairLinkTests {
         let link = try #require(PairLink(string: "  \(Self.link())\n"))
         #expect(link.host == "daedalus-app.example.org")
         #expect(link.text == Self.link())
+        #expect(!link.meets)
+    }
+
+    @Test func aHomesCodeNamesItsMeetingServer() throws {
+        let link = try #require(PairLink(string: " meet:1/meet.example.org:8443/K7QF/abc "))
+        #expect(link.meets)
+        #expect(link.host == "meet.example.org:8443")
+        #expect(link.text == "meet:1/meet.example.org:8443/K7QF/abc")
+        for other in ["meet:2/h/r/s", "meet:1/h/r", "meet:1//r/s", "meet:1/h/r/s/x"] {
+            #expect(PairLink(string: other) == nil)
+        }
     }
 
     @Test func refusesOtherLinksAndOtherVersions() {

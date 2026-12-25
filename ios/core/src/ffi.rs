@@ -27,6 +27,7 @@ use daedalus_core::util::LockExt;
 use crate::config::{identity_of, Config};
 use crate::{Node, Status};
 
+pub mod meet;
 pub mod pair;
 
 /// The one instance.

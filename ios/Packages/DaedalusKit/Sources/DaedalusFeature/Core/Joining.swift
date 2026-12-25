@@ -9,6 +9,21 @@ nonisolated enum Joining {
     /// A code lives five minutes, and an approval at the last second one more.
     static let lifetime: TimeInterval = 6 * 60
     static let limit = 32 * 1024
+    /// The meeting server's own paths. It holds some requests for 20 seconds.
+    static let meeting = "/meet/v1/"
+
+    /// What a meeting server answered, whatever it was: the core trusts none of it. Status 0 is no answer.
+    struct Heard: Codable, Equatable {
+        var status = 0
+        var body = ""
+    }
+
+    static func hear(_ response: URLResponse, for request: URLRequest, data: Data) -> Heard {
+        guard let http = response as? HTTPURLResponse, http.url == request.url, data.count <= limit,
+              let text = String(data: data, encoding: .utf8), !text.contains("\0")
+        else { return Heard() }
+        return Heard(status: http.statusCode, body: text)
+    }
 
     enum Reply: Equatable {
         case answer(String)
@@ -18,9 +33,10 @@ nonisolated enum Joining {
     }
 
     static func request(app: String, path: String, body: String) throws -> URLRequest {
-        guard let url = URL(string: app + path), url.scheme == "https", path.hasPrefix("/api/device/pair/")
+        guard let url = URL(string: app + path), url.scheme == "https", path.hasPrefix("/api/device/pair/") || path.hasPrefix(meeting)
         else { throw URLError(.badURL) }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData,
+                                 timeoutInterval: path.hasPrefix(meeting) ? 35 : 20)
         request.httpMethod = "POST"
         request.httpShouldHandleCookies = false
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")

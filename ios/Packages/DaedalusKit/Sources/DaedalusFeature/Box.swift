@@ -35,6 +35,9 @@ final class Box: PageBox {
     private(set) var pairError: String?
     /// Shown here and on the box while the owner decides.
     private(set) var pairDigits: String?
+    /// The home a scanned code led to, while the person says whether it is theirs.
+    private(set) var metHome: String?
+    @ObservationIgnored private var metAnswer: Bool?
     /// The server answered 401: this node was revoked or forgotten there. A later answer takes it back.
     private(set) var removed = false
     /// The page asked to unpair: the app asks the person.
@@ -96,31 +99,45 @@ final class Box: PageBox {
                 pairError = error.localizedDescription
             }
             pairDigits = nil
+            metHome = nil
             isPairing = false
         }
     }
 
     func cancelPairing() { joining?.cancel() }
 
+    func answerMet(mine: Bool) { metAnswer = mine }
+
+    private func isMine(_ home: String) async throws -> Bool {
+        (metHome, metAnswer) = (home, nil)
+        defer { metHome = nil }
+        while true {
+            if let metAnswer { return metAnswer }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
+
     private func join(_ link: PairLink) async throws {
-        var step = try await NodeCore.beginJoin(link, name: DeviceFacts.current().name)
+        let session = Self.direct()
+        defer { session.invalidateAndCancel() }
+        var step = link.meets
+            ? try await Meeting.run(link, on: session, isMine: isMine)
+            : try await NodeCore.beginJoin(link, name: DeviceFacts.current().name)
         guard let handle = step.handle, let app = step.app else {
             throw BoxError.server("That code could not be read.")
         }
         defer { NodeCore.cancelJoin(handle) }
-        let session = Self.direct()
-        defer { session.invalidateAndCancel() }
         while let send = step.send {
             let request = try Joining.request(app: app, path: send.path, body: send.body)
             let reply = try await carry(request, waiting: step.wait == true, on: session)
             step = try await NodeCore.nextJoin(handle, reply: reply)
-            if let digits = step.digits { pairDigits = digits }
+            if !link.meets, let digits = step.digits { pairDigits = digits }
         }
         guard let done = step.done else {
             throw BoxError.server(step.declined == true
                 ? "The owner declined it." : "Your home did not finish. Show a new code and scan it.")
         }
-        let profile = Pairing(app: app, boxName: link.host, nodeID: done.identity.nodeID, token: done.token,
+        let profile = Pairing(app: app, boxName: URL(string: app)?.host() ?? link.host, nodeID: done.identity.nodeID, token: done.token,
                               wireguard: done.wireguard, controller: .init(pin: done.pin, address: done.address),
                               site: done.site)
         guard Keychain.save(done.identity, account: Keychain.device), Keychain.save(profile, account: Keychain.pairing)
@@ -163,7 +180,7 @@ final class Box: PageBox {
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
         config.urlCache = nil
-        config.timeoutIntervalForResource = 30
+        config.timeoutIntervalForResource = 40
         // The first request makes iOS ask about the local network: wait for that answer, do not fail on it.
         config.waitsForConnectivity = true
         config.requestCachePolicy = .reloadIgnoringLocalCacheData

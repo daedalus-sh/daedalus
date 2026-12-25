@@ -12,7 +12,7 @@ use std::net::SocketAddrV4;
 use std::time::Duration;
 
 // The app has one pairing slot, shared across calls and test threads.
-static SERIAL: Mutex<()> = Mutex::new(());
+pub(in crate::ffi) static SERIAL: Mutex<()> = Mutex::new(());
 
 fn now() -> i64 {
     let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);

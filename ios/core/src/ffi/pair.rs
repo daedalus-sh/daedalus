@@ -32,14 +32,23 @@ fn send(s: &Send) -> Value {
 fn begin(input: &str) -> Option<Value> {
     let data: Begin = serde_json::from_str(input).ok()?;
     let name = device_name(&data.name).unwrap_or_else(|| "Phone".into());
-    let (talk, app, first) = Talk::begin(&data.link, &name, true).ok()?;
+    Some(start(Talk::begin(&data.link, &name, true).ok()?))
+}
+
+/// An opaque name for one conversation.
+pub(super) fn handle() -> String {
     let mut nonce = [0; 16];
     OsRng.fill_bytes(&mut nonce);
-    let handle = hex::encode(nonce);
+    hex::encode(nonce)
+}
+
+/// The conversation from here on, from a link or from a meeting (meet.rs).
+pub(super) fn start((talk, app, first): (Talk, String, Send)) -> Value {
+    let handle = handle();
     let reply = json!({"handle": handle, "app": app, "send": send(&first)});
     // A new valid code cancels its predecessor. A bad one cannot.
     *SESSION.lock_ok() = Some((handle, talk));
-    Some(reply)
+    reply
 }
 
 fn take(slot: &mut Option<(String, Talk)>, handle: &str) -> Option<Talk> {
@@ -87,7 +96,7 @@ fn next(handle: &str, input: &str) -> Option<Value> {
 }
 
 // SAFETY: all callers require a valid C string or null for this call.
-unsafe fn input<'a>(p: *const c_char) -> Option<&'a str> {
+pub(super) unsafe fn input<'a>(p: *const c_char) -> Option<&'a str> {
     // SAFETY: forwarded from the C interface.
     unsafe { text(p, "pairing input") }
         .ok()
@@ -132,4 +141,4 @@ pub unsafe extern "C" fn daedalus_pair_cancel(handle: *const c_char) -> *mut c_c
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

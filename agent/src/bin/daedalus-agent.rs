@@ -555,8 +555,8 @@ fn say_standing(pin: &str) {
         std::thread::sleep(std::time::Duration::from_millis(300));
     }
     println!(
-        "\nyour home has not answered yet: a computer finds it on its own network for now; `daedalus-agent status` shows the link and, once it \
-         waits for approval, its six digits"
+        "\nyour home has not answered yet. For now a computer reaches it on the home network only.\n\
+         `daedalus-agent status` shows how it stands"
     );
 }
 

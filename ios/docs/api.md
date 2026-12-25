@@ -13,7 +13,7 @@ is the agent's protocol and is not described here: `agent/README.md`.
 ## Contents
 
 - [Transport](#transport)
-- [Pairing](#pairing): [the link](#the-pair-link), [the join](#the-join)
+- [Pairing](#pairing): [the link](#the-pair-link), [a home's code](#a-homes-code), [the join](#the-join)
 - [The overview](#the-overview)
 - [Changes](#changes)
 
@@ -68,6 +68,16 @@ type PairPayload = {
 
 It lives five minutes and its first valid claim uses it up. A payload whose
 `v` is not `2` is refused.
+
+### A home's code
+
+The other QR, shown where a meeting server is on: `meet:1/<host>/<room>/<secret>`
+(`agent/core/src/meeting/SPEC.md`). The phone and the home meet at that server
+(`POST https://<host>/meet/v1/{join,say,hear,leave}`, some held for 20 seconds),
+each shows the other's name, and both people say it is theirs. The two then
+share a ticket the server never saw, and the join below runs at the home's own
+address with no digits to compare and no second approval. The app's scanner and
+**Paste a pairing link** read this code; the Camera app does not open it.
 
 ### The join
 
@@ -160,3 +170,6 @@ Append only. A breaking change is a new `/api/v2`, never an edit to v1.
 - **2026-12-23** `/api/v1` is the overview alone, with what the Watch reads and
   no more. The rest served the screens of 0.4.0, which is gone, and so are the
   node tokens (`dnode_…`) from before the pairing with a code.
+- **2026-12-25** A home's code (`meet:1/…`): two people's yes in place of six
+  digits and an approval, where a meeting server is on. The join's own steps,
+  and `daedalus://pair` v2, are unchanged.

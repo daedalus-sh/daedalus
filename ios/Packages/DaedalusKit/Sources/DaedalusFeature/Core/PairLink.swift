@@ -21,10 +21,14 @@ nonisolated struct WireguardConfig: Codable, Hashable, Sendable {
 
 /// What the QR code in Devices › Add and manage says: `daedalus://pair?p=<base64url JSON>`. The Rust core reads
 /// it; this only tells such a link from any other, and names the box before anything is sent to it.
+///
+/// A home's code is the other kind: `meet:1/<meeting server>/<room>/<secret>`, read by the core too.
 nonisolated struct PairLink: Hashable, Sendable {
     let text: String
-    /// The box's address, as the link gives it.
+    /// The box's address, as the link gives it; for a home's code, the meeting server's.
     let host: String
+    /// The two meet first, and each person says the other is theirs: no digits, no approval.
+    let meets: Bool
 
     static let version = 2
 
@@ -35,6 +39,14 @@ nonisolated struct PairLink: Hashable, Sendable {
 
     init?(string: String) {
         let text = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.hasPrefix("meet:1/") {
+            let parts = text.dropFirst(7).split(separator: "/", omittingEmptySubsequences: false)
+            guard parts.count == 3, parts.allSatisfy({ !$0.isEmpty }) else { return nil }
+            self.text = text
+            host = String(parts[0])
+            meets = true
+            return
+        }
         guard let url = URL(string: text), url.scheme == "daedalus", url.host() == "pair",
               let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
               let payload = items.first(where: { $0.name == "p" })?.value,
@@ -45,6 +57,7 @@ nonisolated struct PairLink: Hashable, Sendable {
         else { return nil }
         self.text = text
         self.host = host
+        meets = false
     }
 }
 

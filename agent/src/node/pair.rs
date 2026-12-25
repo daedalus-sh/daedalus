@@ -23,6 +23,9 @@
 //!   service's, and naming the controller hands that controller the
 //!   service's privileges, so pairing asks what `install` asks: an
 //!   administrator. The local socket has no pairing method.
+//!
+//! `join CODE` (meeting/join.rs) ends in the same place without the digits: the
+//! key is the one the computer met, not one somebody pasted.
 
 use std::path::Path;
 

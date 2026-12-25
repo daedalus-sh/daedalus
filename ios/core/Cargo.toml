@@ -20,6 +20,7 @@ crate-type = ["staticlib", "rlib"]
 [dependencies]
 # The key, the tunnel, the link: one copy, the agent's too.
 daedalus-core = { path = "../../agent/core" }
+anyhow = "1"
 rand_core = { version = "0.6", features = ["getrandom"] }
 base64 = "0.22"
 sha2 = "0.10"

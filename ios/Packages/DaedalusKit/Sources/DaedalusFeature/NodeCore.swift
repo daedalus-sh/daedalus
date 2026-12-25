@@ -184,6 +184,22 @@ nonisolated struct JoinStep: Decodable, Sendable {
     var done: Done?
 }
 
+/// One step of meeting a home by its code (ios/core/src/ffi/meet.rs), up to where the join goes on.
+nonisolated struct MeetStep: Decodable, Sendable {
+    struct Home: Decodable, Sendable {
+        var name: String
+    }
+
+    var handle: String?
+    var app: String?
+    var send: JoinStep.Send?
+    /// The home's name: the person says whether it is theirs.
+    var met: Home?
+    var joining: JoinStep?
+    /// Over, and why, in words to show.
+    var ended: String?
+}
+
 nonisolated extension NodeCore {
     private struct JoinInput: Encodable {
         var link: String
@@ -201,6 +217,38 @@ nonisolated extension NodeCore {
     static func nextJoin(_ handle: String, reply: String) async throws -> JoinStep {
         let pointer = handle.withCString { h in reply.withCString { daedalus_pair_next(h, $0) } }
         return try unwrap(pointer, as: JoinStep.self, doing: "check your home's answer")
+    }
+
+    private struct MeetInput: Encodable {
+        var link: String
+        var name: String
+        var os: String
+    }
+
+    @concurrent
+    static func beginMeeting(_ link: PairLink, name: String, os: String) async throws -> MeetStep {
+        let input = try JSONEncoder().encode(MeetInput(link: link.text, name: name, os: os))
+        let pointer = String(decoding: input, as: UTF8.self).withCString { daedalus_meet_begin($0) }
+        return try unwrap(pointer, as: MeetStep.self, doing: "read that code")
+    }
+
+    @concurrent
+    static func nextMeeting(_ handle: String, heard: Joining.Heard) async throws -> MeetStep {
+        let reply = String(decoding: try JSONEncoder().encode(heard), as: UTF8.self)
+        let pointer = handle.withCString { h in reply.withCString { daedalus_meet_next(h, $0) } }
+        return try unwrap(pointer, as: MeetStep.self, doing: "check your home's answer")
+    }
+
+    @concurrent
+    static func answerMeeting(_ handle: String, mine: Bool) async throws -> MeetStep {
+        let pointer = handle.withCString { daedalus_meet_answer($0, mine) }
+        return try unwrap(pointer, as: MeetStep.self, doing: "answer your home")
+    }
+
+    /// The goodbye to send, if one is due.
+    @concurrent
+    static func cancelMeeting(_ handle: String) async -> JoinStep.Send? {
+        try? unwrap(handle.withCString { daedalus_meet_cancel($0) }, as: MeetStep.self, doing: "stop").send
     }
 
     static func cancelJoin(_ handle: String) {

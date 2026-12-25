@@ -276,6 +276,7 @@ dependencies = [
 name = "daedalus-ios"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "base64",
  "daedalus-core",
  "hex",

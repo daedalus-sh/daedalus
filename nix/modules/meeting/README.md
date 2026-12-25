@@ -6,7 +6,9 @@ nothing to disk and keeps nothing: a room is gone after ten minutes. The
 program is [`agent/meet`](../../../agent/meet), the format
 [SPEC.md](../../../agent/core/src/meeting/SPEC.md).
 
-Off by default. No computer uses it yet.
+Off by default. On, it is how a computer or a phone joins a home by a code
+(`agent/README.md`, Joining by a code). Its hostname must be the `meeting`
+of `agent/names/names.json`: programs already installed ask there.
 
 ```nix
 fleet.modules.meeting = {

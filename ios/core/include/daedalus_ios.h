@@ -18,6 +18,8 @@
 #ifndef DAEDALUS_IOS_H
 #define DAEDALUS_IOS_H
 
+#include <stdbool.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -64,6 +66,31 @@ char *daedalus_identity_describe(const char *seed_hex);
 char *daedalus_pair_begin(const char *begin_json);
 char *daedalus_pair_next(const char *handle, const char *reply);
 char *daedalus_pair_cancel(const char *handle);
+
+/*
+ * The same from a home's code, a QR that says meet:1/…: the two meet at a
+ * meeting server, each shows the other's name, both people say yes, and the
+ * join above follows with no digits and no approval.
+ *
+ * begin_json: {"link":"meet:1/…","name":"<this device's name>","os":"ios"|"ipados"}
+ * Returns {"ok":{"handle":"<opaque>","app":"https://<meeting server>","send":…}}.
+ *
+ * POST each `send` to app + path as above, but allow it 35 seconds: the
+ * server holds some for 20. Pass every answer to next, whatever its status,
+ * as {"status":200,"body":"…"}, or {"status":0,"body":""} when none came. next
+ * and answer return {"ok":…} with one of:
+ *   {"send":…}               send this now
+ *   {"met":{"name":"…"}}     the home's name: ask whose it is, then answer
+ *   {"joining":{"handle","app","send"}}
+ *                            go on as after daedalus_pair_begin
+ *   {"ended":"<why>"}        over, in words to show; a new code is needed
+ * Cancel a meeting that is given up: {"ok":{"send":…}} is a goodbye to send,
+ * whose answer does not matter.
+ */
+char *daedalus_meet_begin(const char *begin_json);
+char *daedalus_meet_next(const char *handle, const char *reply_json);
+char *daedalus_meet_answer(const char *handle, bool mine);
+char *daedalus_meet_cancel(const char *handle);
 
 /*
  * Start: the tunnel, the loopback proxy and — when the config names a node —

@@ -22,6 +22,18 @@ struct CoreJoiningTests {
         #expect(throws: URLError.self) { try Joining.request(app: app, path: "/api/v1/me", body: "") }
     }
 
+    @Test func whatAMeetingServerSaysGoesToTheCoreWhateverItsStatus() throws {
+        let request = try Joining.request(app: app, path: "/meet/v1/hear", body: "{}")
+        #expect(request.timeoutInterval == 35)
+        let url = try #require(request.url)
+        let no = try #require(HTTPURLResponse(url: url, statusCode: 410, httpVersion: nil, headerFields: nil))
+        #expect(Joining.hear(no, for: request, data: Data("{}".utf8)) == .init(status: 410, body: "{}"))
+        #expect(Joining.hear(no, for: request, data: Data(count: Joining.limit + 1)) == .init())
+        let elsewhere = try #require(URL(string: "https://other.example.org/meet/v1/hear"))
+        let moved = try #require(HTTPURLResponse(url: elsewhere, statusCode: 200, httpVersion: nil, headerFields: nil))
+        #expect(Joining.hear(moved, for: request, data: Data("{}".utf8)) == .init())
+    }
+
     @Test func onlyAWholeAnswerFromTheSameAddressReachesTheCore() throws {
         let request = try Joining.request(app: app, path: "/api/device/pair/claim", body: "{}")
         let url = try #require(request.url)
