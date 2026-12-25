@@ -2,16 +2,18 @@ import { Link } from '@tanstack/react-router'
 import { AppWindow } from 'lucide-react'
 import { useState } from 'react'
 import type { AppListData } from '../../lib/apps/replies'
+import { client } from '../../lib/client'
 import { cn } from '../../lib/cn'
 import { ownerTo } from '../../lib/home'
 import { FEW, type Tile, tilesOf } from '../../lib/home-tiles'
 import type { ModuleSwitch } from '../../lib/module-switch'
+import { hasStart } from '../../lib/operation'
 import { OutIcon } from '../out-icon'
 import { useModules } from '../tab-status'
 import { TILE } from '../tokens'
 import { Dot, Section } from '../viz'
 import { useVerdict } from './reads'
-import { Face } from './rows'
+import { AllLink, Face } from './rows'
 
 export function YourApps({ list, switches }: { list: AppListData; switches: ModuleSwitch[] }) {
   const modules = useModules()
@@ -23,7 +25,12 @@ export function YourApps({ list, switches }: { list: AppListData; switches: Modu
       title="Your apps"
       place="home#Your apps"
       aside={
-        tiles.length > FEW && (
+        <span className="flex gap-5">
+          {/* A server without a domain keeps the page it began on. */}
+          {hasStart() && client.phone === null && (
+            <AllLink to={{ to: '/start' }}>First apps and your phone</AllLink>
+          )}
+          {tiles.length > FEW && (
           <button
             type="button"
             aria-expanded={all}
@@ -32,7 +39,8 @@ export function YourApps({ list, switches }: { list: AppListData; switches: Modu
           >
             {all ? 'Show fewer' : `Show all ${String(tiles.length)}`}
           </button>
-        )
+          )}
+        </span>
       }
     >
       <ul className="m-0 grid list-none grid-cols-4 gap-2.5 p-0 @max-[56rem]/page:grid-cols-3 @max-[40rem]/page:grid-cols-2 @max-[40rem]/page:gap-2">

@@ -676,7 +676,10 @@ impl<M: Machine> Containers<M> {
         for image in &images {
             if self.podman(&["image", "exists", image]).is_err() {
                 let layers = self.m.layers(image, architecture).map_err(|e| {
-                    nothing_started(&format!("How big {image} is could not be read: {e}."))
+                    let from = image.split('/').next().unwrap_or(image);
+                    nothing_started(&format!(
+                        "It is downloaded from {from}, which did not answer: {e}. Look at this computer's internet."
+                    ))
                 })?;
                 bring.extend(layers);
             }

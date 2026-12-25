@@ -161,10 +161,11 @@ with subtest("the service killed and the power cut on the way: it goes on where 
     print("CAME BACK", shown)
 
 with subtest("not enough disk: said before anything is downloaded"):
-    full(150)
-    says = look()["apps"]["stirling-pdf"]["says"]
-    print("NO ROOM", says)
-    assert "disk" in says.lower(), says
+    # The browser that looks needs some room of its own; what is kept for root is nobody's.
+    kept = int(desk.succeed("echo $(( ($(stat -f -c '%f - %a' /var)) * $(stat -f -c %S /var) / 1048576 ))"))
+    full(kept + 400)
+    retry(lambda _: "disk" in look()["apps"]["stirling-pdf"]["says"].lower(), timeout_seconds=60)
+    print("NO ROOM", look()["apps"]["stirling-pdf"]["says"])
     desk.succeed("rm /var/filler")
     retry(lambda _: "disk" not in look()["apps"]["stirling-pdf"]["says"].lower(), timeout_seconds=60)
 

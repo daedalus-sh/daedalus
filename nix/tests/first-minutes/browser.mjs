@@ -11,6 +11,8 @@ const [step, ...args] = process.argv.slice(2)
 const at = process.env.PROFILE ?? `${process.env.HOME}/browser`
 const kept = `${at}/passkeys.json`
 const HOME = process.env.HOME_PAGE ?? 'http://daedalus.localhost'
+// A server shows its usual first page once an app runs, and keeps this one beside it.
+const START = HOME.startsWith('https:') ? `${HOME}/start` : HOME
 const within = Number(process.env.WITHIN ?? 60) * 1000
 
 mkdirSync(at, { recursive: true })
@@ -74,18 +76,25 @@ const STEPS = {
     await page.waitForURL('**/start')
   },
   async pick(app) {
-    const page = await open(HOME)
+    const page = await open(START)
     await row(page, app).getByRole('button', { name: 'Get' }).click()
     await page.locator(`[data-app="${app}"]:not([data-stands="offered"])`).waitFor()
   },
   /** Waits until it runs, where it does not open. */
   async runs(app) {
-    const page = await open(HOME)
+    const page = await open(START)
     await page.locator(`[data-app="${app}"][data-stands="runs"]`).waitFor()
+  },
+  /** From a server's usual first page back to the one it began on. */
+  async around() {
+    const page = await open(HOME)
+    await page.getByRole('link', { name: 'First apps and your phone' }).click()
+    await page.waitForURL('**/start')
+    await page.getByText('On your phone').waitFor()
   },
   /** Waits for Open, presses it, and says what the app shows. */
   async open(app) {
-    const page = await open(HOME)
+    const page = await open(START)
     const link = row(page, app).getByRole('link', { name: 'Open' })
     await link.waitFor()
     const [shown] = await Promise.all([context.waitForEvent('page'), link.click()])
@@ -96,7 +105,7 @@ const STEPS = {
   },
   /** One look: how each app stands, and what is said beside it. */
   async look() {
-    const page = await open(HOME)
+    const page = await open(START)
     await page.waitForLoadState('networkidle')
     const apps = page.locator('[data-app]')
     const said = await apps.evaluateAll((all) =>
@@ -111,7 +120,7 @@ const STEPS = {
   },
   /** Shows a code, writes what its picture holds to a file, and says yes to who comes. */
   async phone(file) {
-    const page = await open(HOME)
+    const page = await open(START)
     await page.getByRole('button', { name: /Show a (new )?code/ }).click()
     // Asked for until it is there: the page says "Making a code" first.
     const link = () =>
@@ -125,7 +134,7 @@ const STEPS = {
   },
   /** Says yes to whoever came by a code shown elsewhere. */
   async mine() {
-    const page = await open(HOME)
+    const page = await open(START)
     await page.getByRole('button', { name: 'It is mine' }).click()
     await page.getByText(/has joined|may join/).waitFor()
     await page.keep()
@@ -139,7 +148,7 @@ const STEPS = {
   },
   /** The same page in every size and light. */
   async pictures(name, url) {
-    const page = await open(url || HOME)
+    const page = await open(url || START)
     for (const [size, width, height] of [
       ['wide', 1280, 900],
       ['narrow', 390, 844],
