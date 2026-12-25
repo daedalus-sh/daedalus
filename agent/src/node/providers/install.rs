@@ -157,7 +157,7 @@ pub fn refusal(
             || pin.sha256 != p.sha256
         {
             return Some(format!(
-                "the box pins {}; this install is {}",
+                "your home pins {}; this install is {}",
                 pin.version, p.version
             ));
         }
@@ -391,7 +391,7 @@ fn step(
             if health_version(port).is_some() {
                 // The installer stops what is still running its own way.
                 if let Err(e) = power::stop(&found, port) {
-                    tracing::info!(error = %e, "the server did not stop before the install");
+                    tracing::info!(error = %e, "the model server did not stop before the install");
                 }
             }
             j.message = format!("installing {}", j.version);
@@ -450,7 +450,7 @@ fn step(
                 let found = crate::os::lemonade::find();
                 power::stop(&found, port)
                     .map_err(|e| format!("installed, then not stopped: {e}"))?;
-                j.message = format!("{}; stopped, as the box wants", j.message);
+                j.message = format!("{}; stopped, as your home wants", j.message);
             }
             Ok(LifecyclePhase::Done)
         }

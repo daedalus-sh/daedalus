@@ -313,7 +313,7 @@ pub fn run(app: &str, a: &App, name: &str, r: &Run, here: &Here) -> Result<Rende
         let value = here
             .secrets
             .get(s)
-            .ok_or_else(|| format!("apps.{app}.secrets.{s}: its value is not on this machine"))?;
+            .ok_or_else(|| format!("apps.{app}.secrets.{s}: its value is not on this computer"))?;
         if a.secrets.get(s).is_some_and(|s| s.restarts) {
             watched.push(value.as_str());
         }

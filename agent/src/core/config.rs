@@ -37,7 +37,7 @@
 //!
 //! `settings_address` and `settings_key` are a machine's way to the
 //! controller (node/link.rs), the only party it talks to: `install
-//! --controller` and `--pin` write them, into a file that exists too, and
+//! --at` and `--key` write them, into a file that exists too, and
 //! so does `pair` (pair.rs). Without an address the machine asks DNS for
 //! the controller's SRV record; without a pin it is unpaired and connects
 //! nowhere, and the status page and the tray say so (node/link.rs). A pin that is not a fingerprint
@@ -144,7 +144,7 @@ pub struct Config {
     pub settings_address: Option<String>,
     /// The fingerprint of that computer's key (identity.rs `fingerprint`);
     /// without it this one is unpaired and trusts nobody (node/link.rs).
-    /// `install --pin` and `pair` write it.
+    /// `install --key` and `pair` write it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settings_key: Option<String>,
     /// The names before 0.48 (module doc): read into the ones above, and
@@ -630,7 +630,7 @@ pub fn write_for_install(cfg: &Config) -> Result<PathBuf> {
 
 /// Writes the config file at `path` if there is none, so `install` never
 /// overwrites an operator's edits on a reinstall — except the two keys
-/// `--controller` and `--pin` name, which it sets in a file that exists
+/// `--at` and `--key` name, which it sets in a file that exists
 /// (`set_top_level_keys`), leaving the rest as it was. The one writer of
 /// both keys: `install` and `pair` (pair.rs) call it; a signed rotation re-pins through
 /// `set_settings_key_at`.
@@ -796,7 +796,7 @@ mod tests {
     use super::*;
     use crate::core::paths::env_dir;
 
-    /// What `install` writes without `--controller` or `--pin`, byte for byte.
+    /// What `install` writes without `--at` or `--key`, byte for byte.
     const WRITTEN_BY_INSTALL: &str =
         "log_level = \"info\"\nsearch_domains = []\nupdates = \"self\"\n";
 

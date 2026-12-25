@@ -85,11 +85,11 @@ fn internal(e: impl std::fmt::Display) -> ApiError {
 /// replaces the peer it made for the last key.
 pub fn tunnel(shared: &Shared, files: &Files) -> Result<String, ApiError> {
     if files.tunnel.try_exists().map_err(internal)? {
-        return Ok("this machine already has its tunnel to the box".into());
+        return Ok("this computer already has its tunnel to your home".into());
     }
     if !shared.link.linked() {
         return Err(unavailable(
-            "the box must have approved this machine and be connected to it first",
+            "your home must have approved this computer and be connected to it first",
         ));
     }
     let key = LocalKey::generate();
@@ -100,8 +100,8 @@ pub fn tunnel(shared: &Shared, files: &Files) -> Result<String, ApiError> {
     // Not taken in time: withdrawn, so a later link does not send it.
     shared.link.take_tunnel();
     let remote = answer
-        .map_err(|_| unavailable("the box did not answer in time; try again"))?
-        .map_err(|why| unavailable(format!("the box made no tunnel ({why})")))?;
+        .map_err(|_| unavailable("your home did not answer in time; try again"))?
+        .map_err(|why| unavailable(format!("your home made no tunnel ({why})")))?;
     install(shared, files, key, remote)
 }
 
@@ -119,7 +119,7 @@ fn install(
     let controller = remote.address;
     if *controller.ip() != settings.target || controller.port() == 0 {
         return Err(unavailable(format!(
-            "the controller's address {controller} is not the tunnel's ({})",
+            "your home's address {controller} is not the tunnel's ({})",
             settings.target
         )));
     }
@@ -148,10 +148,10 @@ fn install(
         endpoint = %settings.endpoint,
         address = %settings.address,
         controller = %controller,
-        "the link and santree go through this machine's own tunnel"
+        "the link and santree go through this computer's own tunnel"
     );
     Ok(format!(
-        "this machine now reaches the box from anywhere, through its own tunnel ({})",
+        "this computer now reaches your home from anywhere, through its own tunnel ({})",
         settings.endpoint
     ))
 }
@@ -170,17 +170,17 @@ pub fn leave(shared: &Shared, files: &Files) -> Result<String, ApiError> {
             // would leave the box holding this machine and its tunnel.
             Ok(Err(why)) => {
                 return Err(unavailable(format!(
-                "the box did not take the log-out ({why}); this machine is still paired, try again"
+                "your home did not take the log-out ({why}); this computer is still paired, try again"
             )))
             }
             Err(_) => tracing::warn!(
-                "log-out: the controller did not acknowledge in time; logging out anyway"
+                "log-out: your home did not acknowledge in time; logging out anyway"
             ),
         }
     }
-    forget_box(shared, files, "logged out from this machine")
+    forget_box(shared, files, "logged out from this computer")
         .map_err(|e| internal(format!("{e:#}")))?;
-    Ok("logged out: this machine no longer reaches the box".into())
+    Ok("logged out: this computer no longer reaches your home".into())
 }
 
 /// Forget the box (module doc): the pin and address first —

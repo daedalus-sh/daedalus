@@ -187,7 +187,7 @@ fn checked_version(
             bail!("{version} is not newer than this agent ({running})")
         }
         Want::Pinned(pin) if version != *pin => {
-            bail!("{version} is not the release the server asks for ({pin})")
+            bail!("{version} is not the release your home asks for ({pin})")
         }
         Want::Pinned(_) if version == *running => bail!("{version} is this agent already"),
         // Never a downgrade (mod.rs `asked_of`); refused here too.
@@ -197,7 +197,7 @@ fn checked_version(
         _ => {}
     }
     if refused == Some(&version) {
-        bail!("this machine rolled back from {version}");
+        bail!("this computer rolled back from {version}");
     }
     Ok(version)
 }
@@ -278,10 +278,10 @@ pub fn check(refused: Option<&str>, want: &Want) -> Result<Option<Release>> {
             return Ok(None);
         }
         if *pin < running {
-            bail!("the server asks for {pin}, older than this agent ({running}): an update never downgrades");
+            bail!("your home asks for {pin}, older than this agent ({running}): an update never downgrades");
         }
         if refused.as_ref() == Some(pin) {
-            bail!("the server asks for {pin}, which this machine rolled back from");
+            bail!("your home asks for {pin}, which this computer rolled back from");
         }
         let url = format!(
             "https://api.github.com/repos/{}/releases/tags/{TAG_PREFIX}{pin}",

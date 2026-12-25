@@ -242,7 +242,7 @@ pub fn boot_epoch() -> u64 {
 /// single-instance lock makes a second launch exit 0 without a word).
 pub fn start(found: &Found, port: u16) -> Result<String, String> {
     if found.install.is_none() {
-        return Err("no install of it on this machine".into());
+        return Err("no install of it on this computer".into());
     }
     if found.console.is_none() {
         return Err("no user session: it runs in a logged-on user's tray".into());

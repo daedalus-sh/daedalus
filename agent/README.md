@@ -247,7 +247,7 @@ sixteen hex characters of the same digest.
 **Where it connects, and whom it trusts.** The address is config.toml's
 `settings_address`, else the SRV record `_home-settings._tcp` under
 the search domains DHCP handed out (and `search_domains`). The key is
-config.toml's `settings_key`, which `install --pin` or `pair` writes
+config.toml's `settings_key`, which `install --key` or `pair` writes
 and nothing else supplies — nothing is trusted on first use.
 A machine without a pin is **unpaired** and dials nobody. A controller that
 presents another key is refused, and the status page and the app say
@@ -280,7 +280,7 @@ proved, re-pins `settings_key` in config.toml in place, and reconnects.
 A machine that was off all along, or older than 0.19.0, is re-pinned by
 hand. Rotation is no way out of a compromised key — whoever holds it can
 sign a statement of their own; a leaked key is replaced by pinning a new
-one on every machine (`pair --pin`).
+one on every machine (`pair --key`).
 
 **Files that hold trust.** `identity.key`, `config.toml` and `policy.json`
 are read only when their owner is trusted (SYSTEM or Administrators on
@@ -465,7 +465,7 @@ again if `install` turned it on; binaries, config and identity stay. The
 apps it ran go, their folders stay.
 
 Re-running either script replaces the binaries and keeps the config,
-except the two keys `--controller` and `--pin` (`-Controller`, `-Pin`)
+except the two keys `--at` and `--key` (`-At`, `-Key`)
 set. Neither installs a release older than `MIN_VERSION`.
 
 ### Pairing
@@ -475,7 +475,7 @@ A machine installed without a pin is unpaired: the service, session and app run,
 Machines shows:
 
 - **The installer asks** at its end, where it has a terminal.
-- **`daedalus-agent pair --pin KEY [--controller HOST:PORT]`**, as root or
+- **`daedalus-agent pair --key KEY [--at HOST:PORT]`**, as root or
   an administrator: config.toml written through `install`'s own writer, and
   the running service told to read it again (`link.reload`); the link
   starts over under the new keys at once. `pair --check` exits 0 when
@@ -670,11 +670,11 @@ what it was tried on.
 ## Verbs
 
 ```
-daedalus-agent install [--controller HOST:PORT] [--pin FINGERPRINT]
+daedalus-agent install [--at HOST:PORT] [--key FINGERPRINT]
                                     register and start the service, the session and the app (administrator / sudo);
-                                    without --pin the machine runs unpaired. macOS: from inside Daedalus Agent.app;
+                                    without --key the machine runs unpaired. macOS: from inside Daedalus Agent.app;
                                     --installer-uid UID, --replace-operator
-daedalus-agent pair --pin FINGERPRINT [--controller HOST:PORT]
+daedalus-agent pair --key FINGERPRINT [--at HOST:PORT]
                                     trust that controller key (administrator / sudo); pair --check
 daedalus-agent tunnel               (macOS, Linux) once approved: a tunnel of its own to the box
 daedalus-agent uninstall [--app]    stop and remove them; macOS --app: log out and remove the app too
@@ -761,7 +761,7 @@ get names of their own.
 ### config.toml
 
 `install` writes the first three keys (and `settings_address` and
-`settings_key` when `--controller` and `--pin` name them); every key is
+`settings_key` when `--at` and `--key` name them); every key is
 optional, and a top-level key the agent does not know is ignored, so an
 older install's file still starts the service. The header of
 `src/core/config.rs` is the reference.

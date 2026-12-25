@@ -12,11 +12,11 @@ pub fn pair(text: &str) -> Result<String, String> {
         .map_err(|e| format!("Not paired: {e}"))
 }
 
-/// `pair --pin KEY [--controller HOST:PORT]` for a checked pairing.
+/// `pair --key KEY [--at HOST:PORT]` for a checked pairing.
 pub fn pair_args(p: &Pairing) -> Vec<String> {
-    let mut a = vec!["pair".to_string(), "--pin".to_string(), p.pin.clone()];
+    let mut a = vec!["pair".to_string(), "--key".to_string(), p.pin.clone()];
     if let Some(c) = &p.controller {
-        a.extend(["--controller".to_string(), c.clone()]);
+        a.extend(["--at".to_string(), c.clone()]);
     }
     a
 }
@@ -141,27 +141,27 @@ mod tests {
         let args = |text: &str| parse_pasted(text).map(|p| pair_args(&p));
         assert_eq!(
             args(&format!(
-                "sudo daedalus-agent pair --pin '{key}' --controller box.lan:7788"
+                "sudo daedalus-agent pair --key '{key}' --at box.lan:7788"
             ))
             .unwrap(),
-            ["pair", "--pin", &key, "--controller", "box.lan:7788"]
+            ["pair", "--key", &key, "--at", "box.lan:7788"]
         );
-        assert_eq!(args(&key).unwrap(), ["pair", "--pin", &key]);
+        assert_eq!(args(&key).unwrap(), ["pair", "--key", &key]);
         // Malformed pastes are refused before any prompt: no key, a key
         // that is not one, an address that is not host:port.
         for bad in [
             String::new(),
             "hello".into(),
             "3f2a:9c01".into(),
-            format!("--pin {key} --controller '$(reboot):1'"),
-            format!("--pin {key} --controller box.lan"),
-            format!("--pin {key}x"),
+            format!("--key {key} --at '$(reboot):1'"),
+            format!("--key {key} --at box.lan"),
+            format!("--key {key}x"),
         ] {
             assert!(args(&bad).is_err(), "{bad:?}");
         }
 
         let exe = Path::new("/usr/local/bin/daedalus-agent");
-        let a: Vec<String> = ["pair", "--pin", &key, "--controller", "box.lan:7788"]
+        let a: Vec<String> = ["pair", "--key", &key, "--at", "box.lan:7788"]
             .map(String::from)
             .into();
         let os = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
@@ -177,7 +177,7 @@ mod tests {
         // Windows: the parameters line, quoted as CommandLineToArgvW reads it.
         assert_eq!(
             windows_parameters(&a),
-            format!("pair --pin {key} --controller box.lan:7788")
+            format!("pair --key {key} --at box.lan:7788")
         );
         let q =
             |v: &[&str]| windows_parameters(&v.iter().map(|s| s.to_string()).collect::<Vec<_>>());

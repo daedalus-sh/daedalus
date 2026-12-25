@@ -33,7 +33,7 @@
 //! COMPROMISED old key can make a statement of their own for a key they
 //! chose, and every machine that meets them first follows it. Recovering
 //! from a leaked controller key is pinning a new one by hand (`install
-//! --pin`), not this.
+//! --key`), not this.
 //!
 //! **Half-done states heal, never stop the controller.** A next key whose
 //! record is missing, torn or does not verify is signed again (ed25519

@@ -44,13 +44,13 @@
 # Pairing — which controller key to trust. The machine trusts none
 # it was not told of: installed without --pin it runs unpaired and connects to
 # nothing. At the end, with a terminal to ask on (/dev/tty, even under
-# `curl | sh`), the script asks for the key from Settings › Machines and
+# `curl | sh`), the script asks for the key from Computers › Add and manage and
 # runs `daedalus-agent pair`; Enter, or no terminal, skips it and prints the
 # command for later (the app's "This computer" does it too). Never
 # waits without a terminal. A paired machine waits for approval: six digits
-# are printed here and shown in Settings › Machines, where an owner checks
+# are printed here and shown in Computers › Add and manage, where an owner checks
 # they are the same and approves. Nothing older than 0.41.0 is installed on a
-# Mac: older ones do not pair. Settings › Machines also gives a line that pairs
+# Mac: older ones do not pair. Computers › Add and manage also gives a line that pairs
 # at once, written to config.toml (also on a reinstall):
 #
 #   curl -fsSL https://daedalus.toscanini.me/install.sh | sudo sh -s -- \
@@ -66,13 +66,14 @@ umask 022
 REPO="${DAEDALUS_REPO:-daedalus-sh/daedalus}"
 VERSION="${DAEDALUS_AGENT_VERSION:-}"
 
-# --controller HOST:PORT and --pin FINGERPRINT, passed on to `install`; on a
+# --at HOST:PORT and --key FINGERPRINT, passed on to `install` as they are said
+# (an agent older than 0.48 knows only --controller and --pin); on a
 # Mac, --replace-operator.
 LINK_ARGS=""
 REPLACE_OPERATOR=""
 while [ $# -gt 0 ]; do
   case "$1" in
-    --controller | --pin)
+    --at | --key | --controller | --pin)
       [ $# -ge 2 ] || { echo "install.sh: $1 needs a value" >&2; exit 1; }
       case "$2" in *[!A-Za-z0-9.:_\[\]-]*) echo "install.sh: $1 $2: unexpected characters" >&2; exit 1 ;; esac
       LINK_ARGS="$LINK_ARGS $1 $2"
@@ -82,7 +83,7 @@ while [ $# -gt 0 ]; do
       REPLACE_OPERATOR="--replace-operator"
       shift
       ;;
-    *) echo "install.sh: unknown argument $1 (known: --controller HOST:PORT, --pin FINGERPRINT, --replace-operator)" >&2; exit 1 ;;
+    *) echo "install.sh: unknown argument $1 (known: --at HOST:PORT, --key FINGERPRINT, --replace-operator)" >&2; exit 1 ;;
   esac
 done
 die() { echo "install.sh: $*" >&2; exit 1; }
@@ -97,16 +98,16 @@ offer_pairing() {
   # Opening /dev/tty fails without a controlling terminal: no question then.
   # (In a subshell: a failed redirection on a special builtin ends dash.)
   if (true </dev/tty) 2>/dev/null; then
-    printf 'Paste the controller key from Settings › Machines (Enter to skip): ' >/dev/tty
+    printf 'Paste the home key from Computers › Add and manage (Enter to skip): ' >/dev/tty
     IFS= read -r key </dev/tty || key=""
     key="$(printf '%s' "$key" | tr -d ' \t\r')"
   fi
   case "$key" in
     "") ;;
-    *[!A-Fa-f0-9:-]*) echo "install.sh: that is not a controller key" >&2 ;;
+    *[!A-Fa-f0-9:-]*) echo "install.sh: that is not a home key" >&2 ;;
     *) "$1" pair --pin "$key" && return 0 ;;
   esac
-  echo "pair it with the controller key from Settings › Machines on the box:"
+  echo "pair it with the home key from Computers › Add and manage:"
   echo "  sudo daedalus-agent pair --pin <key>"
   echo "or in the daedalus app, where there is one"
 }
@@ -233,7 +234,7 @@ install_macos() {
   echo
   echo "installed $tag. Status: daedalus-agent status"
   echo "logs: /Library/Application Support/daedalus-agent/logs (the service), ~/Library/Logs/daedalus-agent (the menu bar app)"
-  echo "nothing listens on the LAN; the box hears from this Mac over its link to the controller"
+  echo "nothing listens at home; your home hears from this Mac over its own connection"
   offer_pairing "/Library/Application Support/daedalus-agent/Daedalus Agent.app/Contents/MacOS/daedalus-agent"
 }
 
@@ -242,7 +243,7 @@ install_linux() {
   BIN="$ROOT/bin"
 
   [ -e /etc/NIXOS ] && die "this is NixOS: its configuration is nix's, so the agent is not installed by this script"
-  [ -d /run/systemd/system ] || die "this installer needs systemd as the init system, and this machine does not run it"
+  [ -d /run/systemd/system ] || die "this installer needs systemd as the init system, and this computer does not run it"
   case "$(uname -m)" in
     x86_64 | amd64) arch=x86_64 ;;
     aarch64 | arm64) arch=aarch64 ;;
@@ -304,7 +305,7 @@ install_linux() {
   echo
   echo "installed $tag. Status: daedalus-agent status"
   echo "logs: /var/lib/daedalus-agent/logs (the service), ~/.local/state/daedalus-agent (the session and the app)"
-  echo "nothing listens on the LAN; the box hears from this machine over its link to the controller"
+  echo "nothing listens at home; your home hears from this computer over its own connection"
   offer_pairing "$BIN/daedalus-agent"
 }
 

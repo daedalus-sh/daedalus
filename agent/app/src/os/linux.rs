@@ -130,7 +130,7 @@ pub fn pair_elevated(
         Some(0) => {
             let said = String::from_utf8_lossy(&out.stdout).trim().to_string();
             Ok(if said.is_empty() {
-                format!("paired: this machine trusts {}", p.pin)
+                format!("paired: this computer trusts {}", p.pin)
             } else {
                 said
             })

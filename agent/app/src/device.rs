@@ -173,7 +173,7 @@ impl Device {
                     send = s;
                     talk = rest.context("the join ended early")?;
                 }
-                Next::Declined => anyhow::bail!("The box's owner said no."),
+                Next::Declined => anyhow::bail!("Your home's owner said no."),
                 Next::Done(joined) => {
                     let kept = Kept {
                         app: app.clone(),

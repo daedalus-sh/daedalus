@@ -38,7 +38,7 @@
   interactive PowerShell, the script asks for the key from Settings ›
   Machines and runs `daedalus-agent pair`; Enter, or a non-interactive run,
   skips it and prints the command for later (the app's "This
-  computer" does it too). Settings › Machines also gives a line that pairs at
+  computer" does it too). Computers › Add and manage also gives a line that pairs at
   once:
 
     & ([scriptblock]::Create((irm https://daedalus.toscanini.me/install.ps1))) `
@@ -48,8 +48,8 @@
 param(
   [string]$Repo = "daedalus-sh/daedalus",
   [string]$Version = "",
-  [string]$Controller = "",
-  [string]$Pin = ""
+  [Alias("At")][string]$Controller = "",
+  [Alias("Key")][string]$Pin = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -159,17 +159,17 @@ if ($LASTEXITCODE -ne 0) {
   $nonInteractive = [Environment]::GetCommandLineArgs() | Where-Object { $_ -like "-NonI*" }
   $key = ""
   if ([Environment]::UserInteractive -and -not $nonInteractive) {
-    try { $key = "$(Read-Host 'Paste the controller key from Settings › Machines (Enter to skip)')".Trim() } catch { $key = "" }
+    try { $key = "$(Read-Host 'Paste the home key from Computers › Add and manage (Enter to skip)')".Trim() } catch { $key = "" }
   }
   $paired = $false
   if ($key -match '^[0-9A-Fa-f:\- ]+$') {
     & $exe pair --pin $key
     $paired = ($LASTEXITCODE -eq 0)
   } elseif ($key) {
-    Write-Warning "that is not a controller key"
+    Write-Warning "that is not a home key"
   }
   if (-not $paired) {
-    Write-Host "pair it with the controller key from Settings › Machines on the box, from an administrator PowerShell:"
+    Write-Host "pair it with the home key from Computers › Add and manage, from an administrator PowerShell:"
     Write-Host "  & `"$exe`" pair --pin <key>"
     Write-Host "or in the daedalus app"
   }

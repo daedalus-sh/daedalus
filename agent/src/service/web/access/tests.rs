@@ -160,7 +160,7 @@ async fn the_pages_are_the_app_s() {
         "/access",
         "/access/sign-in",
         "/access/setup",
-        "/devices/0123456789abcdef.watch",
+        "/computers/0123456789abcdef.watch",
     ] {
         let res = send(f.web.clone(), get(HOST, page, None)).await;
         assert_eq!(res.status(), 200, "{page}");

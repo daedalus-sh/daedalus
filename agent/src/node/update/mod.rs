@@ -203,7 +203,7 @@ pub fn update_line(
         None => lead,
     };
     match apply {
-        Err(why) => ready_note(format!("the version the box asks for is refused: {why}")),
+        Err(why) => ready_note(format!("the version your home asks for is refused: {why}")),
         Ok(None) => match ready {
             Some(r) => format!("{} ready to install", called(r)),
             None => "up to date".into(),
@@ -313,14 +313,14 @@ pub fn run_loop(cfg: Config, shared: Arc<Shared>, stop: Shutdown) {
         let pin = shared.settings.policy().agent_pin;
         let by_box = asked_of(pin.as_deref(), &running);
         if let Err(why) = &by_box {
-            tracing::warn!(why, "the version the box asks for is refused");
+            tracing::warn!(why, "the version your home asks for is refused");
         }
         let itself = (!shared.state.get().manual_updates)
             .then(|| kept.as_ref().map(|k| k.version.clone()))
             .flatten();
         let (by, apply) = match (asked, by_box, itself) {
             (Some(v), ..) => ("asked for here", Ok(Some(v))),
-            (_, Ok(Some(v)), _) => ("asked for by the box", Ok(Some(v))),
+            (_, Ok(Some(v)), _) => ("asked for by your home", Ok(Some(v))),
             (_, _, Some(v)) => ("by itself", Ok(Some(v))),
             (_, by_box, None) => ("", by_box),
         };

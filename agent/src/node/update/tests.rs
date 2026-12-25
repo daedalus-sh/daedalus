@@ -704,7 +704,7 @@ fn the_status_line_says_what_is_ready_and_what_the_box_applies() {
     );
     let refused = update_line(&Err("0.39.4 is older".into()), None, &names);
     assert!(
-        refused.starts_with("the version the box asks for is refused: 0.39.4 is older"),
+        refused.starts_with("the version your home asks for is refused: 0.39.4 is older"),
         "{refused}"
     );
     // A release that says what people call it is called that.

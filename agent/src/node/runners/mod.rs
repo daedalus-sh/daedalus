@@ -154,7 +154,7 @@ impl RunnersHub {
                     "the runner release was not downloaded: {}",
                     h.release.message
                 ),
-                _ => "the box pinned no runner release for this machine".into(),
+                _ => "your home pinned no runner release for this computer".into(),
             }));
         };
         if h.active.iter().any(|a| a.run.name == name) {
@@ -164,7 +164,7 @@ impl RunnersHub {
         }
         if h.active.len() >= slots {
             return Err(Refused::Busy(format!(
-                "this machine runs {slots} runner(s) at once, and all are taken"
+                "this computer runs {slots} runner(s) at once, and all are taken"
             )));
         }
         h.active.push(Active {
@@ -247,14 +247,14 @@ pub fn start(shared: &Arc<Shared>, params: RunnerStartParams) -> Result<(), Refu
     let policy = shared.settings.policy().runners;
     if !policy.enabled {
         return Err(Refused::Unavailable(
-            "runners are off for this machine".into(),
+            "runners are off for this computer".into(),
         ));
     }
     let account = os::account().map_err(Refused::Unavailable)?;
     let archive = shared
         .runners
         .claim(&params.name, &params.repo, &account, policy.slots())?;
-    tracing::info!(runner = %params.name, user = %account.name, "the controller asked for a runner");
+    tracing::info!(runner = %params.name, user = %account.name, "your home asked for a runner");
     let shared2 = Arc::clone(shared);
     let name = params.name.clone();
     let spawned = std::thread::Builder::new()
@@ -287,7 +287,7 @@ pub fn start(shared: &Arc<Shared>, params: RunnerStartParams) -> Result<(), Refu
 /// `runner_stop`: the loop ends the run at its next look.
 pub fn stop(shared: &Arc<Shared>, params: &RunnerStopParams) -> Result<(), Refused> {
     if shared.runners.ask_stop(&params.name) {
-        tracing::info!(runner = %params.name, "the controller asked to stop a runner");
+        tracing::info!(runner = %params.name, "your home asked to stop a runner");
         Ok(())
     } else {
         Err(Refused::Unavailable(format!(
@@ -480,7 +480,7 @@ fn blocked(
         return account.as_ref().err().cloned();
     }
     if !policy.enabled {
-        return Some("runners are off for this machine".into());
+        return Some("runners are off for this computer".into());
     }
     match release {
         ReleasePhase::Ready => {}
@@ -491,7 +491,7 @@ fn blocked(
                 MAX_TEXT,
             ))
         }
-        _ => return Some("the box pinned no runner release for this machine".into()),
+        _ => return Some("your home pinned no runner release for this computer".into()),
     }
     account.as_ref().err().map(|e| clip(e, MAX_TEXT))
 }
@@ -585,8 +585,8 @@ fn watch(shared: &Arc<Shared>) {
             let tail = log_tail(&log);
             os::clean(&a.account, name);
             let message = match stopped {
-                Ok(()) => "stopped by the box".to_string(),
-                Err(e) => format!("stopped by the box ({e})"),
+                Ok(()) => "stopped by your home".to_string(),
+                Err(e) => format!("stopped by your home ({e})"),
             };
             tracing::info!(runner = %name, "runner stopped");
             shared
@@ -645,7 +645,7 @@ fn watch(shared: &Arc<Shared>) {
                 shared.runners.end(
                     name,
                     RunPhase::Failed,
-                    "its job is gone: the session ended or the machine restarted",
+                    "its job is gone: the session ended or the computer restarted",
                     None,
                     tail,
                 );
@@ -729,7 +729,7 @@ fn keep_awake(shared: &Arc<Shared>, hold: &mut Option<crate::node::power::Hold>)
     } else if hold.is_none() {
         match crate::node::power::Hold::acquire("Daedalus: a GitHub job is running") {
             Ok(h) => *hold = Some(h),
-            Err(e) => tracing::debug!(error = %e, "the machine is not held awake for its job"),
+            Err(e) => tracing::debug!(error = %e, "the computer is not held awake for its job"),
         }
     }
 }

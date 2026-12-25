@@ -90,8 +90,8 @@ pub fn header(
     }
     if let Some(l) = &p.controller {
         match l.state {
-            Some(LinkState::KeyChanged) => return h(Dot::Red, "The box's key changed — refused"),
-            Some(LinkState::Revoked) => return h(Dot::Red, "Revoked by the box"),
+            Some(LinkState::KeyChanged) => return h(Dot::Red, "Your home's key changed — refused"),
+            Some(LinkState::Revoked) => return h(Dot::Red, "Revoked by your home"),
             Some(LinkState::Pending) => return h(Dot::Amber, &waiting(l)),
             _ if !l.connected => {
                 return match &l.error {
@@ -209,7 +209,7 @@ pub fn switches_note(s: Option<&View>, may_change: bool) -> Option<String> {
         });
     }
     if !s.linked {
-        return Some("Changes need the box: not connected".into());
+        return Some("Changes need your home: not connected".into());
     }
     None
 }
@@ -381,10 +381,10 @@ mod tests {
         let changed = with(&|l| l.state = Some(LinkState::KeyChanged));
         assert_eq!(
             h(Some(&changed), false, &r, true),
-            (Dot::Red, "The box's key changed — refused".into())
+            (Dot::Red, "Your home's key changed — refused".into())
         );
         let revoked = with(&|l| l.state = Some(LinkState::Revoked));
-        assert_eq!(h(Some(&revoked), false, &r, true).1, "Revoked by the box");
+        assert_eq!(h(Some(&revoked), false, &r, true).1, "Revoked by your home");
         let pending = with(&|l| l.state = Some(LinkState::Pending));
         assert_eq!(
             h(Some(&pending), false, &r, true),
@@ -516,7 +516,10 @@ mod tests {
         let sw = switch(Key::Santree, &s, true);
         assert_eq!(
             (sw.text.as_str(), sw.checked),
-            ("santree on the box — confirm in the browser…", true)
+            (
+                "santree on the home computer — confirm in the browser…",
+                true
+            )
         );
         assert!(next_value(Key::Santree, &s));
         // On: a click sends OFF.
@@ -548,7 +551,7 @@ mod tests {
         assert!(!switch(Key::AwakeHold, &unlinked, true).enabled);
         assert_eq!(
             switches_note(Some(&unlinked), true).as_deref(),
-            Some("Changes need the box: not connected")
+            Some("Changes need your home: not connected")
         );
     }
 }

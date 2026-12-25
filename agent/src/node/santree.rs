@@ -116,26 +116,26 @@ pub fn admit(
 ) -> Result<(String, [u8; 32]), ApiError> {
     if !paired {
         return Err(unavailable(
-            "this machine is not paired with a box (daedalus-agent pair)",
+            "this computer is not paired with your home (daedalus-agent pair)",
         ));
     }
     match link_state {
         Some(LinkState::Pending) => {
             return Err(unavailable(
-                "the box has not approved this machine yet (Devices › Add and manage)",
+                "your home has not approved this computer yet (Computers › Add and manage)",
             ))
         }
-        Some(LinkState::Revoked) => return Err(unavailable("the box revoked this machine")),
+        Some(LinkState::Revoked) => return Err(unavailable("your home revoked this computer")),
         _ => {}
     }
     if !policy.santree {
         return Err(ApiError::new(
             ErrorCode::SantreeOff,
-            "santree is off for this machine (Devices › Add and manage)",
+            "santree is off for this computer (Computers › Add and manage)",
         ));
     }
     let host = policy.session_host.as_ref().ok_or_else(|| {
-        unavailable("the box has named no session host (it runs none, or has not read it yet)")
+        unavailable("your home has named no session host (it runs none, or has not read it yet)")
     })?;
     let (address, key) = host.checked().map_err(unavailable)?;
     Ok((address.to_string(), key))
@@ -268,7 +268,7 @@ fn serve_one(ctx: &Ctx, mut conn: Conn) {
     let started = Instant::now();
     let end = pipe(conn, tls, &Limits::default());
     if end.refused_key {
-        tracing::warn!(host = %address, "santree: the session host refused this machine's key (its allow-list does not hold it yet, or no longer)");
+        tracing::warn!(host = %address, "santree: the session host refused this computer's key (its allow-list does not hold it yet, or no longer)");
     }
     tracing::info!(
         uid,

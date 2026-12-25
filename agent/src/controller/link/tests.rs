@@ -399,7 +399,7 @@ fn an_unknown_key_waits_and_is_approved_without_reconnecting() {
     wait_for("pending", 5, || {
         summary(&ctl, &nid).is_some_and(|s| s.state == NodeState::Pending && s.connected)
     });
-    wait_for("the machine sees pending", 5, || {
+    wait_for("the computer sees pending", 5, || {
         node.shared
             .link
             .status()
@@ -507,7 +507,7 @@ fn a_controller_with_another_key_is_refused() {
     }
     assert!(
         summary(&ctl, &nid).is_none(),
-        "the machine never reached hello"
+        "the computer never reached hello"
     );
 }
 
@@ -1004,7 +1004,7 @@ fn a_machine_reconnects_after_the_controller_comes_back() {
         ..
     } = ctl;
     drop(listener);
-    wait_for("the machine sees it go", 5, || {
+    wait_for("the computer sees it go", 5, || {
         shared.link.status().is_some_and(|l| !l.connected)
     });
     let registry2 = Arc::new(Registry::new(events(), fast()));
@@ -1016,7 +1016,7 @@ fn a_machine_reconnects_after_the_controller_comes_back() {
             .iter()
             .any(|n| n.id == nid.node_id() && n.connected)
     });
-    wait_for("the machine sees it back", 5, || {
+    wait_for("the computer sees it back", 5, || {
         shared.link.status().is_some_and(|l| l.connected)
     });
     drop(registry);
@@ -1829,9 +1829,7 @@ fn an_unpaired_machine_dials_nobody_until_it_is_paired() {
     .unwrap();
     p.write_at(&path).unwrap();
     crate::node::pair::reload(&shared, &path).unwrap();
-    wait_for("seen by the controller", 5, || {
-        summary(&ctl, &nid).is_some()
-    });
+    wait_for("seen by your home", 5, || summary(&ctl, &nid).is_some());
     wait_for("pending", 5, || {
         shared
             .link
@@ -1976,7 +1974,7 @@ fn a_machine_whose_leave_nobody_heard_stays_linked_and_can_try_again() {
         .link
         .request_leave()
         .recv_timeout(Duration::from_secs(5))
-        .expect("the controller answered the leave");
+        .expect("your home answered the leave");
     assert!(refused.unwrap_err().contains("not listening"));
     std::thread::sleep(Duration::from_millis(300));
     assert!(summary(&ctl, &nid).unwrap().connected);
@@ -1985,7 +1983,7 @@ fn a_machine_whose_leave_nobody_heard_stays_linked_and_can_try_again() {
     s.link
         .request_leave()
         .recv_timeout(Duration::from_secs(5))
-        .expect("the controller answered the leave")
+        .expect("your home answered the leave")
         .unwrap();
     assert!(matches!(n.thread.join().unwrap(), Ended::Dropped(_)));
 }
@@ -2014,8 +2012,8 @@ fn a_machine_that_logs_out_is_heard_and_a_revoked_one_hears_it_first() {
     // forgets nothing itself.
     let told = s_leaver.link.request_leave();
     told.recv_timeout(Duration::from_secs(5))
-        .expect("the controller answered the leave")
-        .expect("the controller acknowledged the leave");
+        .expect("your home answered the leave")
+        .expect("your home acknowledged the leave");
     wait_for("nodes.left", 5, || {
         subscribed
             .try_iter()
@@ -2129,7 +2127,7 @@ fn a_machine_asks_for_its_settings_and_only_the_app_s_set_changes_them() {
     std::thread::sleep(Duration::from_millis(300));
     assert!(
         s.settings.policy().awake_hold,
-        "the controller changes nothing itself"
+        "your home changes nothing itself"
     );
     assert_eq!(
         crate::core::status::settings_view(&s, None).pending.len(),
@@ -2693,7 +2691,7 @@ fn a_machine_refuses_what_its_allow_does_not_name_and_says_so() {
         .is_ok());
 
     // The box's copy of the status page says what was refused.
-    wait_for("the refusals on the box", 5, || {
+    wait_for("the refusals on your home", 5, || {
         summary(&ctl, &nid)
             .and_then(|s| s.status)
             .is_some_and(|d| d.allow.commands_refused.len() == 2)

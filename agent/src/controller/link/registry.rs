@@ -836,7 +836,7 @@ impl Registry {
             if reg.state_of(id) != NodeState::Approved {
                 return Err(ApiError::new(
                     ErrorCode::Unavailable,
-                    "this machine is not approved",
+                    "this computer is not approved",
                 ));
             }
             let now = Instant::now();
@@ -853,7 +853,7 @@ impl Registry {
             .tunnel(key, grant, &ask.public_key)
             .map_err(|e| {
                 tracing::warn!(node = id, error = %format!("{e:#}"), "link: no tunnel made");
-                ApiError::new(ErrorCode::Unavailable, "the box could not make a tunnel")
+                ApiError::new(ErrorCode::Unavailable, "your home could not make a tunnel")
             })
     }
 
@@ -923,7 +923,7 @@ impl Registry {
             Some(d) if d.state == DesiredState::Revoked => {
                 return Admission::Refuse(ApiError::new(
                     ErrorCode::Revoked,
-                    "revoked: the box has turned this machine's key away",
+                    "revoked: your home has turned this computer's key away",
                 ))
             }
             // Decided between the store's answer and now: it comes back.
@@ -1542,7 +1542,7 @@ impl Registry {
             // here could repeat a restart, or resurrect a revoked request.
             Err(RecvTimeoutError::Disconnected) => Err(ApiError::new(
                 ErrorCode::Unavailable,
-                format!("machine {id} disconnected before acknowledging the command. Outcome unknown. Check the machine before retrying."),
+                format!("machine {id} disconnected before acknowledging the command. Outcome unknown. Check the computer before retrying."),
             )),
             Err(RecvTimeoutError::Timeout) => {
                 let mut reg = self.lock();
@@ -1552,7 +1552,7 @@ impl Registry {
                 Err(ApiError::new(
                     ErrorCode::Unavailable,
                     format!(
-                        "machine {id} did not acknowledge within {} s. Outcome unknown. Check the machine before retrying.",
+                        "machine {id} did not acknowledge within {} s. Outcome unknown. Check the computer before retrying.",
                         self.limits.ack_timeout.as_secs()
                     ),
                 ))

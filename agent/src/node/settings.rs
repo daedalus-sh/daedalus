@@ -15,7 +15,7 @@
 //! for in one direction only: OFF goes over the link like the others; ON
 //! grants a shell on the box, so it is an admin's, in the browser — the
 //! service sends nothing and answers the page to open
-//! (`<app_url>/devices/<id>?tab=settings&santree=on`), where the
+//! (`<app_url>/computers/<id>?tab=settings&santree=on`), where the
 //! admin checks this machine and its key on a consent page and confirms.
 //! The policy event that follows is the answer.
 //!
@@ -105,7 +105,7 @@ impl Key {
         match self {
             Key::AwakeHold => "Keep awake",
             Key::ClaudeRemoteControl => "Claude Remote Control",
-            Key::Santree => "santree on the box",
+            Key::Santree => "santree on the home computer",
         }
     }
 }
@@ -299,7 +299,7 @@ impl Book {
                 Via::Box => match (p.sent, p.acked) {
                     (None, _) if now.duration_since(p.since) >= ACK_WAIT => Some(NOT_CONNECTED),
                     (Some((_, at)), None) if now.duration_since(at) >= ACK_WAIT => {
-                        Some("the controller did not answer")
+                        Some("your home did not answer")
                     }
                     (_, Some(at)) if now.duration_since(at) >= APPLY_WAIT => {
                         Some("Daedalus did not apply it")
@@ -354,7 +354,7 @@ impl Book {
     }
 }
 
-const NOT_CONNECTED: &str = "not connected to the box";
+const NOT_CONNECTED: &str = "not connected to your home";
 
 /// A request on its way.
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -411,7 +411,7 @@ pub struct View {
 /// `app_url` (enroll.rs `app_url`'s form: https, no trailing slash).
 pub fn confirm_url(app_url: &str, node: &str) -> String {
     format!(
-        "{}/devices/{node}?tab=settings&santree=on",
+        "{}/computers/{node}?tab=settings&santree=on",
         app_url.trim_end_matches('/')
     )
 }
@@ -510,7 +510,7 @@ mod tests {
         let mut b = Book::default();
         let e = b.ask(Key::AwakeHold, false, &kept, false, t0).unwrap_err();
         assert_eq!(e.code, ErrorCode::Unavailable);
-        assert_eq!(why(&b).as_deref(), Some("not connected to the box"));
+        assert_eq!(why(&b).as_deref(), Some("not connected to your home"));
         assert!(b.take_request(t0).is_none());
 
         // Never sent (the link dropped before it could).
@@ -519,7 +519,7 @@ mod tests {
         b.settle(&kept, at(t0, 4));
         assert!(b.failed().is_empty());
         b.settle(&kept, at(t0, 5));
-        assert_eq!(why(&b).as_deref(), Some("not connected to the box"));
+        assert_eq!(why(&b).as_deref(), Some("not connected to your home"));
 
         // The controller refused it, in its words.
         let mut b = Book::default();
@@ -537,7 +537,7 @@ mod tests {
         b.settle(&kept, at(t0, 5));
         assert!(b.failed().is_empty());
         b.settle(&kept, at(t0, 6));
-        assert_eq!(why(&b).as_deref(), Some("the controller did not answer"));
+        assert_eq!(why(&b).as_deref(), Some("your home did not answer"));
 
         // Acknowledged, never applied.
         let mut b = Book::default();
@@ -627,7 +627,7 @@ mod tests {
     fn the_confirm_url() {
         assert_eq!(
             confirm_url("https://daedalus-app.example.org", "0123456789abcdef"),
-            "https://daedalus-app.example.org/devices/0123456789abcdef?tab=settings&santree=on"
+            "https://daedalus-app.example.org/computers/0123456789abcdef?tab=settings&santree=on"
         );
     }
 }

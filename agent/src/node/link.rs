@@ -8,7 +8,7 @@
 //! and asks again every `IDLE_RETRY`.
 //!
 //! **Whom to trust** (`Target::pin`): config.toml's `settings_key`, set
-//! by `install --pin` or `pair` (pair.rs), and nothing else — no key is
+//! by `install --key` or `pair` (pair.rs), and nothing else — no key is
 //! trusted on first use (trust T1). Without a pin the machine is
 //! **unpaired**: it resolves nothing and dials nobody, and the status page
 //! and the tray say `unpaired` until it is paired, which the service hands
@@ -17,7 +17,7 @@
 //! A connection whose key is not the pinned one is refused: the page and
 //! the tray say "controller key changed", with the key that came
 //! (unproven: the pin check runs before the handshake signature) and the
-//! one expected, and nothing is re-pinned — a new `pair --pin` is the
+//! one expected, and nothing is re-pinned — a new `pair --key` is the
 //! operator's, if the controller really did get a new key outside a
 //! rotation.
 //!
@@ -114,8 +114,8 @@ pub struct Target {
 
 /// Why a machine without a pin has no target (module doc); the loop never
 /// asks, it shows `unpaired` instead.
-pub const NO_PIN: &str = "no settings_key in config.toml: this machine is unpaired and trusts \
-     no controller until it is paired (`daedalus-agent pair --pin <fingerprint>`)";
+pub const NO_PIN: &str = "no settings_key in config.toml: this computer is unpaired and trusts \
+     no home until it is paired (`daedalus-agent pair --key <fingerprint>`)";
 
 /// The pure half of choosing a target (module doc). The pin is config.toml's
 /// and nothing else: without one, or with one that does not parse, there is
@@ -141,9 +141,7 @@ pub fn resolve_target(
         },
     };
     if !crate::core::config::valid_host_port(&address) {
-        return Err(format!(
-            "the controller address {address:?} is not host:port"
-        ));
+        return Err(format!("your home's address {address:?} is not host:port"));
     }
     Ok(Some(Target {
         address,
@@ -377,7 +375,7 @@ pub fn run_loop_at(
                     l.since = None;
                     l.error = None;
                     l.rotated = Some(format!(
-                        "re-pinned from {} to {fp} at {} (the controller's signed rotation)",
+                        "re-pinned from {} to {fp} at {} (your home's signed rotation)",
                         format_fingerprint(from),
                         now_rfc3339()
                     ));
@@ -415,8 +413,8 @@ pub fn run_loop_at(
                 pinned,
             } => {
                 let e = format!(
-                    "controller key changed: {} presented {} (unproven), but this machine trusts {} (config.toml); \
-                     refusing it. If the controller really has a new key, pin it (`daedalus-agent pair --pin`)",
+                    "home key changed: {} presented {} (unproven), but this computer trusts {} (config.toml); \
+                     refusing it. If your home really has a new key, pin it (`daedalus-agent pair --key`)",
                     target.address,
                     format_fingerprint(&digest(presented_unproven)),
                     format_fingerprint(pinned),
@@ -444,7 +442,7 @@ pub fn run_loop_at(
                     if let Err(e) = crate::node::enroll::forget_box(
                         &shared,
                         &crate::node::enroll::Files::here(),
-                        "the box revoked this machine",
+                        "your home revoked this computer",
                     ) {
                         tracing::error!(
                             error = format!("{e:#}"),
@@ -789,13 +787,13 @@ fn take_claude_session(shared: &Shared, p: Value) -> Result<Accepted, ApiError> 
     if !shared.settings.policy().claude_remote_control {
         return Err(ApiError::new(
             ErrorCode::Unavailable,
-            "Claude is off on this machine (the box's policy)",
+            "Claude is off on this computer (your home's policy)",
         ));
     }
     if shared.claude.report().is_none() {
         return Err(ApiError::new(
             ErrorCode::Unavailable,
-            "no session is reporting on this machine",
+            "no session is reporting on this computer",
         ));
     }
     if !shared
@@ -811,7 +809,7 @@ fn take_claude_session(shared: &Shared, p: Value) -> Result<Accepted, ApiError> 
         request = %params.request,
         action = params.action.as_str(),
         id = %params.id,
-        "the controller asked for a Claude session verb"
+        "your home asked for a Claude session verb"
     );
     Ok(Accepted { accepted: true })
 }
@@ -838,14 +836,14 @@ fn take_provider_model(shared: &Arc<Shared>, p: Value) -> Result<Accepted, ApiEr
     if !shared.providers.begin_action() {
         return Err(ApiError::new(
             ErrorCode::Busy,
-            "a residency verb is still running on this machine",
+            "a residency verb is still running on this computer",
         ));
     }
     tracing::info!(
         request = %params.request,
         action = ?params.action,
         model = %params.model,
-        "the controller asked for a residency verb"
+        "your home asked for a residency verb"
     );
     let shared2 = Arc::clone(shared);
     let (request, model) = (params.request.clone(), params.model.clone());
@@ -913,14 +911,14 @@ fn take_provider_install(shared: &Arc<Shared>, p: Value) -> Result<Accepted, Api
     if !shared.providers.begin_action() {
         return Err(ApiError::new(
             ErrorCode::Busy,
-            "a provider verb or install is still running on this machine",
+            "a provider verb or install is still running on this computer",
         ));
     }
     tracing::info!(
         request = %params.request,
         version = %params.version,
         url = %params.url,
-        "the controller asked for a provider install"
+        "your home asked for a provider install"
     );
     if let Err(e) = install::begin(shared, &params) {
         shared
@@ -987,7 +985,7 @@ fn take_provider_power(shared: &Arc<Shared>, p: Value) -> Result<Accepted, ApiEr
     if found.install.is_none() {
         return Err(ApiError::new(
             ErrorCode::Unavailable,
-            "no install of it on this machine",
+            "no install of it on this computer",
         ));
     }
     if params.wanted == PowerWanted::Start && found.console.is_none() {
@@ -999,10 +997,10 @@ fn take_provider_power(shared: &Arc<Shared>, p: Value) -> Result<Accepted, ApiEr
     if !shared.providers.begin_action() {
         return Err(ApiError::new(
             ErrorCode::Busy,
-            "a provider verb or install is still running on this machine",
+            "a provider verb or install is still running on this computer",
         ));
     }
-    tracing::info!(request = %params.request, wanted = %params.wanted, "the controller asked for a provider power verb");
+    tracing::info!(request = %params.request, wanted = %params.wanted, "your home asked for a provider power verb");
     let lemonade = policy.providers.lemonade.clone().unwrap_or_default();
     shared
         .providers
@@ -1122,7 +1120,7 @@ fn take_command(shared: &Shared, p: Value, claude_update: bool) -> Result<Accept
         .map_err(|e| ApiError::new(ErrorCode::BadRequest, format!("command: {e}")))?;
     match params.command {
         Command::CheckUpdate => {
-            tracing::info!("the controller asked for an update check");
+            tracing::info!("your home asked for an update check");
             shared.update.request_check();
         }
         Command::ClaudeUpdate if !claude_update => {
@@ -1132,11 +1130,11 @@ fn take_command(shared: &Shared, p: Value, claude_update: bool) -> Result<Accept
             ))
         }
         Command::ClaudeUpdate => {
-            tracing::info!("the controller asked for a Claude Code update");
+            tracing::info!("your home asked for a Claude Code update");
             shared.claude.request_update();
         }
         Command::ClaudeRestart => {
-            tracing::info!("the controller asked for a Claude remote-control restart");
+            tracing::info!("your home asked for a Claude remote-control restart");
             shared.claude.request_restart();
         }
     }
@@ -1215,7 +1213,7 @@ fn converse(
         }
         if shared.link.keys().1 != keys_at {
             return Ended::Dropped(
-                "what this machine trusts or allows changed; connecting again".into(),
+                "what this computer trusts or allows changed; connecting again".into(),
             );
         }
         if state == NodeState::Approved {
@@ -1266,13 +1264,13 @@ fn converse(
             Ok(Recv::Idle) => {
                 if heard.elapsed() > cadence.dead_after {
                     return Ended::Dropped(format!(
-                        "no word from the controller for {} s",
+                        "no word from your home for {} s",
                         cadence.dead_after.as_secs()
                     ));
                 }
                 continue;
             }
-            Ok(Recv::Closed) => return Ended::Dropped("closed by the controller".into()),
+            Ok(Recv::Closed) => return Ended::Dropped("closed by your home".into()),
             Err(e) => return Ended::Dropped(format!("the connection failed: {e}")),
         };
         heard = Instant::now();
@@ -1346,7 +1344,7 @@ fn converse(
                     }
                     _ if state != NodeState::Approved => Response::err(
                         Some(id),
-                        ApiError::new(ErrorCode::Unavailable, "this machine is not approved"),
+                        ApiError::new(ErrorCode::Unavailable, "this computer is not approved"),
                     ),
                     (Some(Asked::Command), _) => said_by(take_command(shared, p, claude_update)),
                     (Some(Asked::ClaudeSession), _) => said_by(take_claude_session(shared, p)),
@@ -1381,7 +1379,7 @@ fn converse(
                         Ok(_) => {
                             let _ = tx.try_send(Ok(()));
                             tls.close();
-                            return Ended::Dropped("logged out: the controller heard it".into());
+                            return Ended::Dropped("logged out: your home heard it".into());
                         }
                         // Nobody at the box heard it: the link stays, and
                         // the log-out that asked keeps the pairing.
@@ -1400,7 +1398,7 @@ fn converse(
                 if let Some(tx) = asking.take() {
                     let _ = tx.try_send(result.map_err(|e| e.msg).and_then(|v| {
                         serde_json::from_value(v)
-                            .map_err(|_| "the box's answer is not a tunnel".to_string())
+                            .map_err(|_| "your home's answer is not a tunnel".to_string())
                     }));
                 }
             }
@@ -1439,7 +1437,7 @@ pub fn drop_santree(shared: &Shared) {
     }
     p.santree = false;
     p.session_host = None;
-    tracing::info!("santree: the box's grant withdrawn from the kept policy");
+    tracing::info!("santree: your home's grant withdrawn from the kept policy");
     apply_policy(shared, p);
 }
 
@@ -1453,7 +1451,7 @@ fn apply_policy(shared: &Shared, p: Policy) {
     if pin_moved && shared.settings.allow().permits(Entry::Updates) {
         tracing::info!(
             pin = p.agent_pin.as_deref().unwrap_or("none"),
-            "the box's agent pin moved; checking the release feed"
+            "your home's agent pin moved; checking the release feed"
         );
         shared.update.request_check();
     }
@@ -1465,7 +1463,7 @@ fn apply_policy(shared: &Shared, p: Policy) {
             awake_hold = p.awake_hold,
             claude_remote_control = p.claude_remote_control,
             claude_workdir = p.claude_workdir.as_deref().unwrap_or(""),
-            "policy from the controller"
+            "policy from your home"
         );
     }
 }

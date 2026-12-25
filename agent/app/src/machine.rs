@@ -178,7 +178,8 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
         Asked::ForgetDevice => app.device.forget()?,
         Asked::LetIn { tunnel } => {
             app.device.expect(tunnel && cfg!(unix));
-            let mut to = tauri::Url::parse("https://box/devices/manage").expect("a fixed address");
+            let mut to =
+                tauri::Url::parse("https://box/computers/manage").expect("a fixed address");
             to.query_pairs_mut()
                 .append_pair("app", &daedalus_agent::core::facts::hostname());
             app.open_box(&format!("{}?{}", to.path(), to.query().unwrap_or_default()));

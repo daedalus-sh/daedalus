@@ -42,7 +42,7 @@ pub fn settle(cfg: &Config, path: &Path, joined: bool, apps: bool) -> Allow {
             Ok(()) => tracing::info!(
                 ?list,
                 joined,
-                "allow: what this machine did is written down"
+                "allow: what this computer did is written down"
             ),
             Err(e) => tracing::error!(
                 error = format!("{e:#}"),
@@ -95,7 +95,7 @@ pub fn switch(shared: &Shared, path: &Path, entry: Entry, on: bool) -> Result<()
     }
     set_at(path, entry, on)?;
     reload(shared, path)?;
-    tracing::info!(%entry, on, "allow: switched at this machine");
+    tracing::info!(%entry, on, "allow: switched at this computer");
     Ok(())
 }
 

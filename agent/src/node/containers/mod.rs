@@ -269,7 +269,7 @@ impl ContainersHub {
             );
         };
         if h.ask.is_some() || r.doing.is_some() {
-            return Err("this machine is busy with what was asked before".into());
+            return Err("this computer is busy with what was asked before".into());
         }
         h.asked = h.asked.wrapping_add(1);
         let id = h.asked;
@@ -480,7 +480,7 @@ fn remember<M: Machine>(r: &mut Containers<M>, last: ContainersLast) {
 
 fn answer(hub: &ContainersHub, r: &mut Containers<os::Podman>, id: u32, ask: Ask) {
     let (doing, done) = match &ask {
-        Ask::Check(_) => ("Checking", "This machine can run it."),
+        Ask::Check(_) => ("Checking", "This computer can run it."),
         Ask::Apply(_) => ("Starting", "It runs."),
         Ask::Undo => ("Going back", "What ran before runs again."),
         Ask::Place(_) => ("Looking at the folder", "Recorded. Nothing was moved."),

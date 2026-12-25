@@ -45,7 +45,7 @@ pub struct Pairing {
 impl Pairing {
     pub fn new(pin: &str, controller: Option<&str>) -> Result<Self> {
         let d = parse_fingerprint(pin.trim())
-            .context("the pin is not a controller key (Devices › Add and manage shows it)")?;
+            .context("that is not a home key (Computers › Add and manage shows it)")?;
         Ok(Self {
             pin: format_fingerprint(&d),
             controller: check_controller(controller)?,
@@ -68,25 +68,25 @@ fn check_controller(c: Option<&str>) -> Result<Option<String>> {
         None => Ok(None),
         Some(c) if valid_host_port(c) => Ok(Some(c.to_string())),
         Some(c) => {
-            bail!("--controller must be host:port (the controller's link address), not {c:?}")
+            bail!("--at must be host:port (where your home answers computers), not {c:?}")
         }
     }
 }
 
-/// `--pin KEY` and `--controller HOST:PORT`, both optional, both checked:
-/// what `install` and `pair` take.
+/// `--key KEY` and `--at HOST:PORT`, both optional, both checked: what `install`
+/// and `pair` take. Installers before 0.48 say `--pin` and `--controller`.
 pub fn parse_args(args: &[String]) -> Result<(Option<Pairing>, Option<String>)> {
     let (mut pin, mut controller) = (None, None);
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--controller" => {
-                controller = Some(it.next().context("--controller needs host:port")?.clone());
+            "--at" | "--controller" => {
+                controller = Some(it.next().context("--at needs host:port")?.clone());
             }
-            "--pin" => {
+            "--key" | "--pin" => {
                 pin = Some(
                     it.next()
-                        .context("--pin needs the controller key's fingerprint")?
+                        .context("--key needs the fingerprint of your home's key")?
                         .clone(),
                 );
             }
@@ -102,7 +102,7 @@ pub fn parse_args(args: &[String]) -> Result<(Option<Pairing>, Option<String>)> 
 }
 
 /// What someone pasted into the tray's box : the key alone, the key and `host:port`, or a whole `pair` or install line from Devices › Add and manage
-/// (`--pin`/`-Pin`, `--controller`/`-Controller`, quoted or not).
+/// (`--key`, `--at` and the older `--pin`, `--controller`, quoted or not).
 pub fn parse_pasted(text: &str) -> Result<Pairing> {
     let words: Vec<&str> = text
         .split_whitespace()
@@ -113,12 +113,12 @@ pub fn parse_pasted(text: &str) -> Result<Pairing> {
     let mut i = 0;
     while i < words.len() {
         match words[i] {
-            "--pin" | "-Pin" => {
+            "--key" | "-Key" | "--pin" | "-Pin" => {
                 pin = words.get(i + 1).copied();
                 i += 2;
                 continue;
             }
-            "--controller" | "-Controller" => {
+            "--at" | "-At" | "--controller" | "-Controller" => {
                 controller = words.get(i + 1).copied();
                 i += 2;
                 continue;
@@ -130,7 +130,7 @@ pub fn parse_pasted(text: &str) -> Result<Pairing> {
         i += 1;
     }
     let Some(pin) = pin else {
-        bail!("no controller key in what was pasted: copy it from Devices › Add and manage")
+        bail!("no home key in what was pasted: copy it from Computers › Add and manage")
     };
     Pairing::new(pin, controller)
 }
@@ -173,25 +173,25 @@ pub fn reload(shared: &Shared, path: &Path) -> Result<bool> {
 /// The `pair` command as this OS's administrator types it.
 pub fn command_line(pin: &str, controller: Option<&str>) -> String {
     let tail = match controller {
-        Some(c) => format!(" --controller {c}"),
+        Some(c) => format!(" --at {c}"),
         None => String::new(),
     };
     if cfg!(windows) {
         format!(
-            "& \"$env:ProgramFiles\\daedalus-agent\\daedalus-agent.exe\" pair --pin {pin}{tail} \
+            "& \"$env:ProgramFiles\\daedalus-agent\\daedalus-agent.exe\" pair --key {pin}{tail} \
              (an administrator PowerShell)"
         )
     } else {
-        format!("sudo daedalus-agent pair --pin {pin}{tail}")
+        format!("sudo daedalus-agent pair --key {pin}{tail}")
     }
 }
 
 /// What an unpaired machine says on the terminal (`install`, `status`).
 pub fn unpaired_hint() -> String {
     format!(
-        "not paired: this machine trusts no controller yet, so it connects to none. Copy the \
-         controller key from Devices › Add and manage, then run\n  {}\nor use \"Pair with the \
-         box…\" in the tray.",
+        "not paired: this computer trusts no home yet, so it connects to none. Copy your \
+         home's key from Computers › Add and manage, then run\n  {}\nor join from the \
+         app.",
         command_line("<key>", None)
     )
 }
@@ -209,12 +209,12 @@ pub fn standing(link: &LinkStatus, pin: &str) -> Option<String> {
     match link.state? {
         LinkState::Pending => Some(match &link.pairing_code {
             Some(code) => format!(
-                "this machine shows  {code}\nIn Daedalus, open Devices › Add and manage, check the \
+                "this computer shows  {code}\nIn Daedalus, open Computers › Add and manage, check the \
                  six digits are the same, and approve it."
             ),
-            None => "waiting for approval in Daedalus, Devices › Add and manage".into(),
+            None => "waiting for approval in Daedalus, Computers › Add and manage".into(),
         }),
-        LinkState::Approved if link.connected => Some("connected: the box approved it".into()),
+        LinkState::Approved if link.connected => Some("connected: your home approved it".into()),
         LinkState::Revoked => Some(
             "the box revoked this machine: forget it in Devices › Add and manage, and it can ask to \
              join again"
@@ -278,6 +278,8 @@ mod tests {
         assert_eq!(parse_args(&[]).unwrap(), (None, None));
         let (p, c) = parse_args(&args(&["--controller", "box.lan:7788"])).unwrap();
         assert!(p.is_none() && c.is_some());
+        let both = parse_args(&args(&["--key", &key, "--at", "box.lan:7788"])).unwrap();
+        assert_eq!(both.0.unwrap().controller, both.1);
         assert!(parse_args(&args(&["--pin"])).is_err());
         assert!(parse_args(&args(&["--pin", "nope"])).is_err());
         assert!(parse_args(&args(&["--force"])).is_err());
@@ -297,6 +299,8 @@ mod tests {
             "Set-ExecutionPolicy -Scope Process Bypass -Force; & ([scriptblock]::Create((irm https://daedalus.toscanini.me/install.ps1))) -Controller 'box.lan:7788' -Pin '{key}'"
         );
         assert_eq!(parse_pasted(&ps).unwrap(), both);
+        let now = format!("sudo daedalus-agent pair --key {key} --at box.lan:7788");
+        assert_eq!(parse_pasted(&now).unwrap(), both);
         let pair = format!("sudo daedalus-agent pair --pin {key}");
         assert_eq!(parse_pasted(&pair).unwrap().controller, None);
         assert!(parse_pasted("").is_err());

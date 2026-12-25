@@ -23,7 +23,7 @@ use crate::link::wire::{
 use super::registry::{busy, ip_bucket, Admission, Out, PreauthSlot, Registry};
 
 /// Why a connection the registry closed ended.
-const CLOSED_BY_CONTROLLER: &str = "closed by the controller";
+const CLOSED_BY_CONTROLLER: &str = "closed by your home";
 /// How long such a connection waits for the machine to close its side.
 const CLOSE_LINGER: Duration = Duration::from_secs(1);
 /// How often a waiting link's key is looked up. It has no right to lose, and
@@ -388,7 +388,7 @@ fn converse(
     let mut kept: Option<Instant> = None;
     loop {
         if stop.load(Ordering::Relaxed) {
-            return "the controller is stopping";
+            return "your home is stopping";
         }
         if !current() {
             return EXPIRED;
@@ -573,7 +573,7 @@ fn converse(
                         let answer = if !registry.is_approved(id) {
                             Err(ApiError::new(
                                 ErrorCode::Unavailable,
-                                "this machine is not approved",
+                                "this computer is not approved",
                             ))
                         } else {
                             serde_json::from_value::<wire::PolicyRequest>(p)
@@ -602,7 +602,7 @@ fn converse(
                         let e = ApiError::new(
                             ErrorCode::UnknownMethod,
                             format!(
-                                "no method `{}` on the controller",
+                                "no method `{}` on your home",
                                 m.chars().take(64).collect::<String>()
                             ),
                         );
@@ -623,7 +623,7 @@ fn converse(
                 }
             }
             Ok(Recv::Idle) => {}
-            Ok(Recv::Closed) => return "closed by the machine",
+            Ok(Recv::Closed) => return "closed by the computer",
             Err(_) => return "the connection failed",
         }
         if heard.elapsed() > limits.dead_after {

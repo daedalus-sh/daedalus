@@ -136,7 +136,13 @@ fn a_slot_is_claimed_once_per_name_and_freed_when_the_run_ends() {
     hub.started("one");
     assert!(hub.ask_stop("one"));
     assert!(!hub.ask_stop("nobody"));
-    hub.end("one", RunPhase::Stopped, "stopped by the box", None, vec![]);
+    hub.end(
+        "one",
+        RunPhase::Stopped,
+        "stopped by your home",
+        None,
+        vec![],
+    );
     let h = hub.0.lock_ok();
     assert_eq!(h.active.len(), 1);
     assert!(h.stops.is_empty());
@@ -208,7 +214,7 @@ fn what_blocks_a_start_is_said_in_order() {
     }
     assert_eq!(
         blocked(&RunnersPolicy::default(), ReleasePhase::Ready, "", &who).as_deref(),
-        Some("runners are off for this machine")
+        Some("runners are off for this computer")
     );
     assert!(blocked(&on, ReleasePhase::None, "", &who)
         .unwrap()
@@ -341,7 +347,7 @@ fn only_a_run_with_a_job_keeps_the_machine_awake() {
     assert!(!works(&[]));
     assert!(
         !works(&[run(None)]),
-        "one that waits lets the machine sleep"
+        "one that waits lets the computer sleep"
     );
     assert!(works(&[run(None), run(Some("Check"))]));
 }

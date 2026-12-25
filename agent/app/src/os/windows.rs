@@ -100,7 +100,7 @@ pub fn pair_elevated(
     );
     run_elevated(exe, args, &by_hand)?;
     Ok(format!(
-        "paired: this machine trusts {} and connects now",
+        "paired: this computer trusts {} and connects now",
         p.pin
     ))
 }

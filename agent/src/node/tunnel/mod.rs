@@ -39,7 +39,7 @@ pub fn load_at(path: &Path) -> Result<Option<Settings>> {
 pub fn write_at(config: &WireguardConfig, path: &Path) -> Result<()> {
     let text = Zeroizing::new(format!(
         "# daedalus-agent — this machine's WireGuard client of the box.\n\
-         # Written by the service; leaving the box removes it.\n\n{}",
+         # Written by the service; leaving your home removes it.\n\n{}",
         toml::to_string_pretty(config)?
     ));
     crate::util::write_atomic(path, text.as_bytes(), crate::util::Access::Private)

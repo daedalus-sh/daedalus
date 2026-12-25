@@ -144,7 +144,7 @@ impl Way {
         ) {
             Ok(r) => r,
             Err(e) => {
-                tracing::debug!(error = %e, "no answer from the box");
+                tracing::debug!(error = %e, "no answer from your home");
                 return Answer {
                     host,
                     trouble: Some(self.trouble()),
@@ -234,7 +234,7 @@ pub fn post(origin: &Url, path: &str, body: &str) -> Result<String, String> {
         64 * 1024,
     )?;
     if r.status != 200 {
-        return Err(format!("the box answered {}", r.status));
+        return Err(format!("your home answered {}", r.status));
     }
     String::from_utf8(r.bytes).map_err(|_| "an unexpected answer".into())
 }
@@ -250,7 +250,7 @@ fn exchange(
     most: u64,
 ) -> Result<Picture, String> {
     let host = origin.host_str().filter(|_| origin.scheme() == "https");
-    let host = host.ok_or("the box has no https address")?;
+    let host = host.ok_or("your home has no https address")?;
     let port = origin.port().unwrap_or(443);
     let until = Deadline::after(WITHIN);
     let sock = dialer.connect(&format!("{host}:{port}"), WITHIN)?;
@@ -281,12 +281,12 @@ fn exchange(
     tls.write_all(head.as_bytes())
         .and_then(|()| tls.write_all(body.unwrap_or_default().as_bytes()))
         .and_then(|()| tls.flush())
-        .map_err(|e| format!("the box did not take the request: {e}"))?;
+        .map_err(|e| format!("your home did not take the request: {e}"))?;
     let mut raw = Vec::new();
     let mut part = [0u8; 16 * 1024];
     loop {
         if until.passed() {
-            return Err("the box did not answer in time".into());
+            return Err("your home did not answer in time".into());
         }
         match tls.read(&mut part) {
             Ok(0) => break,
@@ -294,17 +294,17 @@ fn exchange(
             Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
             // Closed without TLS's goodbye: `read` holds the length to it.
             Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => break,
-            Err(e) => return Err(format!("the box stopped answering: {e}")),
+            Err(e) => return Err(format!("your home stopped answering: {e}")),
         }
         if raw.len() as u64 > most + 16 * 1024 {
-            return Err("the box's answer is too long".into());
+            return Err("your home's answer is too long".into());
         }
     }
     read(raw)
 }
 
 fn read(mut raw: Vec<u8>) -> Result<Picture, String> {
-    let broken = || "the box's answer does not read".to_string();
+    let broken = || "your home's answer does not read".to_string();
     let end = raw
         .windows(4)
         .position(|w| w == b"\r\n\r\n")

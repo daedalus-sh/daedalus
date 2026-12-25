@@ -25,8 +25,7 @@ pub struct ControllerStart {
 /// and the session host it follows.
 pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Result<ControllerStart> {
     // The keys, and a rotation under way (controller/rotation.rs).
-    let keys =
-        Arc::new(rotation::Keys::load(&paths::data_dir()).context("the controller's identity")?);
+    let keys = Arc::new(rotation::Keys::load(&paths::data_dir()).context("your home's identity")?);
     tracing::info!(
         fingerprint = %keys.forward().fingerprint(),
         rotating = keys.info().is_some(),

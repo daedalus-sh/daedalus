@@ -783,7 +783,7 @@ impl<M: Machine> Runner for Containers<M> {
         let mut no = render::refusals(plan, &root, &places);
         let runs_for = self.state.current.as_ref().filter(|p| !p.apps.is_empty());
         if let Some(other) = runs_for.filter(|p| p.machine != plan.machine) {
-            no.push(format!("this machine runs the plan of {}", other.machine));
+            no.push(format!("this computer runs the plan of {}", other.machine));
         }
         if let Some(had) = &self.state.current {
             no.extend(plan.older_than(had));
@@ -823,7 +823,7 @@ impl<M: Machine> Runner for Containers<M> {
                 match (s.source, &s.variable) {
                     (Source::Generated, Some(v)) => mint.push((id, name, v)),
                     (Source::Generated, None) => no.push(format!("{at}: it names no variable")),
-                    _ => no.push(format!("{at}: its value is not on this machine")),
+                    _ => no.push(format!("{at}: its value is not on this computer")),
                 }
             }
             for (name, r) in &app.runs {
@@ -845,7 +845,7 @@ impl<M: Machine> Runner for Containers<M> {
                     .filter(|(asked, _, c)| *asked && !ready.controllers.iter().any(|h| h == c))
                 {
                     no.push(format!(
-                        "apps.{id}.runs.{name}.limits.{field}: this machine lets no user limit {controller}"
+                        "apps.{id}.runs.{name}.limits.{field}: this computer lets no user limit {controller}"
                     ));
                 }
             }
@@ -869,7 +869,7 @@ impl<M: Machine> Runner for Containers<M> {
                 let own = format!("linux/{}", ready.architecture);
                 if built.trim() != own {
                     return Err(refuse(vec![format!(
-                        "apps.{id}.runs.{name}.image is built for {}, and this machine is {own}",
+                        "apps.{id}.runs.{name}.image is built for {}, and this computer is {own}",
                         built.trim()
                     )]));
                 }

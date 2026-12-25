@@ -105,28 +105,28 @@ fn print_help() {
     println!(
         "daedalus-agent {VERSION}\n\n\
          usage: daedalus-agent <verb>\n\n  \
-         install [--pin FINGERPRINT] [--controller HOST:PORT]\n                       register and start the service and the tray (administrator);\n                       with --pin it is paired at once, without it it runs unpaired\n                       (macOS: from inside Daedalus Agent.app, which it puts in place;\n                       [--installer-uid UID] is the app's own, [--replace-operator]\n                       lets another user become the one it serves)\n  \
-         pair --pin FINGERPRINT [--controller HOST:PORT]\n                       trust the controller with that key (administrator), written\n                       to config.toml; the running service connects to it at once;\n                       --controller where it is (else DNS). pair --check: exit 0 if paired\n                       it prints six digits: an owner compares and approves them\n  \
-         tunnel               (macOS, Linux) once approved: a tunnel of its own to the box,\n                       to reach it away from home\n  \
+         install [--key FINGERPRINT] [--at HOST:PORT]\n                       register and start the service and the tray (administrator);\n                       with --key it is paired at once, without it it runs unpaired\n                       (macOS: from inside Daedalus Agent.app, which it puts in place;\n                       [--installer-uid UID] is the app's own, [--replace-operator]\n                       lets another user become the one it serves)\n  \
+         pair --key FINGERPRINT [--at HOST:PORT]\n                       trust the home with that key (administrator), written\n                       to config.toml; the running service connects to it at once;\n                       --at where it is (else DNS). pair --check: exit 0 if paired\n                       it prints six digits: an owner compares and approves them\n  \
+         tunnel               (macOS, Linux) once approved: a tunnel of its own to your home,\n                       to reach it away from home\n  \
          uninstall [--app]    stop and remove the service and the tray (administrator);\n                       macOS --app: log out, and remove the app too (the data stays)\n  \
          run                  service entry point; used by the Service Control Manager\n  \
          serve                run in the foreground, in this terminal\n  \
          status               print the running agent's status page\n  \
-         update [--apply]     check the release feed now; --apply installs the release the server asks for, else the newest\n  \
+         update [--apply]     check the release feed now; --apply installs the release your home asks for, else the newest\n  \
          session              the Claude session without a tray; what the Linux user unit runs\n  \
-         allow [on NAME | off NAME]\n                       what the server may use this computer for: nothing until it is\n                       switched on here; without words, the list (Windows: as an administrator)\n  \
-         containers on|off|status\n                       (Linux) whether this machine runs apps for the box, and which run\n  \
-         containers check FILE | apply FILE | undo\n                       (Linux, root) a machine's plan: could it run, run it, go back\n  \
+         allow [on NAME | off NAME]\n                       what your home may use this computer for: nothing until it is\n                       switched on here; without words, the list (Windows: as an administrator)\n  \
+         containers on|off|status\n                       (Linux) whether this computer runs apps for your home, and which run\n  \
+         containers check FILE | apply FILE | undo\n                       (Linux, root) a computer's plan: could it run, run it, go back\n  \
          containers place APP FOLDER [PATH]\n                       (Linux, root) where a folder of an app is kept, and on which disk;\n                       without PATH, with Daedalus again. Nothing is moved\n  \
          claude restart       ask the session to restart `claude remote-control`\n  \
          claude-holder …      (Windows) a resumed session's terminal; the tray starts it\n  \
-         root-helper --table FILE\n                       (the box) one connection to the root helper; systemd starts it\n  \
-         outcome done|refused WORDS\n                       (the box) a root verb's unit says how its run ended (host/lib.sh)\n  \
-         check-nodes FILE     (the box) site/nodes.json against the nodes table on stdin, read-only\n  \
-         access setup         (the box) a one-time code for the first owner's browser sign-in\n  \
-         access console       (the box) a one-time code that restores an owner (recovery)\n  \
-         access grants        (the box) review or change signed grants in an SSH terminal\n  \
-         access invite        (the box) invite a machine or device in an SSH terminal\n  \
+         root-helper --table FILE\n                       (home computer) one connection to the root helper; systemd starts it\n  \
+         outcome done|refused WORDS\n                       (home computer) a root verb's unit says how its run ended (host/lib.sh)\n  \
+         check-nodes FILE     (home computer) site/nodes.json against the nodes table on stdin, read-only\n  \
+         access setup         (home computer) a one-time code for the first owner's browser sign-in\n  \
+         access console       (home computer) a one-time code that restores an owner (recovery)\n  \
+         access grants        (home computer) review or change signed grants in an SSH terminal\n  \
+         access invite        (home computer) invite a computer or phone in an SSH terminal\n  \
          version              print the version"
     );
 }
@@ -145,7 +145,7 @@ fn root_helper(args: &[String]) -> Result<()> {
 
 #[cfg(not(feature = "controller"))]
 fn root_helper(_args: &[String]) -> Result<()> {
-    bail!("`root-helper` runs on the box, under systemd (a node's build has none)")
+    bail!("`root-helper` runs on the home computer, under systemd (a node's build has none)")
 }
 
 #[cfg(feature = "controller")]
@@ -273,7 +273,7 @@ fn check_nodes(args: &[String]) -> Result<()> {
 
 #[cfg(not(feature = "controller"))]
 fn outcome(_args: &[String]) -> Result<()> {
-    bail!("`outcome` runs in a root verb's unit on the box (a node's build has none)")
+    bail!("`outcome` runs in a root verb's unit on the home computer (a node's build has none)")
 }
 
 fn run_as_service() -> Result<()> {
@@ -308,7 +308,7 @@ fn install_os(args: &[String]) -> Result<()> {
     let (opts, args) = mac_options(args)?;
     #[cfg(target_os = "macos")]
     let args = args.as_slice();
-    // Without --pin the machine installs unpaired: it runs and dials nobody
+    // Without --key the machine installs unpaired: it runs and dials nobody
     // until `pair` names the controller (pair.rs).
     let (pairing, controller) = daedalus_agent::node::pair::parse_args(args)?;
     // Paired with another box: what the last one gave goes before the
@@ -372,7 +372,7 @@ fn mac_options(args: &[String]) -> Result<(os::mac::Options, Vec<String>)> {
     Ok((opts, rest))
 }
 
-/// `pair --pin KEY [--controller HOST:PORT]`: name the controller this
+/// `pair --key KEY [--at HOST:PORT]`: name the controller this
 /// machine trusts (pair.rs), as an administrator, and have the running
 /// service follow it. `pair --check` exits 0 when paired, 1 when not, for
 /// the install scripts.
@@ -391,7 +391,7 @@ fn pair(args: &[String]) -> Result<()> {
     let (pairing, _) = daedalus_agent::node::pair::parse_args(args)?;
     let Some(p) = pairing else {
         bail!(
-            "--pin is required: the controller key from Devices › Add and manage, as in\n  {}",
+            "--key is required: your home's key from Computers › Add and manage, as in\n  {}",
             daedalus_agent::node::pair::command_line("<key>", None)
         );
     };
@@ -409,7 +409,7 @@ fn pair(args: &[String]) -> Result<()> {
     if moved {
         daedalus_agent::node::pair::forget_last_box();
     }
-    println!("paired: this machine trusts the controller key {}", p.pin);
+    println!("paired: this computer trusts your home's key {}", p.pin);
     match daedalus_agent::ipc::local::call::<String>(&LocalRequest::LinkReload) {
         Ok(_) => say_standing(&p.pin),
         Err(e) => println!("the service did not answer ({e}); it reads config.toml when it starts"),
@@ -424,7 +424,7 @@ fn tunnel(args: &[String]) -> Result<()> {
         bail!("usage: daedalus-agent tunnel");
     }
     #[cfg(windows)]
-    bail!("no tunnel on Windows yet: this machine reaches the box at home");
+    bail!("no tunnel on Windows yet: this computer reaches Daedalus at home only");
     #[cfg(unix)]
     {
         let said: String = daedalus_agent::ipc::local::call_within(
@@ -436,7 +436,7 @@ fn tunnel(args: &[String]) -> Result<()> {
     }
 }
 
-/// After `install --pin` or `pair`: wait a moment for the link under `pin`
+/// After `install --key` or `pair`: wait a moment for the link under `pin`
 /// and say where it stands, with the six digits an owner compares.
 fn say_standing(pin: &str) {
     use daedalus_agent::core::status::StatusDocument;
@@ -557,14 +557,14 @@ fn update_cmd(args: &[String]) -> Result<()> {
     match update::check(refused.as_deref(), &want)? {
         None => match &want {
             update::Want::Newest => println!("no newer release than {VERSION}"),
-            update::Want::Pinned(v) => println!("at {v}, the release the server asks for"),
+            update::Want::Pinned(v) => println!("at {v}, the release your home asks for"),
         },
         Some(rel) => {
             match &want {
                 update::Want::Newest => println!("newer release: {} ({})", called(&rel), rel.tag),
                 update::Want::Pinned(_) => {
                     println!(
-                        "the release the server asks for: {} ({})",
+                        "the release your home asks for: {} ({})",
                         called(&rel),
                         rel.tag
                     )
@@ -609,7 +609,7 @@ fn allow_cmd(args: &[String]) -> Result<()> {
     };
     if cfg!(windows) && on {
         if !role().link {
-            bail!("this computer is the server itself");
+            bail!("this computer keeps the home itself");
         }
         if !entry.offered() {
             bail!("this computer has no \"{}\" to switch on", entry.label());
@@ -638,7 +638,7 @@ fn containers_cmd(args: &[String]) -> Result<()> {
     let look = || -> Result<ContainersReport> {
         let doc: StatusDocument = call(&LocalRequest::Status)?;
         doc.containers
-            .context("this agent runs no apps here (Linux only, and not on the box)")
+            .context("this agent runs no apps here (Linux only, and not on the home computer)")
     };
     let wait = |done: &dyn Fn(&ContainersReport) -> bool| -> Result<ContainersReport> {
         loop {
@@ -661,9 +661,9 @@ fn containers_cmd(args: &[String]) -> Result<()> {
             println!(
                 "{}",
                 if on {
-                    "on: this machine can run apps for the box"
+                    "on: this computer can run apps for your home"
                 } else {
-                    "off: the apps are gone from this machine, their folders are kept"
+                    "off: the apps are gone from this computer, their folders are kept"
                 }
             );
             return Ok(());

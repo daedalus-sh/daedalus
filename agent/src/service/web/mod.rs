@@ -583,7 +583,7 @@ impl Web {
         // Assets are a read-only Nix output. Reject links escaping the root
         // and never return the app shell for a missing file. Files are at the
         // root or under assets/; a deeper address is a page, dots and all
-        // (`/devices/<phone>.watch`).
+        // (`/computers/<phone>.watch`).
         let relative = path.trim_start_matches('/');
         let candidate = self.assets.join(relative);
         let file = match tokio::fs::canonicalize(&candidate).await {
