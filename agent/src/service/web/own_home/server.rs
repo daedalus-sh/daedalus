@@ -77,6 +77,7 @@ async fn step(ctx: &Context) -> Result<Option<Option<String>>, OpError> {
         return Ok(None);
     }
     if stand.others {
+        tracing::info!("first apps: another change of the settings waits");
         return Ok(Some(Some(OTHERS.into())));
     }
     #[derive(Deserialize)]
@@ -92,12 +93,15 @@ async fn step(ctx: &Context) -> Result<Option<Option<String>>, OpError> {
     let plan = machines::call(ApiRequest::ApplyPreview).await?;
     let plan = plan.map_err(|_| OpError::Failed)?;
     let plan: Plan = serde_json::from_str(plan.get()).map_err(|_| OpError::Failed)?;
-    if plan.changed.iter().any(|c| c.name != "site") {
+    // Why nothing can be applied is no other change, though it stands among them.
+    if plan.blocked.is_some() {
+        return Ok(Some(plan.blocked));
+    }
+    if let Some(other) = plan.changed.iter().find(|c| c.name != "site") {
+        tracing::info!(other = other.name, "first apps: another change waits");
         return Ok(Some(Some(OTHERS.into())));
     }
-    let Some(digest) = plan.digest else {
-        return Ok(Some(plan.blocked));
-    };
+    let digest = plan.digest.ok_or(OpError::Failed)?;
     let ran = mcp::apply_flow("first apps".into(), digest).await?;
     Ok(Some(match ran {
         mcp::Flow::Value(_) => None,

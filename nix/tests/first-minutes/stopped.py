@@ -1,7 +1,6 @@
 # The first ten minutes, with something going wrong at every step, and with
 # somebody else on the same network who wants to be first.
 APP = "metube"
-HOME_FILES = f"/var/lib/{AGENT}/home"
 CODE = "0000-0000"
 
 start_all()

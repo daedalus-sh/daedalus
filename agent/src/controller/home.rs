@@ -246,6 +246,9 @@ pub fn report(shared: &Shared, cfg: &Config) -> HomeReport {
 /// The page to open: the home, and before it has an owner the one where the
 /// person at this computer becomes it, with a code that works once.
 pub fn door(shared: &Shared) -> Result<HomeDoor> {
+    if let Some(why) = shared.home.problem() {
+        anyhow::bail!("{why}");
+    }
     let address = shared.front.report().home;
     let address = address.context("your home is still starting; try again in a moment")?;
     Ok(HomeDoor {

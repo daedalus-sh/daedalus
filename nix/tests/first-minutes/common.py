@@ -4,6 +4,7 @@ import re
 import shlex
 import time
 
+HOME_FILES = f"/var/lib/{AGENT}/home"
 PAGE = f"http://{HOME}.localhost"
 
 
@@ -30,7 +31,11 @@ def start_here():
 
 
 def door():
-    return link(desk.wait_until_succeeds(ana(f"{AGENT} home"), timeout=60))
+    try:
+        return link(desk.wait_until_succeeds(ana(f"{AGENT} home"), timeout=60))
+    except Exception:
+        print("LOG", desk.succeed(f"tail -n 60 /var/lib/{AGENT}/logs/*.log; ls -laR {HOME_FILES}; ss -Hltnp"))
+        raise
 
 
 def fresh():
