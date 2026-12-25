@@ -145,7 +145,7 @@ function Tool({ t, page, busy, ask }: { t: HomeTool; page: ToolsPage; busy: bool
         ) : (
           <IconTile src={icon} size={36} />
         )}
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-[1_1_14rem]">
           <h2 className="m-0 text-section">{t.name}</h2>
           <p className="m-0 text-ui text-muted-foreground tabular-nums">
             {t.version === null
