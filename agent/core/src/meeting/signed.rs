@@ -45,6 +45,13 @@ pub fn sign(id: &Identity, what: &[u8], bound: &[u8], value: &impl Serialize) ->
     ))
 }
 
+/// The value before its signature is checked: only to learn whose key to ask.
+pub(crate) fn peek<T: DeserializeOwned>(text: &str, max: usize) -> Result<T> {
+    ensure!(text.len() <= max, "too long");
+    let (body, _) = text.split_once('.').context("not a signed text")?;
+    Ok(serde_json::from_slice(&URL_SAFE_NO_PAD.decode(body)?)?)
+}
+
 /// The value, if the key it names itself signed it.
 pub fn open<T: DeserializeOwned>(
     text: &str,

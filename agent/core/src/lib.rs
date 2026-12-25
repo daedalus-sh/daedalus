@@ -29,4 +29,5 @@ pub mod pairing_code;
 #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
 pub mod tunnel;
 pub mod util;
+pub mod who;
 pub mod wireguard;
