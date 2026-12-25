@@ -439,11 +439,20 @@ impl Linux {
     }
 
     /// The image this agent names, or the one before it when it was refused.
-    fn image(&self, stopping: &dyn Fn() -> bool) -> Result<Images, String> {
-        let pin = pin()?;
+    /// Only to remove the apps (`leaving`), the one that is here: another is
+    /// not downloaded for that.
+    fn image(&self, leaving: bool, stopping: &dyn Fn() -> bool) -> Result<Images, String> {
         let mut kept = self.images()?;
+        let here = |sha: &String| self.dir.join("images").join(sha).exists();
+        if leaving && kept.current.as_ref().is_some_and(here) {
+            return Ok(kept);
+        }
+        let pin = pin()?;
         if kept.take(&pin.sha256) {
             if !self.dir.join("images").join(&pin.sha256).exists() {
+                if stopping() {
+                    return Err("stopping".into());
+                }
                 if free_at(&self.dir) < pin.unpacked + pin.size + GB {
                     return Err("there is no room for the Linux that runs apps".into());
                 }
@@ -459,13 +468,14 @@ impl Linux {
     pub fn raise(
         &self,
         folders: &BTreeSet<String>,
+        leaving: bool,
         stopping: &dyn Fn() -> bool,
     ) -> Result<BTreeMap<String, String>, String> {
         able()?;
         self.make()?;
-        let mut kept = self.image(stopping)?;
+        let mut kept = self.image(leaving, stopping)?;
         loop {
-            let up = self.start(&kept, folders, stopping);
+            let up = self.start(&kept, folders, leaving, stopping);
             let why = match up {
                 Ok(at) => return Ok(at),
                 Err(why) => why,
@@ -482,6 +492,7 @@ impl Linux {
         &self,
         kept: &Images,
         folders: &BTreeSet<String>,
+        leaving: bool,
         stopping: &dyn Fn() -> bool,
     ) -> Result<BTreeMap<String, String>, String> {
         let sha = kept.current.as_deref().ok_or("no Linux is here")?;
@@ -531,7 +542,8 @@ impl Linux {
         let until = Instant::now() + UP;
         loop {
             match self.call::<Hello>(&Call::Hello, Duration::from_secs(5), stopping) {
-                Ok(h) if h.protocol == PROTOCOL => break,
+                // An older one knows every call that removes the apps.
+                Ok(h) if h.protocol == PROTOCOL || leaving => break,
                 Ok(_) => return Err("this Linux is for another version of the agent".into()),
                 Err(_) if stopping() => return Err("stopping".into()),
                 Err(e) if Instant::now() > until => {

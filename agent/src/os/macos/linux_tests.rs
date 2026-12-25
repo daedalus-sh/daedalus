@@ -224,3 +224,26 @@ fn a_folder_keeps_its_place_while_others_come_and_go() {
     let many: BTreeSet<String> = (0..=PLACES).map(|n| format!("/{n}")).collect();
     assert!(at_places(&two, &many).is_err());
 }
+
+/// Switched off while another image is named: the one here removes the apps.
+#[test]
+fn to_remove_the_apps_no_other_image_is_brought() {
+    let dir = std::env::temp_dir().join(format!("daedalus-leaving-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("images/old")).unwrap();
+    let linux = Linux { dir: dir.clone() };
+    let kept = Images {
+        current: Some("old".into()),
+        works: true,
+        ..Images::default()
+    };
+    linux.write("image.json", &kept).unwrap();
+    let asked = std::cell::Cell::new(false);
+    let stopping = || {
+        asked.set(true);
+        true
+    };
+    assert_eq!(linux.image(true, &stopping), Ok(kept));
+    assert!(!asked.get(), "a download was begun");
+    std::fs::remove_dir_all(&dir).unwrap();
+}

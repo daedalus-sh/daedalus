@@ -66,8 +66,9 @@ impl Podman {
     fn raise(&mut self) -> Result<(), String> {
         let stopping = || self.stop.is_stopped() || (!self.leaving && !switched_on());
         let folders = shared(&places()?);
-        let up = self.linux.raise(&folders, &stopping);
-        self.start = self.linux.start_of();
+        let up = self.linux.raise(&folders, self.leaving, &stopping);
+        // One that never answered was not met: `ask` waits for it.
+        self.start = up.is_ok().then(|| self.linux.start_of()).flatten();
         let folders = up?;
         (self.linux).call::<()>(&Call::Folders(folders), LOOK, &stopping)?;
         self.linux.forward(load(&dir())?.ports.values().copied())
@@ -84,6 +85,10 @@ impl Podman {
         call: &Call,
         limit: Duration,
     ) -> Result<T, String> {
+        // Switched off just as it starts: its socket is there before it answers.
+        if self.leaving && self.linux.running() && self.linux.start_of() != self.start {
+            self.raise()?;
+        }
         for _ in 0..2 {
             let stopping = || self.stop.is_stopped() || (!self.leaving && !switched_on());
             match self.linux.call(call, limit, &stopping) {
@@ -273,7 +278,9 @@ impl Machine for Podman {
 
     fn save(&mut self, state: &State) -> Result<(), String> {
         save(state)?;
-        if self.linux.running() {
+        // While the apps are removed nobody visits them, and the Linux may be
+        // off, as after a restart of the Mac: the record is kept all the same.
+        if self.linux.running() && !self.leaving {
             self.linux.forward(state.ports.values().copied())?;
         }
         Ok(())
