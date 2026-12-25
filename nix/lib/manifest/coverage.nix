@@ -8,6 +8,7 @@ let
   names = builtins.attrNames;
   inherit (import ./here.nix { inherit lib fleet; }) appFolder;
   inherit (import ./folders.nix { inherit lib; }) folders folderName ownName;
+  inherit (import ./parts.nix { inherit lib; }) containerOf;
   asked = import ./names.nix { inherit lib; };
   # Writable is what a mount is without a word.
   writes = mode: if mode == "rw" then "" else mode;
@@ -23,6 +24,7 @@ let
     let
       actual = inv.${id};
       n = m.native or { };
+      container = run: containerOf id run m;
       generic = m.services ? web;
       # The container behind one of its needs.
       does = need: fleet.offers.${m.needs.${need}.role}.run;
@@ -55,7 +57,8 @@ let
         (n.routes or { })
         // lib.optionalAttrs generic {
           ${id} = {
-            inherit (m.services.web) run port;
+            inherit (m.services.web) port;
+            run = container m.services.web.run;
             auth = if m.services.web.signIn == "box" then "oidc" else "none";
             probe = m.services.web.healthPath;
           };
@@ -75,8 +78,9 @@ let
       ) (owned id options.fleet.services.exitListeners);
       require = label: valid: lib.assertMsg valid "${id}: manifest disagrees with ${label}";
       checkRun =
-        key: run:
+        name: run:
         let
+          key = container name;
           r = config.virtualisation.oci-containers.containers.${key};
           component = m.components.${run.component};
           volume =
@@ -133,7 +137,9 @@ let
           ) (names run.environment)
         )
         && require "${key} dependencies" (
-          same (map (d: if m.runs ? ${d} then d else does d) (run.dependsOn or [ ])) r.dependsOn
+          same (map (d: if m.runs ? ${d} then container d else does d) (run.dependsOn or [ ])) (
+            if m ? native then r.dependsOn else fleet.appParts.${id}.parts.${key}.dependsOn
+          )
         )
         && require "${key} published ports" (
           same (run.ports or [ ]) (map (p: lib.last (lib.splitString ":" p)) r.ports)
@@ -148,7 +154,7 @@ let
     if !actual.enabled then
       require "disabled runs" (actual.runs == { })
     else
-      require "container ownership" (names actual.runs == names m.runs)
+      require "container ownership" (same (names actual.runs) (map container (names m.runs)))
       && lib.all (k: checkRun k m.runs.${k}) (names m.runs)
       && require "state" (extra == [ ] && lib.subtractLists (map full actual.state) states == [ ])
       &&
@@ -178,23 +184,8 @@ let
       )
       && require "services" (
         same (lib.unique (map unit actual.unitContributions)) (
-          n.units or (
-            lib.optional (has "mail") "${id}-smtp-env"
-            ++ lib.concatMap (
-              r:
-              lib.optional (
-                m.runs.${r} ? waitsFor
-                || within r != [ ]
-                || lib.any (
-                  s:
-                  lib.elem m.secrets.${s}.source [
-                    "generated"
-                    "mail"
-                  ]
-                ) (m.runs.${r}.secrets or [ ])
-              ) "podman-${r}"
-            ) (names m.runs)
-          )
+          n.units
+            or (lib.optional (has "mail") "${id}-smtp-env" ++ map (r: "podman-${container r}") (names m.runs))
         )
       )
       && require "timers" (

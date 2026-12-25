@@ -1,5 +1,5 @@
-# A module that is only its module.json: one container behind the platform's
-# proxy, or none of it. The resolver (agent/plan) makes it an entry in the plan,
+# A module that is only its module.json: its programs, one of them behind the
+# platform's proxy, or none. The resolver (agent/plan) makes it an entry in the plan,
 # and refuses words that need code; what runs is built from the plan alone
 # (../plan/nixos.nix). What the control plane reads about the app comes from the
 # manifest directly.
@@ -31,7 +31,6 @@ in
 assert lib.assertMsg (
   !(m ? native)
   && lib.all (r: !(r ? native) && (!(r ? kind) || r ? uid || r ? owner)) (lib.attrValues m.resources)
-  && builtins.attrNames m.runs == [ id ]
   && lib.all (s: types ? ${s.type}) (lib.attrValues m.settings)
   && !(m ? agent)
 ) "${id}: unsupported application shape";

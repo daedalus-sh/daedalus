@@ -152,6 +152,8 @@ assert
     "--memory-swap=512m"
     "--cpus=2"
     "--pids-limit=256"
+    "--shm-size=1g"
+    "--stop-timeout=30"
   ];
 # NixOS builds what the plan says, and stops where there is none or where the
 # app would answer at another address than the plan's.

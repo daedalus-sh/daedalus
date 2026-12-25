@@ -1,0 +1,8 @@
+catatonit
+docker-init
+dumb-init
+init
+s6-svscan
+systemd
+tini
+tini-static

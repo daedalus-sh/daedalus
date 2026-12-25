@@ -7,6 +7,7 @@
 }:
 let
   definitions = config.fleet.moduleDefinitions;
+  inherit (import ./parts.nix { inherit lib; }) containerOf;
   selected = lib.mapAttrsToList (id: _: {
     inherit id;
     enabled = config.fleet.modules.${id}.enable or false;
@@ -176,7 +177,18 @@ in
     description = "Who does what here: a role to its `module`, and the `run`, `port` and `path` that module says answers. What code uses instead of another app's container name.";
     default =
       removeAttrs nobody given
-      // lib.mapAttrs (role: module: definitions.${module}.provides.${role} // { inherit module; }) roles;
+      // lib.mapAttrs (
+        role: module:
+        let
+          m = definitions.${module};
+          offer = m.provides.${role};
+        in
+        offer
+        // {
+          inherit module;
+        }
+        // lib.optionalAttrs (offer ? run) { run = containerOf module offer.run m; }
+      ) roles;
   };
   config._module.args.appRun = import ./app-run.nix {
     inherit lib;

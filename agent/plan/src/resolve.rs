@@ -1704,7 +1704,7 @@ mod tests {
     fn with_board(changes: &[(&str, Value)]) -> Result<Plan, Vec<String>> {
         let mut s = site();
         let mut board: Value =
-            serde_json::from_str(include_str!("../../../nix/tests/parts/board/module.json"))
+            serde_json::from_str(include_str!("../../../nix/tests/parts/modules/board/module.json"))
                 .unwrap();
         for (path, value) in changes {
             let (parent, field) = path.rsplit_once('/').unwrap();

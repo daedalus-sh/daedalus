@@ -78,6 +78,7 @@
         "mail/mail.nix"
         "nodes.nix"
         "operator.nix"
+        "parts/parts.nix"
         "places.nix"
         "podman-prune.nix"
         "podman.nix"
@@ -238,6 +239,11 @@
         manifest = import ./nix/tests/manifest.nix { inherit pkgs; };
         plan = import ./nix/tests/plan.nix {
           inherit pkgs;
+          host = mkTestHost ./nix/tests/all-modules;
+        };
+        parts = import ./nix/tests/parts.nix {
+          inherit pkgs discover;
+          inherit (self.lib) checkAppWorkloads;
           host = mkTestHost ./nix/tests/all-modules;
         };
         made-secret = import ./nix/tests/made-secret.nix {

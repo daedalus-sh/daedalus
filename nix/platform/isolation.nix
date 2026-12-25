@@ -81,16 +81,25 @@ let
   # A fixed-code reader's own bridge to an isolated app (`isolatedReaders`):
   # guarded with the app's subnets, and the one other bridge it may sit on.
   readersOf = id: lib.attrNames (lib.filterAttrs (_: link: link.service == id) cfg.isolatedReaders);
-  guarded = lib.concatLists (
-    lib.mapAttrsToList (
-      n: w:
-      map (bridge: {
-        app = n;
-        inherit bridge;
-        subnet = cfg.bridgeSubnets.${bridge} or "unpinned";
-      }) ([ (isoBridge n) ] ++ forClient w.serviceName ++ readersOf w.serviceName)
-    ) isolatedApps
-  );
+  guarded =
+    lib.concatLists (
+      lib.mapAttrsToList (
+        n: w:
+        map (bridge: {
+          app = n;
+          inherit bridge;
+          subnet = cfg.bridgeSubnets.${bridge} or "unpinned";
+        }) ([ (isoBridge n) ] ++ forClient w.serviceName ++ readersOf w.serviceName)
+      ) isolatedApps
+    )
+    # The network of an app's own parts, by the same rule: nothing outside it
+    # opens a connection into it.
+    ++ lib.mapAttrsToList (app: _: {
+      inherit app;
+      bridge = "parts-${app}";
+      subnet = cfg.bridgeSubnets."parts-${app}";
+    }) inParts;
+  inParts = lib.filterAttrs (_: a: lib.length (lib.attrNames a.parts) > 1) cfg.appParts;
   members =
     bridge:
     lib.attrNames (
@@ -131,6 +140,12 @@ let
       RULES=${isoRules}
       ${builtins.readFile ./isolation-load.sh}
     '';
+  };
+  guards = app: container: {
+    "podman-${container}".serviceConfig = {
+      ExecStartPre = [ "${lib.getExe isoGuard} ${app}" ];
+      ExecStartPost = [ "${lib.getExe isoGuard} ${app}" ];
+    };
   };
   isoGuard = pkgs.writeShellApplication {
     name = "fleet-iso-guard";
@@ -272,7 +287,13 @@ in
         n: w:
         let
           others = lib.subtractLists (
-            [ (isoBridge n) ] ++ forClient w.serviceName ++ readersOf w.serviceName
+            [
+              (isoBridge n)
+              # The app's own other parts (parts/parts.nix).
+              "parts-${n}"
+            ]
+            ++ forClient w.serviceName
+            ++ readersOf w.serviceName
           ) (map bridgeOf (cfg.networkPlan.${w.serviceName}.attachments or [ ]));
         in
         {
@@ -313,12 +334,8 @@ in
 
     # Keep every guard if a run offers multiple isolated endpoints.
     systemd.services = lib.mkMerge (
-      lib.mapAttrsToList (n: w: {
-        "podman-${w.serviceName}".serviceConfig = {
-          ExecStartPre = [ "${lib.getExe isoGuard} ${n}" ];
-          ExecStartPost = [ "${lib.getExe isoGuard} ${n}" ];
-        };
-      }) isolatedApps
+      lib.mapAttrsToList (n: w: guards n w.serviceName) isolatedApps
+      ++ lib.concatLists (lib.mapAttrsToList (app: a: map (guards app) (lib.attrNames a.parts)) inParts)
     );
   };
 }

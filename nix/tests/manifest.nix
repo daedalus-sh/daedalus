@@ -106,7 +106,7 @@ assert lib.all (
 ) (lib.importJSON ./name-refusals.json);
 # An app of three parts, and why some cannot run together: the same words too.
 assert
-  (reader.load ./parts/board).runs.board.dependsOn == [
+  (reader.load ./parts/modules/board).runs.board.dependsOn == [
     "cache"
     "database"
   ];
@@ -116,7 +116,7 @@ assert lib.all (
     m = lib.updateManyAttrsByPath (map (w: {
       path = builtins.elemAt w 0;
       update = _: builtins.elemAt w 1;
-    }) c."with") (lib.importJSON ./parts/board/module.json);
+    }) c."with") (lib.importJSON ./parts/modules/board/module.json);
     why = lib.findFirst (x: x != null) null [
       (names.newer m)
       (parts.refusal m)

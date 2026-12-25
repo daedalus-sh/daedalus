@@ -905,7 +905,7 @@ mod tests {
     /// are nix/tests/manifest.nix's too.
     #[test]
     fn parts_that_cannot_run_together_are_refused_with_why() -> Result<()> {
-        let board = include_str!("../../../nix/tests/parts/board/module.json");
+        let board = include_str!("../../../nix/tests/parts/modules/board/module.json");
         assert!(parse("board", board).is_ok());
         let cases: Vec<Value> =
             serde_json::from_str(include_str!("../../../nix/tests/part-refusals.json"))?;

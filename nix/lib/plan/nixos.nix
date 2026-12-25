@@ -4,6 +4,7 @@
 { lib }:
 let
   values = import ./values.nix { inherit lib; };
+  inherit (import ../manifest/parts.nix { inherit lib; }) partName;
 in
 {
   name = "nixos";
@@ -65,8 +66,16 @@ in
       "mounts"
       "secrets"
       "limits"
+      "dependsOn"
+      "ready"
+      "arguments"
+      "stopSeconds"
       "waitsFor"
       "waitsForSignIn"
+    ];
+    ready = [
+      "port"
+      "path"
     ];
     wait = [
       "run"
@@ -177,8 +186,29 @@ in
       # bridge -> the subnet it has here, else the one asked for
       subnet,
     }:
-    id: app:
+    id: planned:
     let
+      # From here on a part goes by its container's name.
+      own = partName id;
+      renamed = lib.mapAttrs (_: x: if x ? run then x // { run = own x.run; } else x);
+      app =
+        planned
+        // {
+          runs = lib.mapAttrs' (
+            run: r: lib.nameValuePair (own run) (r // { dependsOn = map own (r.dependsOn or [ ]); })
+          ) planned.runs;
+          addresses = renamed planned.addresses;
+        }
+        // lib.optionalAttrs (planned ? clients) {
+          clients = lib.mapAttrs (
+            _: c:
+            c
+            // lib.optionalAttrs (c ? credentials) (renamed {
+              inherit (c) credentials;
+            })
+          ) planned.clients;
+        };
+      several = lib.length (lib.attrNames app.runs) > 1;
       routed = app ? route;
       web = lib.optionalAttrs routed app.addresses.${app.route.address};
       isolated = web.isolated or false;
@@ -283,19 +313,33 @@ in
       readers = name: lib.attrNames (lib.filterAttrs (_: r: builtins.elem name (uses r)) app.runs);
       units = name: map (run: "podman-${run}.service") (readers name);
       reads = source: run: lib.any (name: lib.elem run (readers name)) (lib.attrNames (from source));
-      # The runs with something to do before they start.
-      prepared = lib.filterAttrs (
-        name: run: reads "mail" name || reads "generated" name || late run != { } || run ? waitsFor
-      ) app.runs;
+      # podman, with a small init process for the container.
+      withInit =
+        run:
+        pkgs.writeShellApplication {
+          name = "podman";
+          runtimeInputs = [
+            pkgs.gnugrep
+            pkgs.podman
+          ];
+          text = ''
+            IMAGE=${lib.escapeShellArg run.image}
+            ARGUMENT=${lib.escapeShellArg (lib.head (run.arguments or [ ] ++ [ "" ]))}
+            INITS=${./assets/own-inits}
+            ${builtins.readFile ./assets/podman-with-init.sh}
+          '';
+        };
+      stopsIn = run: run.stopSeconds or 30;
       stored = lib.attrNames (from "database");
       mailed = lib.attrNames (from "mail");
       # A proxied app shares the proxy's bridge (so does one that dials
       # another there), one with a database the cluster's. An isolated one is
-      # on neither: both come to its own.
+      # on neither: both come to its own. So does the database of an app in parts,
+      # whose every part is on the app's own network (platform/parts/).
       bridges =
         run:
         lib.optional (!isolated && (routed && web.run == run || app.runs.${run} ? waitsFor)) "traefik"
-        ++ lib.optional (!isolated && reads "database" run) "app-db"
+        ++ lib.optional (!isolated && !several && reads "database" run) "app-db"
         ++ lib.optional (scraped run) "monitoring";
       # The run a scrape reaches where no proxy does.
       scraped =
@@ -354,19 +398,28 @@ in
           run: _:
           let
             own = bridges run;
+            parts = lib.optional several "parts-${id}";
+            order = [ id ] ++ lib.optional (isolated && several && web.run == run) "iso-${id}" ++ own ++ parts;
           in
           {
             attachments = lib.mkIf (own != [ ]) own;
             # The first bridge carries the default route. A link named after the
             # app goes first, then its own, then what others attach by name.
-            priority = lib.mkIf (lib.length own > 1) (
-              [ id ] ++ own ++ lib.sort lib.lessThan (lib.subtractLists ([ id ] ++ own) (attached run))
+            priority = lib.mkIf (lib.length own > 1 || several) (
+              order ++ lib.sort lib.lessThan (lib.subtractLists order (attached run))
             );
           }
         ) app.runs
-        // lib.optionalAttrs (isolated && stored != [ ]) {
+        // lib.optionalAttrs (isolated && !several && stored != [ ]) {
           pg.attachments = lib.mkBefore [ "iso-${id}" ];
         };
+      fleet.appParts.${id} = {
+        database = stored != [ ];
+        parts = lib.mapAttrs (_: r: {
+          inherit (r) dependsOn;
+          ready = r.ready or null;
+        }) app.runs;
+      };
       fleet.sso.discoveryConsumers = lib.attrNames (
         lib.filterAttrs (_: r: r.waitsForSignIn or false) app.runs
       );
@@ -490,6 +543,9 @@ in
           lib.nameValuePair "podman-${name}" {
             after = first;
             wants = first;
+            path = lib.mkBefore [ (withInit run) ];
+            # Past the container's own time, or systemd would cut it short.
+            serviceConfig.TimeoutStopSec = lib.mkIf (stopsIn run > 90) (lib.mkForce (stopsIn run + 30));
             # Without a secret that was made it tries again until it is back,
             # as an app does whose disk is away (platform/podman.nix).
             unitConfig = lib.mkIf (made != [ ] || fills) { StartLimitIntervalSec = lib.mkForce 0; };
@@ -511,7 +567,7 @@ in
               '')
             ];
           }
-        ) prepared;
+        ) app.runs;
       virtualisation.oci-containers.containers = lib.mapAttrs (
         name: run:
         mkRootlessContainer {
@@ -524,7 +580,13 @@ in
           environmentFiles = lib.mkAfter (
             map envFile (run.secrets or [ ]) ++ lib.optional (secretVariables run != { }) "${valuesOf name}/env"
           );
-          extraOptions = limitFlags (run.limits or { });
+          cmd = run.arguments or [ ];
+          # What every app gets, unasked: a gigabyte of shared memory at most,
+          # and time to finish.
+          extraOptions = limitFlags (run.limits or { }) ++ [
+            "--shm-size=1g"
+            "--stop-timeout=${toString (stopsIn run)}"
+          ];
         }
       ) app.runs;
     };
