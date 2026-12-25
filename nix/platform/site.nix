@@ -459,6 +459,13 @@ in
 
   config = lib.mkMerge [
     {
+      # Under a host's own pins: what it chose stands, and where it chose none it
+      # runs what a server has proven.
+      fleet.images = lib.mapAttrs (_: lib.mkDefault) (
+        import ./lib/tested-images.nix { inherit lib; } (builtins.readFile ../tested/images.json)
+      );
+    }
+    {
       fleet.images =
         cfg.site.lockedImages
         // lib.mapAttrs (_: owner: cfg.site.lockedImages.${owner}) cfg.site.imagePinAliases;

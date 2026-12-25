@@ -114,6 +114,12 @@ pub(super) fn handle(
         }
         R::ContainersPlan(p) => containers_plan(shared, peer, &p),
         R::ContainersUndo => containers_ask(shared, peer, crate::node::containers::Ask::Undo),
+        // The person's own press: the version is the list's to say, not theirs.
+        R::ContainersUpdate(p) => {
+            containers_here(shared)?;
+            changes(peer)?;
+            containers_say(shared, crate::node::containers::Ask::Update(p.app))
+        }
         R::ContainersRemove => containers_remove(shared, peer),
         R::ContainersApp(p) => {
             containers_here(shared)?;

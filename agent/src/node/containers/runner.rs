@@ -27,6 +27,7 @@
 
 use super::render::{self, Here, Rendered, MACHINE, REVISION};
 use super::state::{nothing, Made, State};
+use super::tested::{self, Tested};
 use super::Carry;
 use crate::node::checks::{self, Added, Layer, MB};
 use daedalus_plan::document::{
@@ -85,6 +86,14 @@ pub trait Machine {
         let ask = ["info", "--format", "{{json .Registries}}"].map(String::from);
         let told = self.podman(&ask, None, QUICK)?;
         checks::layers(image, architecture, &told)
+    }
+    /// This processor, as an image's list of builds names it.
+    fn architecture(&self) -> &'static str {
+        if cfg!(target_arch = "aarch64") {
+            "arm64"
+        } else {
+            "amd64"
+        }
     }
     /// Whether it can run containers, or why not and what fixes it.
     fn ready(&mut self) -> Result<Ready, String>;
@@ -178,6 +187,8 @@ pub struct Containers<M> {
     checked: Option<Plan>,
     /// Apps that wait for a folder or a secret, and the words for a person.
     pub waiting: BTreeMap<String, String>,
+    /// The versions a server has proven.
+    pub tested: &'static Tested,
 }
 
 /// A container as `podman ps --format json` has it.
@@ -210,6 +221,16 @@ struct Have {
     running: bool,
 }
 
+/// How an answer ends when a plan did not start and the one before does.
+const AGAIN: &str = " What ran before runs again.";
+
+/// The image of each of an app's runs.
+fn images(app: &App) -> BTreeMap<String, String> {
+    let runs = app.runs.iter();
+    runs.map(|(run, r)| (run.clone(), r.image.clone()))
+        .collect()
+}
+
 /// A refusal of the checks, in their own words.
 fn nothing_started(why: &str) -> String {
     format!("{why} Nothing was started.")
@@ -222,6 +243,22 @@ fn words(args: &[&str]) -> Vec<String> {
 /// `app/run`, as `observe` names what is down.
 fn run_name(app: &str, run: &str) -> String {
     format!("{app}/{run}")
+}
+
+/// `why` with the app's name where it says a field of the plan, for its owner.
+fn in_words(id: &str, app: &App, mut why: String) -> String {
+    // The longest name first: `web2` starts as `web` does.
+    for run in app.runs.keys().rev() {
+        let name = match app.runs.len() {
+            1 => app.name.clone(),
+            _ => format!("{} ({run})", app.name),
+        };
+        why = why.replace(&format!("apps.{id}.runs.{run}"), &name);
+    }
+    for address in app.addresses.keys().rev() {
+        why = why.replace(&format!("apps.{id}.addresses.{address}"), &app.name);
+    }
+    why
 }
 
 /// An app's runs, each after those it starts after.
@@ -259,7 +296,37 @@ impl<M: Machine> Containers<M> {
             state,
             checked: None,
             waiting: BTreeMap::new(),
+            tested: tested::tested(),
         }
+    }
+
+    /// The plan that runs, with one app on its newer tested version.
+    pub fn updated(&self, app: &str) -> Result<Plan, String> {
+        let plan = self.state.current.as_ref().ok_or("no app runs here")?;
+        self.tested.updated(plan, app, self.m.architecture())
+    }
+
+    /// An app's name, for a person.
+    pub fn called<'a>(&'a self, app: &'a str) -> &'a str {
+        let plan = self.state.current.as_ref();
+        plan.and_then(|p| p.apps.get(app)).map_or(app, |a| &a.name)
+    }
+
+    /// Bring it, start it, and go back when it does not answer. In between a
+    /// power cut finds the same record any change leaves.
+    pub fn update(&mut self, id: &str) -> Result<(), String> {
+        let plan = self.updated(id)?;
+        self.check(&plan)
+            .map_err(|e| in_words(id, &plan.apps[id], e))?;
+        self.apply().map_err(|e| {
+            let app = &plan.apps[id];
+            let why = e.strip_suffix(AGAIN).map_or(e.clone(), |why| {
+                format!("The new version did not start, so the one before runs again: {why}")
+            });
+            in_words(id, app, why)
+        })?;
+        self.state.moved.insert(id.into(), images(&plan.apps[id]));
+        self.save()
     }
 
     fn podman(&mut self, args: &[&str]) -> Result<String, String> {
@@ -676,6 +743,12 @@ impl<M: Machine> Containers<M> {
         if added.names.is_empty() {
             return Ok(());
         }
+        for (id, app) in &plan.apps {
+            let why = self.tested.no_build(id, app, self.m.architecture());
+            if let Some(why) = why.filter(|_| added.names.contains(&app.name)) {
+                return Err(nothing_started(&format!("{why}.")));
+            }
+        }
         let all = checks::adding(&self.m.here(), &added, kept);
         checks::wrong(&all).map_or(Ok(()), |why| Err(nothing_started(&why)))
     }
@@ -683,12 +756,18 @@ impl<M: Machine> Containers<M> {
     /// Whether the images of `plan` that are not here yet fit.
     fn fits(&mut self, plan: &Plan, architecture: &str) -> Result<(), String> {
         let mut bring = BTreeSet::new();
-        let runs = plan.apps.values().flat_map(|a| a.runs.values());
-        let images: BTreeSet<_> = runs.filter_map(|r| render::image(&r.image)).collect();
-        for image in &images {
+        let runs = plan.apps.values().flat_map(|a| {
+            let images = a.runs.values().filter_map(|r| render::image(&r.image));
+            images.map(|i| (i, &a.name))
+        });
+        let images: BTreeMap<_, _> = runs.collect();
+        for (image, name) in &images {
             if self.podman(&["image", "exists", image]).is_err() {
                 let layers = self.m.layers(image, architecture).map_err(|e| {
-                    nothing_started(&format!("How big {image} is could not be read: {e}."))
+                    nothing_started(&match e == checks::NO_BUILD {
+                        true => format!("{}.", tested::no_build(name, architecture)),
+                        false => format!("How much {name} downloads could not be read: {e}."),
+                    })
                 })?;
                 bring.extend(layers);
             }
@@ -1167,6 +1246,13 @@ impl<M: Machine> Containers<M> {
     /// its containers have, whatever the home calls it today.
     pub fn merged(&self, c: &Carry) -> Plan {
         let mut plan = c.put.clone();
+        for (id, app) in &mut plan.apps {
+            let now = self.state.current.as_ref().and_then(|p| p.apps.get(id));
+            let had = now.map(images);
+            if let Some(had) = had.or_else(|| self.state.moved.get(id).cloned()) {
+                self.tested.not_back(id, app, &had);
+            }
+        }
         let Some(now) = self.state.current.as_ref().filter(|p| !p.apps.is_empty()) else {
             return plan;
         };
@@ -1477,7 +1563,7 @@ impl<M: Machine> Runner for Containers<M> {
                 plan.map_or(Ok(()), |p| self.settle(&p, &touched))
             });
             return Err(match back {
-                Ok(()) => format!("{why}. What ran before runs again."),
+                Ok(()) => format!("{why}.{AGAIN}"),
                 Err(e) => {
                     format!("{why}. What ran before is not all back: {e}. It is tried again.")
                 }
@@ -1535,6 +1621,10 @@ impl<M: Machine> Runner for Containers<M> {
             .previous
             .take()
             .ok_or("there is nothing to go back to")?;
+        // Who goes back from a version is not brought to it again by an order.
+        self.state
+            .moved
+            .retain(|id, had| back.apps.get(id).is_none_or(|a| images(a) == *had));
         self.state.current = Some(back.clone());
         self.save()?;
         let touched = self.back(true)?;

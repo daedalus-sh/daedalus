@@ -30,6 +30,9 @@ struct Platform {
     architecture: String,
 }
 
+/// What `layers` answers where the maker has no build for this processor.
+pub const NO_BUILD: &str = "there is no build for this processor";
+
 const KINDS: &str = "application/vnd.oci.image.index.v1+json, \
     application/vnd.docker.distribution.manifest.list.v2+json, \
     application/vnd.oci.image.manifest.v1+json, \
@@ -164,8 +167,7 @@ fn choose(text: &str, architecture: &str) -> Result<Result<Vec<Layer>, String>, 
         let p = o.platform.as_ref();
         p.is_some_and(|p| p.os == "linux" && p.architecture == architecture)
     });
-    own.map(|o| Err(o.digest))
-        .ok_or_else(|| format!("there is none for linux/{architecture}"))
+    own.map(|o| Err(o.digest)).ok_or_else(|| NO_BUILD.into())
 }
 
 /// The layers of `reference` (`HOST/NAME@sha256:…`) on `architecture`.
@@ -201,7 +203,7 @@ mod tests {
     fn a_list_leads_to_this_computers_own_and_that_to_its_layers() {
         assert_eq!(choose(LIST, "arm64"), Ok(Err("sha256:c494".into())));
         let none = choose(LIST, "riscv64").unwrap_err();
-        assert_eq!(none, "there is none for linux/riscv64");
+        assert_eq!(none, NO_BUILD);
         let layers = choose(ONE, "amd64").unwrap().unwrap();
         assert_eq!(layers.iter().map(|l| l.size).sum::<u64>(), 29_931_015);
         assert!(choose("<html>", "amd64").is_err());

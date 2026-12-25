@@ -787,6 +787,12 @@ what it was tried on.
   app's own `stopSeconds`.
 - **An app has no port of its own on the computer.** It is opened through the
   agent's front ([below](#opening-an-app)) and in no other way.
+- **An app runs a tested version**, by its fingerprint. `nix/tested/images.json`
+  is what a server has proven, and this agent carries the list it was built
+  with. The page of an app says its version and offers a newer one of the list;
+  one press (`containers update APP`) moves to it, and one that does not start
+  puts back the one before. An image the list does not know is left alone. One
+  with no build for this processor is refused before anything is downloaded.
 - **On a Mac** podman is in one small Linux the agent brings, updates and removes
   by itself ([macos/linux/README.md](macos/linux/README.md)); all of the above
   holds there. Apple silicon and macOS 26. Until the first run is made for
@@ -875,6 +881,8 @@ daedalus-agent containers on|off|status
                                     (Linux, macOS) whether this machine runs apps for the box, and which run
 daedalus-agent containers check FILE | apply FILE | undo
                                     (Linux, macOS, root) a machine's plan: could it run, run it, go back
+daedalus-agent containers update APP
+                                    (Linux, macOS) an app on its newer tested version, or back if it does not start
 daedalus-agent containers place APP FOLDER [PATH]
                                     (Linux, macOS, root) where a folder of an app is kept, and on which disk;
                                     without PATH, with Daedalus again. Nothing is moved

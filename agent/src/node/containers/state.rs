@@ -21,6 +21,11 @@ pub struct State {
     pub ports: BTreeMap<String, u16>,
     /// Images pulled here.
     pub images: BTreeSet<String>,
+    /// The images of an app its owner moved to a newer version here, by run,
+    /// for as long as what it kept is here: no order takes it back to the one
+    /// before, which may not read that any more.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub moved: BTreeMap<String, BTreeMap<String, String>>,
     /// An app being taken away: a cut leaves it here, and it is finished.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub removing: Option<Removing>,
@@ -52,6 +57,9 @@ pub struct ContainersLast {
     pub id: u32,
     pub ok: bool,
     pub said: String,
+    /// The app it was about, when it was one's update.
+    #[serde(default)]
+    pub app: Option<String>,
 }
 
 /// The plan of a machine that runs nothing.

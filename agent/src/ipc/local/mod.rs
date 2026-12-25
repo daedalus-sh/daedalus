@@ -44,6 +44,7 @@
 //! | `containers.switch` | `{on}`       | null; `allow.set` of `apps`                  |
 //! | `containers.plan` | `{plan, apply}` | its ID in the report's `last`; the plan checked, or run (root) |
 //! | `containers.undo` | —               | its ID; the plan before it runs again (root)   |
+//! | `containers.update` | `{app}`       | its ID; an app on its newer tested version (the operator) |
 //! | `containers.remove` | —             | null; apps off and all they kept gone (root) |
 //! | `containers.app` | `{app, data}`  | its ID; an app gone, `data` whether what it kept too; null only says what would go |
 //! | `removal`      | —               | what removing Daedalus here would do; nothing is done (remove/) |
@@ -128,6 +129,7 @@ methods! {
         "containers.switch" => ContainersSwitch(SwitchParams),
         "containers.plan" => ContainersPlan(Box<PlanParams>),
         "containers.undo" => ContainersUndo,
+        "containers.update" => ContainersUpdate(AppParams),
         "containers.remove" => ContainersRemove,
         "containers.app" => ContainersApp(crate::node::containers::RemoveAsk),
         "containers.place" => ContainersPlace(crate::node::containers::PlaceAsk),
@@ -179,6 +181,13 @@ pub struct SwitchParams {
 pub struct AllowParams {
     pub entry: crate::core::allow::Entry,
     pub on: bool,
+}
+
+/// `containers.update`'s parameters.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AppParams {
+    pub app: String,
 }
 
 /// `front.network`'s parameters.

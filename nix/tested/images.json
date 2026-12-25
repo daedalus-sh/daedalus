@@ -1,0 +1,93 @@
+{
+  "images": {
+    "calibre-web": {
+      "before": [],
+      "digest": "sha256:5e00373854247750cc3e4479b492ae09293ff5e06ed10177f226634d97888679",
+      "download": {
+        "amd64": 623,
+        "arm64": 612
+      },
+      "repository": "docker.io/crocodilestick/calibre-web-automated",
+      "tag": "v4.0.8"
+    },
+    "cleanuparr": {
+      "before": [],
+      "digest": "sha256:0280612b25c544389bd48e9c2ee638f5c64b4ee64d9670c43dc4f83b398c7cb8",
+      "download": {
+        "amd64": 219,
+        "arm64": 209
+      },
+      "repository": "ghcr.io/cleanuparr/cleanuparr",
+      "tag": "2.11.5"
+    },
+    "factorio": {
+      "before": [],
+      "digest": "sha256:2b031bc1ec51e437a90b24266ce87f82362b4d16670e3804688610b4ac03b608",
+      "download": {
+        "amd64": 54
+      },
+      "repository": "docker.io/ofsm/ofsm",
+      "tag": "0.10.1"
+    },
+    "grocy": {
+      "before": [],
+      "digest": "sha256:59ccbca5983fa1dd2d1a2c4cd5fdd9c9bebbbd0fd4a6caa06aa1588547fb7bc4",
+      "download": {
+        "amd64": 87,
+        "arm64": 88
+      },
+      "repository": "docker.io/linuxserver/grocy",
+      "tag": "v4.8.0-ls355"
+    },
+    "healthchecks": {
+      "before": [],
+      "digest": "sha256:5eb96eb72dc63ac24743f1c0fc4469931155329e05c9781a0809320de0ae479c",
+      "download": {
+        "amd64": 106,
+        "arm64": 106
+      },
+      "repository": "docker.io/healthchecks/healthchecks",
+      "tag": "v5.0.3"
+    },
+    "janitorr": {
+      "before": [],
+      "digest": "sha256:eecb604b6307f4ba5674bec7e3fc142d7212361571a1a9dc1f39e0fd069a4434",
+      "download": {
+        "amd64": 179,
+        "arm64": 176
+      },
+      "repository": "ghcr.io/schaka/janitorr",
+      "tag": "jvm-v2.2.2"
+    },
+    "myspeed": {
+      "before": [],
+      "digest": "sha256:3a3e774b3f78d930a5a962d625b99bcb3d71730bfeb4a6b93e04fd38cfe7d9a9",
+      "download": {
+        "amd64": 62,
+        "arm64": 61
+      },
+      "repository": "docker.io/germannewsmaker/myspeed",
+      "tag": "1.0.9"
+    },
+    "recyclarr": {
+      "before": [],
+      "digest": "sha256:943f593c32a28ef808a29e376adee475ec3fd17bfa85289285e3c5c18a4a1d9b",
+      "download": {
+        "amd64": 80,
+        "arm64": 77
+      },
+      "repository": "ghcr.io/recyclarr/recyclarr",
+      "tag": "9.2.0"
+    },
+    "seerr": {
+      "before": [],
+      "digest": "sha256:aadee014b40e28cf9aa4928bc9d1183a6eb08f8c44d543cddc9efdcb16549be2",
+      "download": {
+        "amd64": 146,
+        "arm64": 147
+      },
+      "repository": "ghcr.io/seerr-team/seerr",
+      "tag": "v3.5.2"
+    }
+  }
+}

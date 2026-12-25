@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import type { Opens, PlacedApp } from '../../host/controller/generated'
+import type { ContainerApp, Opens, PlacedApp } from '../../host/controller/generated'
 import { OutIcon } from '../out-icon'
 import { Choices } from '../placed/choices'
 import { usePlaced } from '../placed/use-placed'
 import { type Asked, AskFirst } from '../settings/ask-first'
 import { Button } from '../ui/button'
 import { Switch } from '../ui/switch'
-import { Code, Details, Lines, Setting } from './kit'
+import { Code, Details, type LineRow, Lines, Setting } from './kit'
 import { PlacedHere } from './placed'
 import { KeptData, RemoveApp } from './remove'
 import type { View } from './view'
@@ -37,16 +37,20 @@ export function Apps({ v }: { v: View }) {
           <App
             key={a.id}
             a={a}
+            runs={containers?.apps.find((r) => r.id === a.id)}
             v={v}
             problem={here === null ? null : (front?.problem ?? null)}
             placed={put(a.id)}
             onChanged={load}
           />
         ))}
-      {here !== null &&
-        closed.map((a) => (
+      {closed
+        .filter((a) => waiting.every((p) => p.app !== a.id))
+        .map((a) => (
           <Details key={a.id} title={a.name} place="device/work#App" note="App without a page">
-            <RemoveApp here={here} app={a} runs />
+            <Lines rows={versionOf(a)} />
+            <Newer of={a} v={v} />
+            {here !== null && <RemoveApp here={here} app={a} runs />}
           </Details>
         ))}
       {others.length > 0 && (
@@ -77,14 +81,71 @@ function Address({ of: { address } }: { of: Opens }) {
   )
 }
 
+const versionOf = (r: ContainerApp | undefined): LineRow[] =>
+  r?.version == null ? [] : [{ k: 'Version', v: r.version }]
+
+/** The newer version that is tested: one press, on the computer itself. */
+function Newer({ of, v: { d, here } }: { of: ContainerApp; v: View }) {
+  const [asking, setAsking] = useState<Asked | null>(null)
+  const { name, version, newer } = of
+  const { doing, last } = d.status?.containers ?? {}
+  const updating = doing === `Updating ${name}`
+  const failed = last?.app === of.id && !last.ok && !updating ? last.said : null
+  const go = () => here?.ask({ do: 'app_update', app: of.id })
+  const press = () =>
+    newer?.changes_data === true
+      ? setAsking({
+          title: `Update ${name} to ${newer.version}?`,
+          detail: `The new version may change what ${name} has kept, and then the one before cannot open it any more. Daedalus makes no copy first. If the new version does not start, the one before comes back by itself.`,
+          yes: 'Update',
+          go,
+        })
+      : go()
+  return (
+    <>
+      {newer != null && (
+        <Setting
+          name={
+            newer.version === version
+              ? 'A newer build is ready'
+              : `Version ${newer.version} is ready`
+          }
+          what={
+            updating
+              ? 'Updating. It is closed until the new version answers.'
+              : here === null
+                ? 'It ran well in another home first. Updated in Daedalus on that computer.'
+                : 'It ran well in another home first.'
+          }
+          {...(failed === null ? {} : { wrong: failed })}
+        >
+          {here !== null && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={here.busy || !here.c.mayChange || doing != null}
+              onClick={press}
+            >
+              Update
+            </Button>
+          )}
+        </Setting>
+      )}
+      <AskFirst asked={asking} onClose={() => setAsking(null)} />
+    </>
+  )
+}
+
 function App({
   a,
+  runs,
   v,
   problem,
   placed,
   onChanged,
 }: {
   a: Opens
+  runs: ContainerApp | undefined
   v: View
   problem: string | null
   /** A person put it there from the home. */
@@ -136,6 +197,7 @@ function App({
                 },
               ]
             : []),
+          ...versionOf(runs),
         ]}
       />
       <Setting
@@ -167,6 +229,7 @@ function App({
           />
         )}
       </Setting>
+      {runs !== undefined && <Newer of={runs} v={v} />}
       {placed !== undefined && <Choices p={placed} onChanged={onChanged} />}
       {here !== null && v.d.status?.containers != null && <RemoveApp here={here} app={a} runs />}
       <AskFirst asked={asking} onClose={() => setAsking(null)} />

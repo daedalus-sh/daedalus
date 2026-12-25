@@ -214,6 +214,7 @@ impl<M: Machine> Containers<M> {
         if places.remove(app).is_some() {
             self.m.save_places(&places)?;
         }
+        self.state.moved.remove(app);
         self.save()
     }
 }

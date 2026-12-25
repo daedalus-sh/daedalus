@@ -7,6 +7,8 @@ use crate::node::containers::{ContainerApp, ContainersReport};
 
 fn report(apps: &[&str]) -> ContainersReport {
     let app = |id: &&str| ContainerApp {
+        version: None,
+        newer: None,
         id: id.to_string(),
         name: id.to_string(),
         waiting: None,
