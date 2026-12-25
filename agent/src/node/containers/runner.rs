@@ -1188,6 +1188,14 @@ impl<M: Machine> Containers<M> {
                 return Err(format!("{id} is to run and to go. Nothing was done."));
             }
         }
+        // The power went in the middle of a first start: a database half made
+        // is one no app starts on, so it is made again from nothing.
+        self.recover()?;
+        let runs = self.state.current.iter().flat_map(|p| p.apps.keys());
+        let runs: BTreeSet<_> = runs.cloned().collect();
+        for id in c.fresh.difference(&runs) {
+            self.empty(id)?;
+        }
         if self.state.current.is_some() || !plan.apps.is_empty() {
             let did = self.check(&plan).and_then(|_| self.apply());
             if did.is_err() && !self.m.stopping() {
@@ -1216,6 +1224,12 @@ impl<M: Machine> Containers<M> {
                 self.prune(&plan)?;
             }
         }
+        self.empty(app)?;
+        self.m.forget_secrets(app)
+    }
+
+    /// The folders made here for an app that is off, gone.
+    fn empty(&mut self, app: &str) -> Result<(), String> {
         let within = format!("{}/", self.m.root());
         let made = self.state.folders.iter();
         let made = made.filter(|(path, made)| made.app == app && path.starts_with(&within));
@@ -1232,7 +1246,7 @@ impl<M: Machine> Containers<M> {
             self.state.folders.remove(&path);
             self.save()?;
         }
-        self.m.forget_secrets(app)
+        Ok(())
     }
 
     /// Everything made here gone, but the folders, what is kept of them and

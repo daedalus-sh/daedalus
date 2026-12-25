@@ -1941,6 +1941,38 @@ fn deleted_is_gone_wherever_the_power_goes() {
 }
 
 #[test]
+fn a_first_start_that_was_cut_begins_again_from_nothing() {
+    let data = "/d/apps/c/data";
+    let before = || {
+        let f = Fake::new();
+        run(&f, &plan(&[("a", app("a", 'a'))])).unwrap();
+        f
+    };
+    let go = |f: &Fake| {
+        let mut c = order(plan(&[("c", app("c", 'c'))]), &[], &[]);
+        c.fresh = ["c".to_string()].into();
+        f.runner().carry(&c).unwrap();
+    };
+    cut_everywhere(&before, &go, &|f, at| {
+        let (runs, had) = {
+            let mut w = f.0.borrow_mut();
+            let now = w.disk.current.as_ref();
+            let runs = now.is_some_and(|p| p.apps.contains_key("c"));
+            let there = w.folders.get_mut(data);
+            (runs, there.map(|o| std::mem::replace(o, "used".into())))
+        };
+        go(f);
+        let both = [("a", app("a", 'a')), ("c", app("c", 'c'))];
+        holds_only(f, &plan(&both), at);
+        let w = f.0.borrow();
+        // Once it ran, what is in it is somebody's.
+        let used = w.folders[data] == "used";
+        assert_eq!(used, runs && had.is_some(), "{at}");
+        assert_eq!(w.folders["/d/apps/a/data"], "70:70", "{at}");
+    });
+}
+
+#[test]
 fn a_folder_a_person_chose_is_theirs_and_stays() {
     let f = Fake::new();
     let films = "/mnt/films/seen";

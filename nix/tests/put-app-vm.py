@@ -48,11 +48,18 @@ def there():
 
 
 def put():
-    return value("apps.put", {"app": "memos", "computer": ID, "values": {}})
+    """Taken at once, but in the seconds after it was deleted there: the computer's
+    last word still names it."""
+    def taken(_):
+        did = value("apps.put", {"app": "memos", "computer": ID, "values": {}})
+        assert did["ok"] or "runs on studio already" in did["reason"], did
+        return did["ok"]
+    retry(taken, timeout_seconds=30)
 
 
 def off(delete):
-    return value("apps.take_off", {"app": "memos", "delete": delete})
+    did = value("apps.take_off", {"app": "memos", "delete": delete})
+    assert did["ok"], did
 
 
 def row():
@@ -113,7 +120,7 @@ def choice():
     return next((c for c in all if c["id"] == ID), {"why": "not there yet", "reached": False})
 
 
-with subtest("nothing runs there before its owner lets it"):  # a computer says how it is once a minute
+with subtest("nothing runs there before its owner lets it"):
     retry(lambda _: "run apps" in (choice()["why"] or "").lower(), timeout_seconds=150)
     studio.succeed("daedalus-agent containers on")
     retry(lambda _: choice()["why"] is None and choice()["reached"], timeout_seconds=150)
