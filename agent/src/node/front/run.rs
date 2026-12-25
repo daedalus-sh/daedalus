@@ -143,6 +143,8 @@ pub struct Doors {
     here: Vec<Door>,
     network: BTreeMap<String, Door>,
     looks: u32,
+    /// The system did not let this agent have port 80, at the last look.
+    refused: bool,
     port: u16,
     asked: Option<Instant>,
 }
@@ -154,6 +156,7 @@ impl Doors {
             here: Vec::new(),
             network: BTreeMap::new(),
             looks: 0,
+            refused: false,
             port: PORT,
             asked: None,
         }
@@ -254,7 +257,10 @@ impl Doors {
                     self.here.insert(0, door);
                     return None;
                 }
-                Err(e) => tracing::debug!(error = %e, "front: port {} is not free", self.port),
+                Err(e) => {
+                    self.refused = e.kind() == ErrorKind::PermissionDenied;
+                    tracing::debug!(error = %e, "front: port {} is not free", self.port);
+                }
             }
         }
         self.looks = self.looks.wrapping_add(1);
@@ -262,6 +268,12 @@ impl Doors {
             let mut instead = INSTEAD;
             self.here
                 .extend(instead.find_map(|p| here(&self.front, p).ok()));
+        }
+        if let (true, Some(d)) = (self.refused, self.here.first()) {
+            return Some(format!(
+                "The Daedalus agent runs here without administrator rights and may not use port {}, so the addresses of your apps end in :{}.",
+                self.port, d.port
+            ));
         }
         let by = match crate::os::port_holder(self.port) {
             Some(who) => format!(" ({who})"),

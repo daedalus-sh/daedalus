@@ -9,7 +9,7 @@
 //! - `macos_tools`: the text of `launchctl`, `vm_stat`, `ps`, `df`,
 //!   `mount`, `diskutil`, `ioreg`, `powermetrics`, `netstat`, `pmset`, and
 //!   the plist helpers;
-//! - `macos_sockets`: the connections `sysctl` lists;
+//! - `macos_sockets`: one socket of a Mac's program, as libproc gives it;
 //! - `linux_sys`: Linux's `/proc`, `/sys` and `/etc` files and the XDG
 //!   desktop entries; `linux_tools`: `smartctl`, `systemctl`,
 //!   `nvidia-smi` and the package managers;

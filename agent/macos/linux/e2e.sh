@@ -31,7 +31,7 @@ started=()
 say() { printf '%s  %s\n' "$(date +%T)" "$*"; }
 fail() {
   echo "FAILED: $*" >&2
-  tail -20 "$work/agent.log" "$linux/own/helper.log" 2>/dev/null >&2 || true
+  tail -20 "$work/agent.log" "$linux/own/helper.log" >&2 2>/dev/null || true
   exit 1
 }
 clean() {

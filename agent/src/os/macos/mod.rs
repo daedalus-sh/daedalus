@@ -106,46 +106,76 @@ pub fn port_holder(port: u16) -> Option<String> {
 }
 
 /// Whose the program at `from` is, connected to `to` here; both ends are this
-/// computer's. None for a connection the system does not list, or not as this
-/// agent knows it.
+/// computer's. None for a connection no program holds, or one of a program this
+/// agent may not look into. The system's own list of connections
+/// (`net.inet.tcp.pcblist_n`) shows a program its own alone since macOS 27, so
+/// the programs are asked.
 pub fn caller(
     from: std::net::SocketAddr,
     to: std::net::SocketAddr,
 ) -> Option<crate::ipc::door::Peer> {
-    let name = c"net.inet.tcp.pcblist_n";
-    let mut size = 0;
-    // SAFETY: a name that ends in a zero, no buffer, and a size to write to.
-    let asked = unsafe {
-        libc::sysctlbyname(
-            name.as_ptr(),
-            std::ptr::null_mut(),
-            &mut size,
-            std::ptr::null_mut(),
-            0,
-        )
+    use std::sync::atomic::{AtomicU32, Ordering};
+    // A browser asks for many things in a row: who it was is looked at first.
+    static BEFORE: AtomicU32 = AtomicU32::new(0);
+    let before = BEFORE.load(Ordering::Relaxed);
+    let holds = |pid: &u32| *pid > 0 && holds(*pid, from, to);
+    let pid = Some(before)
+        .filter(holds)
+        .or_else(|| all_pids().into_iter().find(holds))?;
+    let uid = pidinfo::<libc::proc_bsdinfo>(pid, libc::PROC_PIDTBSDINFO)?.pbi_uid;
+    BEFORE.store(pid, Ordering::Relaxed);
+    // It is still that program's: its number was not given to another.
+    holds(&pid).then_some(crate::ipc::door::Peer::Uid(uid))
+}
+
+/// Whether `pid` has the socket at `from` that is connected to `to`.
+fn holds(pid: u32, from: std::net::SocketAddr, to: std::net::SocketAddr) -> bool {
+    use crate::telemetry::parse::macos_sockets::{ends, FLAVOR, SIZE};
+    let Ok(pid) = libc::c_int::try_from(pid) else {
+        return false;
     };
-    if asked != 0 {
-        return None;
+    let same =
+        |a: std::net::SocketAddr, b: std::net::SocketAddr| (a.ip(), a.port()) == (b.ip(), b.port());
+    open_files(pid).into_iter().any(|fd| {
+        let mut info = [0u8; SIZE];
+        // SAFETY: the buffer is SIZE long, and the call says how much it filled.
+        let n = unsafe {
+            libc::proc_pidfdinfo(
+                pid,
+                fd,
+                FLAVOR,
+                info.as_mut_ptr().cast(),
+                SIZE as libc::c_int,
+            )
+        };
+        n == SIZE as libc::c_int && ends(&info).is_some_and(|(a, b)| same(a, from) && same(b, to))
+    })
+}
+
+/// The numbers of a program's open sockets.
+fn open_files(pid: libc::c_int) -> Vec<libc::c_int> {
+    const ONE: usize = std::mem::size_of::<libc::proc_fdinfo>();
+    // SAFETY: no buffer asks for the size; the second call fills at most the
+    // buffer's and says how much it wrote.
+    unsafe {
+        let list = |to: *mut libc::c_void, size: libc::c_int| {
+            libc::proc_pidinfo(pid, libc::PROC_PIDLISTFDS, 0, to, size)
+        };
+        let Ok(size @ 1..) = usize::try_from(list(std::ptr::null_mut(), 0)) else {
+            return Vec::new();
+        };
+        // It may open more meanwhile.
+        let zero: libc::proc_fdinfo = std::mem::zeroed();
+        let mut all = vec![zero; size / ONE + 32];
+        let room = libc::c_int::try_from(all.len() * ONE).unwrap_or(0);
+        let got = usize::try_from(list(all.as_mut_ptr().cast(), room)).unwrap_or(0);
+        all.truncate(got / ONE);
+        let socket = |f: &libc::proc_fdinfo| f.proc_fdtype == libc::PROX_FDTYPE_SOCKET as u32;
+        all.iter()
+            .filter(|f| socket(f))
+            .map(|f| f.proc_fd)
+            .collect()
     }
-    // More may have connected since.
-    size += size / 4 + 4096;
-    let mut list = vec![0u8; size];
-    // SAFETY: the buffer is `size` long, and the call says how much it wrote.
-    let read = unsafe {
-        libc::sysctlbyname(
-            name.as_ptr(),
-            list.as_mut_ptr().cast(),
-            &mut size,
-            std::ptr::null_mut(),
-            0,
-        )
-    };
-    if read != 0 {
-        return None;
-    }
-    list.truncate(size);
-    crate::telemetry::parse::macos_sockets::tcp_uid(&list, from, to)
-        .map(crate::ipc::door::Peer::Uid)
 }
 
 // ── the local socket ──────────────────────────────────────────────────────
@@ -232,8 +262,8 @@ pub(super) fn pidinfo<T>(pid: u32, flavor: libc::c_int) -> Option<T> {
     }
 }
 
-/// Every process's parent, from libproc (no `ps`): pid → ppid.
-pub fn process_table() -> std::collections::HashMap<u32, u32> {
+/// Every process, from libproc (no `ps`).
+fn all_pids() -> Vec<u32> {
     // SAFETY: a null buffer asks for the count; the second call fills at
     // most the buffer's size and says how many it wrote.
     let pids = unsafe {
@@ -244,8 +274,14 @@ pub fn process_table() -> std::collections::HashMap<u32, u32> {
         pids.truncate(usize::try_from(got).unwrap_or(0));
         pids
     };
-    pids.into_iter()
-        .filter_map(|p| u32::try_from(p).ok().filter(|p| *p > 0))
+    let pids = pids.into_iter().filter_map(|p| u32::try_from(p).ok());
+    pids.filter(|p| *p > 0).collect()
+}
+
+/// Every process's parent: pid → ppid.
+pub fn process_table() -> std::collections::HashMap<u32, u32> {
+    all_pids()
+        .into_iter()
         .filter_map(|p| {
             pidinfo::<libc::proc_bsdinfo>(p, libc::PROC_PIDTBSDINFO).map(|i| (p, i.pbi_ppid))
         })

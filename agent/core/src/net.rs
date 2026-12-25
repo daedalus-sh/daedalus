@@ -47,6 +47,15 @@ impl From<TcpStream> for Sock {
     }
 }
 
+/// Ends a socket. macOS refuses to end both ways once the other side has ended
+/// its own, and ends neither: then ours is what is left to end.
+fn cut(how: Shutdown, end: impl Fn(Shutdown) -> io::Result<()>) -> io::Result<()> {
+    match end(how) {
+        Err(_) if how == Shutdown::Both => end(Shutdown::Write),
+        ended => ended,
+    }
+}
+
 impl Sock {
     pub fn set_read_timeout(&self, d: Option<Duration>) -> io::Result<()> {
         match self {
@@ -104,13 +113,13 @@ impl Sock {
 
     pub fn shutdown(&self, how: Shutdown) -> io::Result<()> {
         match self {
-            Sock::Tcp(s) => s.shutdown(how),
+            Sock::Tcp(s) => cut(how, |how| s.shutdown(how)),
             #[cfg(any(target_os = "macos", target_os = "linux", target_os = "ios"))]
             Sock::Tunnel(s) => s.shutdown(how),
             #[cfg(feature = "line")]
             Sock::Line(s) => s.shutdown(how),
             #[cfg(target_os = "macos")]
-            Sock::Unix(s) => s.shutdown(how),
+            Sock::Unix(s) => cut(how, |how| s.shutdown(how)),
             Sock::Tls(s) => s.shutdown(how),
         }
     }

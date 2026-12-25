@@ -49,7 +49,7 @@ pub fn app(name: &'static str) -> TestApp {
             let end = sock.try_clone().unwrap();
             std::thread::spawn(move || {
                 page(name, sock, &saw, &left);
-                let _ = end.shutdown(Shutdown::Both);
+                let _ = Sock::Tcp(end).shutdown(Shutdown::Both);
             });
         }
     });

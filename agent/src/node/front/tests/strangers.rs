@@ -62,6 +62,36 @@ fn another_account_of_this_computer_is_refused() {
     unasked(&photos);
 }
 
+/// The same, asked of a Mac itself: another program of this user knocks. No
+/// other user's can be had without an administrator.
+#[cfg(target_os = "macos")]
+#[test]
+fn this_mac_says_whose_a_connection_is() {
+    let me = crate::os::own_uid().unwrap();
+    for ip in ["127.0.0.1", "::1"] {
+        let door = std::net::TcpListener::bind((ip, 0)).unwrap();
+        let at = door.local_addr().unwrap();
+        let mut nc = std::process::Command::new("/usr/bin/nc");
+        nc.args([ip, &at.port().to_string()]);
+        nc.stdin(std::process::Stdio::piped());
+        let mut nc = nc.spawn().unwrap();
+        let (sock, from) = door.accept().unwrap();
+        let to = sock.local_addr().unwrap();
+        // The second is the one it remembers.
+        for _ in 0..2 {
+            let begun = Instant::now();
+            assert_eq!(crate::os::caller(from, to), Some(Peer::Uid(me)));
+            println!("{ip}: known after {:?}", begun.elapsed());
+        }
+        // One that nobody has, and one that is over.
+        let nobody = (from.ip(), 1).into();
+        assert_eq!(crate::os::caller(nobody, to), None);
+        nc.kill().unwrap();
+        nc.wait().unwrap();
+        assert_eq!(crate::os::caller(from, to), None);
+    }
+}
+
 /// The same, asked of the system itself: a process of another user knocks.
 #[cfg(target_os = "linux")]
 #[test]

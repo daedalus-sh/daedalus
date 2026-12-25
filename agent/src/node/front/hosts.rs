@@ -46,6 +46,9 @@ fn with(text: &str, names: &[String]) -> String {
 #[cfg(target_os = "macos")]
 pub fn say(names: &[String]) {
     use crate::util::{write_atomic, Access};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    // Asked every second, and told once.
+    static TOLD: AtomicBool = AtomicBool::new(false);
     let file = std::path::Path::new("/etc/hosts");
     let Ok(text) = std::fs::read_to_string(file) else {
         return;
@@ -53,7 +56,9 @@ pub fn say(names: &[String]) {
     let wanted = with(&text, names);
     if wanted != text && (text.contains(FROM) || !names.is_empty()) {
         if let Err(e) = write_atomic(file, wanted.as_bytes(), Access::Mode(0o644)) {
-            tracing::warn!(error = %e, "front: the names were not written to /etc/hosts");
+            if !TOLD.swap(true, Ordering::Relaxed) {
+                tracing::warn!(error = %e, "front: the names were not written to /etc/hosts");
+            }
         }
     }
 }
