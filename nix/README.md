@@ -65,6 +65,7 @@ See the [template](../example-host/site/vault/modules/README.md) for platform fi
 | `registry` | zot, the box's own OCI registry: builds push, deploys pull. | `env.sops`, `retireRepositories`, `fleet.images.zot` |
 | `grocy` | Household ERP: groceries, chores, recipes. | `authGroups`, `exposeRemotely`, `fleet.images.grocy` |
 | `intel-gpu-exporter` | Prometheus exporter for an Intel iGPU. | `fleet.images.intel-gpu-exporter` |
+| `meeting` | Where two computers join by a short code, and the relay between two that cannot reach each other. | `homes` (whose computers it serves; none by default), `exposeRemotely` |
 | `metube` | yt-dlp web UI. | `authGroups`, `fleet.images.metube` |
 | `myspeed` | Internet speed tracker. | `authGroups`, `fleet.images.myspeed` |
 | `stirling-pdf` | A PDF toolbox — the first leaf, and the template for one. | `authGroups`, `fleet.images.stirling-pdf` |

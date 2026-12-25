@@ -185,6 +185,8 @@
         };
         daedalus-agent = pkgs.callPackage ./nix/pkgs/daedalus-agent.nix { };
         daedalus-plan = pkgs.callPackage ./nix/pkgs/daedalus-plan.nix { };
+        # The meeting server and relay (modules/meeting).
+        meet = pkgs.callPackage ./nix/pkgs/meet.nix { };
         session-host = pkgs.callPackage ./nix/pkgs/session-host.nix { };
         # `nix run github:daedalus-sh/daedalus#init`, on a fresh NixOS.
         init = pkgs.callPackage ./nix/pkgs/daedalus-init.nix { };

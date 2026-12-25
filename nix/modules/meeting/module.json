@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "id": "meeting",
+  "kind": "infrastructure",
+  "name": "Meeting server",
+  "icon": "assets/meeting.svg",
+  "needs": {
+    "ingress": {"role": "ingress", "version": 1, "missing": "block", "reason": "Computers reach it over https, through the proxy."}
+  }
+}
