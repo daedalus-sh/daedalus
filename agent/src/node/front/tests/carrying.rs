@@ -85,6 +85,48 @@ fn a_large_upload_passes_and_is_never_held() {
     assert!(most < before + 200, "{before} MB, then {most} MB");
 }
 
+/// An app that goes in the middle of an upload, while everything on the way
+/// is full: each visitor hears of it, and none waits for a word that the
+/// system never sends.
+#[test]
+fn an_upload_whose_app_goes_ends_at_once() {
+    const VISITORS: usize = 24;
+    let door = TcpListener::bind("127.0.0.1:0").unwrap();
+    let app = App {
+        id: "photos".into(),
+        name: "Photos".into(),
+        who: Who::Devices,
+        network: false,
+        at: door.local_addr().unwrap().to_string(),
+        not: None,
+    };
+    let f = front(Some(ME), vec![app]);
+    let (_doors, port) = listening(&f);
+    let full = Duration::from_secs(1);
+    let all: Vec<_> = (0..VISITORS)
+        .map(|_| {
+            std::thread::spawn(move || {
+                let mut to = TcpStream::connect(("127.0.0.1", port)).unwrap();
+                to.set_write_timeout(Some(Duration::from_secs(10))).unwrap();
+                let size = 1u64 << 40;
+                let head = format!("Host: photos.localhost:{port}\r\nContent-Length: {size}");
+                write!(to, "POST /upload HTTP/1.1\r\n{head}\r\n\r\n").unwrap();
+                let (part, started) = (vec![7; 1 << 20], Instant::now());
+                while to.write_all(&part).is_ok() {}
+                started.elapsed()
+            })
+        })
+        .collect();
+    // It takes them all, reads nothing, and is gone.
+    let open: Vec<_> = (0..VISITORS).map(|_| door.accept().unwrap()).collect();
+    std::thread::sleep(full);
+    drop((open, door));
+    for one in all {
+        let took = one.join().unwrap();
+        assert!(took < full + Duration::from_secs(5), "{took:?}");
+    }
+}
+
 #[test]
 fn an_upload_in_parts_passes_and_half_of_one_is_not_whole() {
     let (app, _f, _doors, port) = one("photos");

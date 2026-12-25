@@ -107,9 +107,11 @@ impl Reader {
         }
     }
 
-    /// Reads what comes and forgets it, until the other side is gone.
+    /// Reads what comes and forgets it, until the other side is gone or the
+    /// visit is over.
     pub fn drain(&mut self) {
-        while self.next().is_ok_and(|part| !part.is_empty()) {
+        let over = |s: &Self| s.beat.as_ref().is_some_and(Beat::over);
+        while !over(self) && self.next().is_ok_and(|part| !part.is_empty()) {
             self.at = self.part.len();
         }
     }

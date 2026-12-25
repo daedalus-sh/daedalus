@@ -4,6 +4,7 @@
 
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::Shutdown;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -21,19 +22,32 @@ const CHANGE: Duration = Duration::from_secs(30);
 /// How long the last words have to arrive before the connection is cut.
 const LAST: Duration = Duration::from_secs(1);
 
-/// When something last passed, for the two directions together.
+/// When something last passed, for the two directions together, and whether
+/// the visit is over.
 #[derive(Clone)]
-pub struct Beat(Arc<Mutex<Instant>>);
+pub struct Beat(Arc<(Mutex<Instant>, AtomicBool)>);
 
 impl Beat {
     pub fn new() -> Self {
-        Self(Arc::new(Mutex::new(Instant::now())))
+        Self(Arc::new((
+            Mutex::new(Instant::now()),
+            AtomicBool::new(false),
+        )))
     }
     pub fn now(&self) {
-        *self.0.lock_ok() = Instant::now();
+        *self.0 .0.lock_ok() = Instant::now();
     }
     pub fn still(&self) -> bool {
-        self.0.lock_ok().elapsed() < IDLE
+        !self.over() && self.0 .0.lock_ok().elapsed() < IDLE
+    }
+    /// Nothing more is read. What a visitor still sends has to stay unread:
+    /// that is what makes the system cut a full connection. Emptied after its
+    /// end, it leaves the visitor waiting for a minute or more.
+    pub fn end(&self) {
+        self.0 .1.store(true, Ordering::Release);
+    }
+    pub fn over(&self) -> bool {
+        self.0 .1.load(Ordering::Acquire)
     }
 }
 
@@ -237,6 +251,7 @@ pub fn carry(
         let _ = back.shutdown(Shutdown::Write);
         let _ = ended.recv_timeout(LAST);
     }
+    beat.end();
     let _ = cut.shutdown(Shutdown::Both);
     if !said {
         // The visitor is still there for our page.
