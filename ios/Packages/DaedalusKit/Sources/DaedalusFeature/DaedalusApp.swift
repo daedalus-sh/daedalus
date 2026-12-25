@@ -57,9 +57,9 @@ struct AppRoot: View {
                     }
             } else {
                 ContentUnavailableView {
-                    Label("Pair this device again", systemImage: "qrcode")
+                    Label("Pair again", systemImage: "qrcode")
                 } description: {
-                    Text("It was added before a server asked its owner to approve each device. Add it again with a new code.")
+                    Text("It was added before a home asked its owner to approve each one. Add it again with a new code.")
                 } actions: {
                     Button("Pair again") { Task { await box.unpair() } }
                         .buttonStyle(.borderedProminent)
@@ -71,7 +71,7 @@ struct AppRoot: View {
         .tint(DS.brand)
         // A link can come from anywhere, so the server it names is confirmed; a scan is its own confirmation.
         .onOpenURL { offered = PairLink(string: $0.absoluteString) }
-        .confirmationDialog("Pair with \(offered?.host ?? "this server")?",
+        .confirmationDialog("Pair with \(offered?.host ?? "this home")?",
                             isPresented: Binding(get: { offered != nil }, set: { if !$0 { offered = nil } }),
                             titleVisibility: .visible) {
             Button("Pair with \(offered?.host ?? "it")") {
@@ -82,13 +82,13 @@ struct AppRoot: View {
                 }
             }
         } message: {
-            Text(box.pairing.map { "This device forgets \($0.boxName)." } ?? "Only if you asked for this code on your own server.")
+            Text(box.pairing.map { "This app forgets \($0.boxName)." } ?? "Only if you asked for this code at your own home.")
         }
-        .alert("Unpair this device?", isPresented: $box.askingToUnpair) {
+        .alert("Unpair this app?", isPresented: $box.askingToUnpair) {
             Button("Unpair", role: .destructive) { Task { await box.unpair() } }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("It forgets \(box.pairing?.boxName ?? "the server") and everything it kept from it. To use it again, scan a new code.")
+            Text("It forgets \(box.pairing?.boxName ?? "your home") and everything it kept from it. To use it again, scan a new code.")
         }
         // From the first value on: an app iOS started in the background may meet its scene late.
         .onChange(of: scenePhase, initial: true) { _, phase in
@@ -113,7 +113,7 @@ private struct PageScreen: View {
             ContentUnavailableView {
                 Label("Daedalus keeps stopping", systemImage: "exclamationmark.triangle")
             } description: {
-                Text("This device may be short of memory. Nothing is lost.")
+                Text("It may be short of memory. Nothing is lost.")
             } actions: {
                 Button("Try again") { shell.tryAgain() }
                     .buttonStyle(.borderedProminent)

@@ -134,7 +134,7 @@ nonisolated enum PageDoor {
     }
 
     private static func request(_ path: String, app: URL, token: String) throws -> URLRequest {
-        guard let url = boxURL(path, app: app) else { throw Refusal("The server has no address.") }
+        guard let url = boxURL(path, app: app) else { throw Refusal("Your home has no address.") }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: patience)
         request.httpShouldHandleCookies = false
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
@@ -145,7 +145,7 @@ nonisolated enum PageDoor {
 
     /// The box's answer for the page: its status, and its text when that is JSON.
     static func body(_ response: HTTPURLResponse, data: Data) throws -> String? {
-        guard data.count <= answerLimit else { throw Refusal("The server's answer is too long.") }
+        guard data.count <= answerLimit else { throw Refusal("Your home's answer is too long.") }
         guard response.mimeType?.lowercased() == "application/json" else { return nil }
         return String(data: data, encoding: .utf8)
     }

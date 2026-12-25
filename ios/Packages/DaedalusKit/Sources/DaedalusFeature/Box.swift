@@ -118,13 +118,13 @@ final class Box: PageBox {
         }
         guard let done = step.done else {
             throw BoxError.server(step.declined == true
-                ? "The owner declined this device." : "The server did not finish. Show a new code and scan it.")
+                ? "The owner declined it." : "Your home did not finish. Show a new code and scan it.")
         }
         let profile = Pairing(app: app, boxName: link.host, nodeID: done.identity.nodeID, token: done.token,
                               wireguard: done.wireguard, controller: .init(pin: done.pin, address: done.address),
                               site: done.site)
         guard Keychain.save(done.identity, account: Keychain.device), Keychain.save(profile, account: Keychain.pairing)
-        else { throw BoxError.server("This device joined but could not save its keys. Remove it on the server, then add it again.") }
+        else { throw BoxError.server("It joined but could not save its keys. Remove it at your home, then add it again.") }
         await close()
         await Keeper.shared.drop()
         pairing = profile
@@ -149,10 +149,10 @@ final class Box: PageBox {
             } catch let error as URLError {
                 if error.code == .cancelled { throw CancellationError() }
                 guard waiting else {
-                    throw BoxError.unreachable("\(Self.reason(error, through: "")) Connect this device to your home Wi-Fi or to its VPN, then scan again. If the code was used, show a new one.")
+                    throw BoxError.unreachable("\(Self.reason(error, through: "")) Connect to your home Wi-Fi or to its VPN, then scan again. If the code was used, show a new one.")
                 }
             }
-            guard Date.now < deadline else { throw BoxError.unreachable("The server stopped answering. Show a new code and scan it.") }
+            guard Date.now < deadline else { throw BoxError.unreachable("Your home stopped answering. Show a new code and scan it.") }
             try await Task.sleep(for: .seconds(2))
         }
     }
@@ -186,12 +186,12 @@ final class Box: PageBox {
             confirm = !(await NodeCore.leave())
         }
         guard Keychain.delete(account: Keychain.pairing) else {
-            unreachable = "Could not forget this pairing in Keychain. Unlock this device and try again."
+            unreachable = "Could not forget this pairing in Keychain. Unlock the screen and try again."
             await close()
             return
         }
         if confirm {
-            pairError = "This device was forgotten here, but the server did not confirm it. Remove it there too, in its list of devices."
+            pairError = "Your home was forgotten here, but your home did not confirm it. Remove it there too, under Computers."
         }
         pairing = nil
         removed = false
@@ -418,7 +418,7 @@ final class Box: PageBox {
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse else {
-                throw BoxError.server("The server did not answer over HTTP.")
+                throw BoxError.server("Your home did not answer over HTTP.")
             }
             return (data, http)
         } catch let error as URLError {
@@ -430,12 +430,12 @@ final class Box: PageBox {
     private static func reason(_ error: URLError, through: String = " through the tunnel") -> String {
         switch error.code {
         case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
-            "This device is offline."
+            "You are offline."
         case .timedOut, .cannotConnectToHost, .cannotFindHost, .dnsLookupFailed:
-            "The server did not answer\(through)."
+            "Your home did not answer\(through)."
         case .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateHasUnknownRoot,
              .secureConnectionFailed:
-            "The server's certificate was not accepted."
+            "Your home's certificate was not accepted."
         default:
             error.localizedDescription
         }

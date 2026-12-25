@@ -43,11 +43,11 @@ nonisolated enum Joining {
     static func refusal(_ request: URLRequest) -> String {
         switch request.url?.lastPathComponent {
         case "ask", "claim":
-            "This code was already used, or it ran out. Show a new one on your server and scan it."
+            "This code was already used, or it ran out. Show a new one at your home and scan it."
         case "pickup":
-            "The code ran out before it was approved. Show a new one on your server and scan it."
+            "The code ran out before it was approved. Show a new one at your home and scan it."
         default:
-            "The server did not let this device in. If it is in the server's list, remove it, then add it again."
+            "Your home did not let it in. If it is listed there, remove it, then add it again."
         }
     }
 }

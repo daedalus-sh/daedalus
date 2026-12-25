@@ -34,9 +34,9 @@ nonisolated enum BoxError: Error, Equatable, LocalizedError, Sendable {
     var errorDescription: String? {
         switch self {
         case .refused(let why), .server(let why), .unreachable(let why): why
-        case .away: "The server did not answer."
+        case .away: "Your home did not answer."
         case .closed: "The app is closed."
-        case .notPaired: "This device is not paired with a server."
+        case .notPaired: "This app is not paired with a home."
         }
     }
 }

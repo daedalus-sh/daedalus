@@ -24,9 +24,9 @@ struct PairView: View {
                 .frame(width: 88, height: 88)
                 .accessibilityHidden(true)
             VStack(spacing: 10) {
-                Text("Pair with your server")
+                Text("Pair with your home")
                     .font(.largeTitle.bold())
-                Text("In Daedalus on another device, add a device. Then scan the code it shows.")
+                Text("In Daedalus on another phone or computer, open Computers, then Add. Then scan the code it shows.")
                     .font(.body)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -71,7 +71,7 @@ struct PairView: View {
                 }
                 .disabled(box.isPairing)
             }
-            Text("After pairing, the app reaches your server from any network, with no VPN to turn on.")
+            Text("After pairing, the app reaches your home from any network, with no VPN to turn on.")
                 .font(.footnote)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
@@ -99,7 +99,7 @@ struct PairView: View {
 struct QRScannerView: View {
     let onFound: (PairLink) -> Void
     let onCancel: () -> Void
-    @State private var message = "Point the camera at the code on your server."
+    @State private var message = "Point the camera at the code at your home."
     /// Camera access, asked for on appear: the scanner reports itself unavailable until it is granted.
     @State private var cameraAllowed: Bool?
 
@@ -115,12 +115,12 @@ struct QRScannerView: View {
                     if let link = PairLink(string: payload) {
                         onFound(link)
                     } else {
-                        message = "That isn't a Daedalus pairing code. Add this device on your server."
+                        message = "That isn't a Daedalus pairing code. Add this one at your home."
                     }
                 }
                 .ignoresSafeArea()
             } else {
-                unavailable("This device can't scan here. Scan the code with the Camera app instead.")
+                unavailable("There is no scanner here. Scan the code with the Camera app instead.")
             }
             VStack(spacing: 12) {
                 Text(message)
@@ -208,7 +208,7 @@ private struct ApprovalView: View {
                 ProgressView()
                 Text("Waiting for approval").font(.headline)
             }
-            Text("Your server shows the same digits. Check that they match, then approve there with your password.")
+            Text("Your home shows the same digits. Check that they match, then approve there with your password.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Spacer()
