@@ -66,7 +66,7 @@ pub(crate) struct Made {
     count: u32,
 }
 impl Made {
-    pub(crate) fn new(&self) -> New<'_> {
+    pub(crate) fn row(&self) -> New<'_> {
         New {
             id: &self.id,
             key: &self.key,
@@ -247,7 +247,7 @@ impl People {
         let token = Token::mint();
         let done = self.access(true, |s| {
             let digest = token.digest();
-            s.setup_first_owner_with_passkey(&code, username, &made.new(), &digest, now, TIMING)
+            s.setup_first_owner_with_passkey(&code, username, &made.row(), &digest, now, TIMING)
         })?;
         Ok(set_up(done, token, now))
     }
@@ -319,7 +319,7 @@ impl People {
         let Some(made) = self.passkeys.made(answer, page, now) else {
             return Ok(Err(Refusal::Passkey));
         };
-        let added = self.access(true, |s| s.passkey_add(&actor.person, &made.new(), now))?;
+        let added = self.access(true, |s| s.passkey_add(&actor.person, &made.row(), now))?;
         Ok(added.then_some(()).ok_or(Refusal::Passkey))
     }
 
