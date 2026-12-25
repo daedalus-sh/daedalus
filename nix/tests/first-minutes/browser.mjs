@@ -114,12 +114,11 @@ const STEPS = {
     const page = await open(HOME)
     await page.getByRole('button', { name: /Show a (new )?code/ }).click()
     // Asked for until it is there: the page says "Making a code" first.
-    const shown = await page.waitForFunction(() =>
-      fetch('/access/api/meeting')
-        .then((r) => r.json())
-        .then((said) => said.now?.link),
-    )
-    writeFileSync(file, await shown.jsonValue())
+    const link = () =>
+      page.evaluate(async () => (await (await fetch('/access/api/meeting')).json()).now?.link)
+    let shown
+    while (!(shown = await link())) await page.waitForTimeout(200)
+    writeFileSync(file, shown)
     await page.getByRole('button', { name: 'It is mine' }).click()
     await page.getByText(/has joined|may join/).waitFor()
     await page.keep()
