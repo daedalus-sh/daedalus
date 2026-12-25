@@ -34,7 +34,7 @@ def door():
     try:
         return link(desk.wait_until_succeeds(ana(f"{AGENT} home"), timeout=60))
     except Exception:
-        print("LOG", desk.succeed(f"tail -n 60 /var/lib/{AGENT}/logs/*.log; ls -laR {HOME_FILES}; ss -Hltnp"))
+        print("LOG", desk.execute(f"tail -n 60 /var/lib/{AGENT}/logs/agent.log*; ls -laR {HOME_FILES}; ss -Hltnp")[1])
         raise
 
 

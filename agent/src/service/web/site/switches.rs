@@ -718,7 +718,8 @@ pub(in crate::service::web) async fn first_apps(
     ids: &[&str],
 ) -> Result<FirstApps, OpError> {
     let r = read(ctx).await?;
-    let others = !r.edit.changes.is_empty();
+    // The switches are looked at one by one below: a pick is one of them.
+    let others = r.edit.changes.iter().any(|f| *f != "modules.enabled");
     Ok(stand(r.all(), &r.moved.0, others, ids))
 }
 fn stand(all: Vec<Switch>, modules: &Value, others: bool, ids: &[&str]) -> FirstApps {
