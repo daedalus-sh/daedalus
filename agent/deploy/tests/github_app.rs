@@ -605,3 +605,47 @@ fn a_superseded_holder_stops() {
         .holds_lock(gh::FINISH_LOCK, "later")
         .unwrap());
 }
+
+/// The settings screen's trusted accounts, and one account GitHub knows.
+struct Trusting {
+    list: Vec<TrustedAccount>,
+    github: Value,
+}
+impl gh::TrustHost for Trusting {
+    fn other_installations(&mut self) -> Done<Vec<Installation>> {
+        Ok(Vec::new())
+    }
+    fn desired(&mut self) -> Done<(Vec<TrustedAccount>, Option<gh::SiteGithubApp>)> {
+        Ok((self.list.clone(), None))
+    }
+    fn save_trusted(&mut self, list: &[TrustedAccount]) -> Done<()> {
+        self.list = list.to_vec();
+        Ok(())
+    }
+    fn user(&mut self, _: &str) -> Done<(u16, Option<Value>)> {
+        Ok((200, Some(self.github.clone())))
+    }
+}
+
+#[test]
+fn an_account_added_by_name_is_told_apart_by_its_number() {
+    let held = TrustedAccount {
+        login: "old-name".into(),
+        id: 13,
+    };
+    let mut h = Trusting {
+        list: vec![held.clone()],
+        github: json!({"login": "New-Name", "id": 13}),
+    };
+    // Trusted before it was renamed: the same account.
+    assert_eq!(
+        gh::trust_account(&mut h, "new-name").unwrap(),
+        Err("New-Name is trusted already".into())
+    );
+    assert_eq!(h.list, [held]);
+    // The old name in other hands is another account, trusted only once a
+    // person adds it.
+    h.github = json!({"login": "old-name", "id": 14});
+    gh::trust_account(&mut h, "old-name").unwrap().unwrap();
+    assert_eq!(h.list.iter().map(|a| a.id).collect::<Vec<_>>(), [13, 14]);
+}

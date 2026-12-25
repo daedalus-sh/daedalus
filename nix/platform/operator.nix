@@ -158,11 +158,11 @@ in
             # GitHub's login charset: it reaches the minter's journal lines.
             login = lib.mkOption {
               type = lib.types.strMatching "[A-Za-z0-9-]+";
-              description = "The account's login, for the page and the journal.";
+              description = "The last name known for the account, for people. It is shown until GitHub says the current one, and decides nothing.";
             };
             id = lib.mkOption {
               type = lib.types.ints.positive;
-              description = "The account's numeric id — what the minter matches, because a login can be renamed.";
+              description = "The account's numeric id — what decides, because a login can be renamed and then taken by somebody else.";
             };
           };
         }
