@@ -94,7 +94,7 @@ async fn controller() -> Load {
     Ok(o(vec![
         ("reachable", b(true)),
         ("version", at("version")),
-        ("mode", at("mode")),
+        ("holds", at("holds")),
         ("api", at("api")),
         ("uptimeSecs", at("uptime_secs")),
         ("telemetry", at("telemetry")),
@@ -305,4 +305,40 @@ fn backups(facts: &J) -> J {
         ),
         ("totalReplicatedBytes", n(total)),
     ])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::service::web::machines::{Fake, FAKE};
+
+    /// The board reads the agent's answer by name, so a field that leaves
+    /// `SystemInfo` would reach the page as a null it cannot draw.
+    #[tokio::test]
+    async fn every_word_the_board_reads_is_one_the_agent_says() {
+        let fake = Fake {
+            store: std::path::PathBuf::new(),
+            vendor: Box::new(|_| unreachable!()),
+            answer: Box::new(|q| match q {
+                ApiRequest::SystemInfo => Ok(serde_json::value::to_raw_value(
+                    &crate::api::wire::tests::system_info(),
+                )
+                .unwrap()),
+                _ => Ok(serde_json::value::to_raw_value(&()).unwrap()),
+            }),
+        };
+        let Ok(board) = FAKE.scope(fake, controller()).await else {
+            panic!("no board")
+        };
+        for k in [
+            "version",
+            "holds",
+            "api",
+            "uptimeSecs",
+            "telemetry",
+            "capabilities",
+        ] {
+            assert!(!matches!(field(&board, k), None | Some(J::Null)), "{k}");
+        }
+    }
 }

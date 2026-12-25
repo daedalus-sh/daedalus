@@ -1,3 +1,5 @@
+import type { Job } from '../../../host/controller/generated/Job'
+
 /**
  * The box's controller as it answers over its socket — the agent the app
  * will reach every machine through (PLAN, feature 13). Claude is the
@@ -9,7 +11,8 @@ export type ControllerData =
   | {
       reachable: true
       version: string
-      mode: string
+      /** The jobs this computer does for the home. */
+      holds: Job[]
       api: number
       uptimeSecs: number
       telemetry: string

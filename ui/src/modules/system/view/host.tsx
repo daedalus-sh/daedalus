@@ -8,6 +8,7 @@ import { useBroke } from '../../../components/server/reads'
 import { RunsLine } from '../../../components/server/running'
 import { MONO } from '../../../components/tokens'
 import { BarList, Chip, Facts, Section } from '../../../components/viz'
+import type { Job } from '../../../host/controller/generated/Job'
 import { called } from '../../../lib/called'
 import { bytes, DASH, duration, num, pct } from '../../../lib/format'
 import type { Tone } from '../../../lib/tone'
@@ -233,7 +234,7 @@ function Daedalus({ c }: { c: Host['controller'] }) {
                     : 'Does not answer',
           },
           { k: 'What it reports', v: word(c.telemetry) },
-          { k: 'It keeps', v: c.mode === 'controller' ? 'Your home' : word(c.mode) },
+          { k: 'It keeps', v: keeps(c.holds) },
           { k: 'API', v: String(c.api) },
         ]}
       />
@@ -252,3 +253,16 @@ function Daedalus({ c }: { c: Host['controller'] }) {
   )
 }
 const word = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+const JOB: Record<Job, string> = {
+  settings: 'the settings',
+  'sign-in': 'sign-in',
+  database: 'the database',
+  door: 'the way in',
+  builds: 'the builds',
+  unknown: 'something newer than this page',
+}
+
+/** The jobs this computer does for the home, in words. */
+const keeps = (jobs: Job[]) =>
+  word(new Intl.ListFormat('en').format(jobs.map((j) => JOB[j])) || 'nothing')

@@ -1319,7 +1319,7 @@ pub struct Queued {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::ipc::rpc::{ApiError, ErrorCode, Incoming, Response};
     use serde_json::{json, Value};
