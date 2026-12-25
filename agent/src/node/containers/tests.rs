@@ -1929,7 +1929,7 @@ fn a_part_that_keeps_crashing_rests_between_tries_and_is_said() {
     f.0.borrow_mut().later = 2000;
     // One podman does not start itself is counted by the starts here.
     let stop = || f.0.borrow_mut().boxes.get_mut(web).unwrap().running = false;
-    for _ in 0..4 {
+    for _ in 0..5 {
         stop();
         r.keep().unwrap();
     }
