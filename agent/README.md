@@ -723,8 +723,12 @@ what it was tried on.
   `daedalus-agent allow on apps` (`containers on` is the same switch). Nothing on the link can turn it on, and
   another controller, a log-out or a revocation turns it off. Off removes
   everything it made but the apps' folders and secrets.
-- **Podman is not installed for you.** `problem` in the status document's
-  `containers` says what is missing, with the command that installs it.
+- **Podman is not installed for you.** *Run apps* says what is missing, with
+  the command that installs it.
+- **Added only where there is room.** Before anything is pulled, a new or
+  changed app is held against the memory it says it needs (its parts'
+  `memoryMb`) and the disk its images take, which their registry says. The
+  disk is asked again before it starts.
 - **Refused before anything is pulled**, by field: what a plan asks that this
   cannot do (a header that says who signed in, an isolated address, a
   database, mail, another app to wait for), a person's folder nobody has
@@ -753,9 +757,8 @@ what it was tried on.
 - **Ports open on 127.0.0.1 alone**, from 20000.
 - **On a Mac** podman is in one small Linux the agent brings, updates and removes
   by itself ([macos/linux/README.md](macos/linux/README.md)); all of the above
-  holds there. Apple silicon and macOS 26; a Mac that cannot says so before
-  anything starts. Until the first run is made for people (10.5) no screen
-  offers it: `containers on` does.
+  holds there. Apple silicon and macOS 26. Until the first run is made for
+  people (10.5) no screen offers it: `containers on` does.
 - `containers remove` (Mac) removes what the apps kept too.
 - The link does not carry a plan yet: root gives one with `containers check`
   and `containers apply`.
@@ -922,6 +925,20 @@ controller key rotation is no entry: the key in force signs it.
 **Another server, a log-out and a revocation empty the list.** A rotated key
 keeps it. A machine joined before the list was needed (0.46 and earlier) keeps
 what it did: its first start writes every name down (`src/node/permit.rs`).
+
+### What a computer needs
+
+`src/node/checks/` looks before anything is downloaded or changed: the chip, the
+system, the memory and the disk, for apps, models and Claude apart. `needs.rs`
+holds every number with where it is from. One that fails keeps its own switch
+off and says what to do; the rest works. What cannot be read counts as failed.
+`os::here` is the one reader for each system: it only reads.
+
+The same words are under the switch (`allow.switches[].checks` in the status
+document), in `daedalus-agent allow` and `status`, and in the refusal of a plan.
+Another thing to look at is one more `Check`, with an ID of its own.
+
+### How it is masked and told
 
 A policy is masked before anything reads it, so a refused feature reads as off;
 a command is answered with the error code `refused` and words that say who can
