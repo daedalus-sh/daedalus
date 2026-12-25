@@ -107,6 +107,8 @@ fn the_app_reads_the_first_site_and_would_write_it_the_same() {
     let doc: Value = serde_json::from_slice(site).unwrap();
     assert!(render::decodes(&doc));
     assert_eq!(render::site(&doc).unwrap(), site);
+    // An Apply writes no other form of the apps.
+    assert!(files["site/apps.json"].starts_with(render::registry::MANAGED));
     // Nothing was made up.
     assert_eq!(doc["identity"]["baseDomain"], daedalus_init::HOME);
     for empty in [

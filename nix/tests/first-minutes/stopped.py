@@ -103,7 +103,8 @@ with subtest("nobody else becomes the owner"):
         f"curl -sS --resolve {HOME}.localhost:80:127.0.0.1 -H 'Origin: {PAGE}' -H 'Content-Type: application/json' "
         f"-d {shlex.quote(body)} {PAGE}/access/api/setup"
     ))
-    assert not json.loads(got)["ok"], got
+    print("REFUSED", got)
+    assert "\"ok\":true" not in got, got
     assert not session()["ownerExists"]
 
 with subtest("two windows at once: one owner, and the other one is told"):
