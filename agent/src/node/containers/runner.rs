@@ -794,10 +794,8 @@ impl<M: Machine> Containers<M> {
                 if was.is_some_and(|c| !c.ours) {
                     return Err(format!("the container {} was not made here", r.name));
                 }
-                if was.is_some_and(|c| c.revision == r.revision) {
-                    if was.is_some_and(|c| c.running) {
-                        continue;
-                    }
+                if was.is_some_and(|c| c.revision == r.revision && c.running) {
+                    continue;
                 }
                 todo.push((id.clone(), name, r));
             }
