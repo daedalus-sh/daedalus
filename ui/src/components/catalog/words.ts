@@ -13,6 +13,7 @@ export function needWords(n: CatalogNeed): string {
 const LINES: Record<string, string> = {
   tv: 'Jellyfin and what fills it',
   myspeed: 'Measures your internet',
+  meeting: 'Where two of your computers find each other by a code',
   shotter: 'Takes pictures of pages',
   yazio: 'What you ate',
   hevy: 'Your workouts',

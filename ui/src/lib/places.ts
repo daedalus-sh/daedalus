@@ -206,6 +206,7 @@ export const HERE: Place = {
       'settings:network',
       'network/intercept',
       'network/speed',
+      'network/meeting',
     ]),
     item('storage', 'Storage', HardDrive, 'space data', [
       'system/pools',
@@ -395,6 +396,7 @@ const LABELS: Record<string, string> = {
   'network/dhcp': 'At home',
   'network/intercept': 'Inspect',
   'network/speed': 'Speed',
+  'network/meeting': 'Meeting point',
   'monitoring/logs': 'Log store',
   'communications/relay': 'Mail',
   'monitoring/probes': 'Is it up',
@@ -453,6 +455,7 @@ const WORDS: Record<string, string> = {
   'network/dhcp': 'leases phones and computers at home reservations ip',
   'network/intercept': 'mitmproxy inspector traffic',
   'network/speed': 'myspeed line speedtest bandwidth',
+  'network/meeting': 'join code relay iroh computers find each other',
   'database/postgres': 'sql database pg',
   'database/garage': 's3 files buckets object store',
   'actions/runs': 'github actions ci checks',

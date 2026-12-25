@@ -29,5 +29,8 @@
   },
   "intercept": {
     "repo": "mitmproxy/mitmproxy"
+  },
+  "meeting": {
+    "repo": "n0-computer/iroh"
   }
 }

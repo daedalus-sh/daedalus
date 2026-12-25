@@ -47,6 +47,7 @@ const SAID: Record<string, string> = {
   'matrix-whatsapp': 'WhatsApp bridge',
   'mcp-app-db': 'Databases for Claude',
   'minecraft-monitor': 'Figures of Minecraft',
+  meeting: 'Meeting point',
   mitm: 'mitmproxy',
   myspeed: 'MySpeed',
   'nextcloud-app': 'Nextcloud',
