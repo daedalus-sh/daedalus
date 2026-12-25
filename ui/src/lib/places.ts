@@ -227,6 +227,7 @@ export const HERE: Place = {
     ]),
     item('system', 'System', Layers, 'machine', [
       '/computers/home/running',
+      '/computers/home/setup',
       'monitoring/jobs',
       'system/host',
       'system/memory',
@@ -332,6 +333,11 @@ const FIXED: Record<
     label: 'Everything that runs',
     to: { to: '/computers/home/$page', params: { page: 'running' } },
     words: 'containers services units helpers timers',
+  },
+  '/computers/home/setup': {
+    label: 'Setup',
+    to: { to: '/computers/home/$page', params: { page: 'setup' } },
+    words: 'open ports firewall dns ssh sharing samba nfs starts by itself',
   },
   '/computers/home/nixos': {
     label: 'NixOS',

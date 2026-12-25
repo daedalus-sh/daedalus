@@ -254,9 +254,7 @@ fn macos_ports() {
             "Port 57621 | Some(Here) | Other Spotify | TCP; Open, but the firewall lets nobody in",
         ]
         .map(String::from)
-        .iter()
-        .cloned()
-        .collect::<Vec<_>>()
+        .to_vec()
     );
 }
 
@@ -749,4 +747,22 @@ fn this_computer_answers_within_a_second() {
     let all = look(&Known::here());
     assert!(began.elapsed().as_secs() < 5, "{:?}", began.elapsed());
     assert_eq!(all.parts.len(), 5);
+}
+
+/// This very computer, printed: `cargo test this_computer -- --ignored --nocapture`.
+/// With `DAEDALUS_CONTROLLER_EXPORT`, as the server that has these facts.
+#[test]
+#[ignore = "prints what this computer has"]
+fn this_computer() {
+    #[cfg_attr(not(feature = "controller"), allow(unused_mut))]
+    let mut known = Known::here();
+    #[cfg(feature = "controller")]
+    if let Some(dir) = std::env::var_os("DAEDALUS_CONTROLLER_EXPORT") {
+        known = Known::server(Some(dir.as_ref()));
+    }
+    let began = std::time::Instant::now();
+    let all = super::look(&known);
+    let took = began.elapsed();
+    println!("{}", serde_json::to_string(&all).unwrap());
+    eprintln!("{took:?}");
 }

@@ -6,7 +6,14 @@ import type { NodeRow } from './repo/nodes'
 // server or is the computer the app runs on.
 
 export type DeviceTab = 'overview' | 'work' | 'machine' | 'software' | 'log' | 'settings'
-export type DevicePart = 'health' | 'memory' | 'storage' | 'hardware' | 'graphics' | 'software'
+export type DevicePart =
+  | 'health'
+  | 'memory'
+  | 'storage'
+  | 'hardware'
+  | 'graphics'
+  | 'software'
+  | 'setup'
 
 type Item = { id: DeviceTab; label: string; words: string }
 
@@ -23,7 +30,8 @@ const COMPUTER: Item[] = [
   {
     id: 'machine',
     label: 'Details',
-    words: 'processor memory storage disks hardware graphics software updates browsers temperature',
+    words:
+      'processor memory storage disks hardware graphics software updates browsers temperature setup ports dns ssh sharing firewall startup',
   },
 ]
 
@@ -47,6 +55,7 @@ export function deviceParts(os: string): readonly { id: DevicePart; label: strin
     { id: 'hardware', label: 'Hardware' },
     ...(os === 'windows' ? [{ id: 'graphics', label: 'Graphics' } as const] : []),
     { id: 'software', label: 'Software' },
+    { id: 'setup', label: 'Setup' },
   ]
 }
 

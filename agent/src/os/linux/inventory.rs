@@ -161,7 +161,7 @@ fn firewalld() -> Firewall {
     }
     let mut untold = Vec::new();
     if zone.rich || Path::new("/etc/firewalld/direct.xml").exists() {
-        untold.push("The firewall also has rules written by hand, which are not looked at.".into());
+        untold.push("The firewall also has other rules, which are not looked at.".into());
     }
     Firewall {
         state: State::On(rules),

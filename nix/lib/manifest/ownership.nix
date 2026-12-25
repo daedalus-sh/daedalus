@@ -219,6 +219,84 @@ let
   # What must be mounted for it, which is all some units say of their state.
   needs = said "unitConfig" (s: words s "RequiresMountsFor");
   known = lib.filterAttrs (_: o: o != null);
+
+  # Who decides a setting of the system: the files that give it its value.
+  # Two that agree on none of ours are this machine's own configuration.
+  setting =
+    option:
+    let
+      by = lib.unique (map (d: ownerOf d.file) (option.definitionsWithLocations or [ ]));
+      ours = lib.filter (o: o != "os" && o != "host") by;
+    in
+    if lib.length ours == 1 then
+      lib.head ours
+    else if ours != [ ] then
+      "daedalus"
+    else if lib.elem "host" by then
+      "host"
+    else
+      "os";
+  settings =
+    lib.optionalAttrs ((config.networking.nameservers or [ ]) != [ ]) {
+      dns = setting options.networking.nameservers;
+    }
+    // lib.optionalAttrs (config.services.openssh.enable or false) {
+      ssh = setting options.services.openssh.enable;
+    }
+    // lib.optionalAttrs (config.services.samba.enable or false) {
+      smb = setting options.services.samba.enable;
+    }
+    // lib.optionalAttrs (config.services.nfs.server.enable or false) {
+      nfs = setting options.services.nfs.server.enable;
+    };
+
+  # What the firewall lets in, as declared: reading it back from the kernel
+  # takes rights the control plane does not have.
+  fw = config.networking.firewall or { enable = false; };
+  doors =
+    interface: rule:
+    let
+      home = interface != null && interface == (config.fleet.lanInterface or null);
+      door = udp: from: to: {
+        inherit
+          udp
+          from
+          to
+          interface
+          home
+          ;
+      };
+    in
+    map (p: door false p p) (rule.allowedTCPPorts or [ ])
+    ++ map (p: door true p p) (rule.allowedUDPPorts or [ ])
+    ++ map (r: door false r.from r.to) (rule.allowedTCPPortRanges or [ ])
+    ++ map (r: door true r.from r.to) (rule.allowedUDPPortRanges or [ ]);
+  trusted = lib.remove "lo" (fw.trustedInterfaces or [ ]);
+  firewall = {
+    on = fw.enable;
+    # Rules beside these, in the firewall's own language.
+    extra = (fw.extraCommands or "") != "" || (fw.extraInputRules or "") != "";
+    open =
+      doors null fw
+      ++ lib.concatLists (lib.mapAttrsToList doors (fw.interfaces or { }))
+      ++ lib.concatMap (
+        i:
+        doors i {
+          allowedTCPPortRanges = [
+            {
+              from = 0;
+              to = 65535;
+            }
+          ];
+          allowedUDPPortRanges = [
+            {
+              from = 0;
+              to = 65535;
+            }
+          ];
+        }
+      ) trusted;
+  };
 in
 {
   # Service name without its suffix -> owner; a template keeps its `@`.
@@ -226,6 +304,8 @@ in
   containers = known containers;
   # What runs because an own app was deployed.
   afterDeploy = lib.filter (name: units ? ${name}) deployed;
+  # For what this computer has (agent/src/node/inventory/owner.rs).
+  inherit settings firewall;
   # For copies.nix, and not exported: path -> owner, database -> owner, and
   # what each unit writes and needs mounted.
   inherit writes needs;

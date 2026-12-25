@@ -40,13 +40,51 @@ let
         app-notes = { };
       };
       systemd = { inherit services; };
+      fleet.lanInterface = "lan0";
+      networking = {
+        nameservers = [ "127.0.0.1" ];
+        firewall = {
+          enable = true;
+          allowedTCPPorts = [ 80 ];
+          trustedInterfaces = [
+            "lo"
+            "wg0"
+          ];
+          extraInputRules = "";
+          interfaces = {
+            lan0.allowedUDPPorts = [ 53 ];
+            br0.allowedTCPPortRanges = [
+              {
+                from = 6000;
+                to = 6007;
+              }
+            ];
+          };
+        };
+      };
+      services = {
+        openssh.enable = true;
+        samba.enable = false;
+        nfs.server.enable = true;
+      };
     };
     options = {
       fleet = {
         appDatabases = option [ (at "${engine}/modules/web/web.nix" { web = { }; }) ];
         ssoClients = option [ (at "/etc/box/custom/clients.nix" { stray = { }; }) ];
       };
-      services.resolver.enable = option [ (at "${engine}/modules/web/web.nix" true) ];
+      services = {
+        resolver.enable = option [ (at "${engine}/modules/web/web.nix" true) ];
+        openssh.enable = option [
+          (at "${os}/ssh.nix" false)
+          (at "/etc/box/configuration.nix" true)
+        ];
+        nfs.server.enable = option [ (at "${engine}/platform/zfs.nix" true) ];
+      };
+      networking.nameservers = option [
+        (at "/etc/box/configuration.nix" [ "127.0.0.1" ])
+        (at "${engine}/modules/web/web.nix" [ "127.0.0.1" ])
+      ];
       virtualisation.oci-containers.containers = option [
         (at "${engine}/modules/web/web.nix" { web.image = "web:1"; })
         (at "${engine}/modules/platform-apps/apps.nix" { app-notes.image = "notes:1"; })
@@ -103,4 +141,57 @@ assert
     "module:web"
   ];
 assert out.names == { web = "Web"; };
+# Who decides each setting; one that is off is not named.
+assert
+  out.settings == {
+    dns = "module:web";
+    ssh = "host";
+    nfs = "daedalus";
+  };
+# Every opening, on every way in or on one; a trusted way in is open whole.
+assert out.firewall.on && !out.firewall.extra;
+assert
+  map (d: [
+    d.interface
+    d.home
+    d.udp
+    d.from
+    d.to
+  ]) out.firewall.open == [
+    [
+      null
+      false
+      false
+      80
+      80
+    ]
+    [
+      "br0"
+      false
+      false
+      6000
+      6007
+    ]
+    [
+      "lan0"
+      true
+      true
+      53
+      53
+    ]
+    [
+      "wg0"
+      false
+      false
+      0
+      65535
+    ]
+    [
+      "wg0"
+      false
+      true
+      0
+      65535
+    ]
+  ];
 true

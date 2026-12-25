@@ -1508,7 +1508,7 @@ in
         config.fleet.operator.userService
       ];
       # systemctl / systemd-run / loginctl for its user units, ps for the
-      # process count; /run/wrappers as on every operator-run unit (and on
+      # process count, ss for the open ports; /run/wrappers as on every operator-run unit (and on
       # the Claude unit's PATH, which is this one's); claude itself, the
       # pinned one (platform/claude-code); and what a resumed session runs
       # under: util-linux's `script` for the PTY
@@ -1518,6 +1518,7 @@ in
         "/run/wrappers"
         config.systemd.package
         pkgs.procps
+        pkgs.iproute2
         pkgs.coreutils
         pkgs.claude-code
         pkgs.util-linux

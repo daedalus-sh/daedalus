@@ -153,6 +153,12 @@
           "markdownDescription": "Enables the computer command without any pre-configured scope."
         },
         {
+          "description": "Enables the inventory command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-inventory",
+          "markdownDescription": "Enables the inventory command without any pre-configured scope."
+        },
+        {
           "description": "Enables the join command without any pre-configured scope.",
           "type": "string",
           "const": "allow-join",
@@ -193,6 +199,12 @@
           "type": "string",
           "const": "deny-computer",
           "markdownDescription": "Denies the computer command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the inventory command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-inventory",
+          "markdownDescription": "Denies the inventory command without any pre-configured scope."
         },
         {
           "description": "Denies the join command without any pre-configured scope.",

@@ -32,6 +32,7 @@ import { Parts, Subjects } from './waiting'
 
 const Work = later(() => import('./work'), 'Work', <Subjects of={[4, 5]} />)
 const Machine = later(() => import('./machine'), 'Machine', <Subjects of={[4, 5]} />)
+const Setup = later(() => import('./setup'), 'Setup', <Subjects of={[5, 2, 3]} />)
 
 // One device's page. The same parts whether the server says how it is or, on the device itself, its
 // own service does: then it is read live, stands without the server, and has what only it can do.
@@ -171,7 +172,7 @@ function Body({ v, tab, part, askSantree }: Shown & { v: View }) {
       return (
         <>
           <Parts id={v.here === null ? v.d.node.id : null} os={v.d.node.os} part={part} />
-          <Machine v={v} part={part} />
+          {part === 'setup' ? <Setup key={v.d.node.id} v={v} /> : <Machine v={v} part={part} />}
         </>
       )
     case 'settings':

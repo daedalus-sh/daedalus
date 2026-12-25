@@ -254,7 +254,7 @@ impl Site {
             },
             untold: d
                 .extra
-                .then(|| "The firewall also has rules written by hand, which are not looked at.")
+                .then_some("The firewall also has other rules, which are not looked at.")
                 .map(Into::into)
                 .into_iter()
                 .collect(),

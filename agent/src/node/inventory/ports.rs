@@ -127,8 +127,8 @@ pub fn part(found: &Found<Socket>, wall: &Firewall, mine: &[IpAddr], known: &Kno
     // One port of one program is one thing, on however many addresses; its
     // reach is the widest of them.
     type Of = (u16, Whose, bool);
-    let mut all: BTreeMap<(u16, bool, Owner, Option<String>), (Reach, Vec<String>)> =
-        BTreeMap::new();
+    type One = (u16, bool, Owner, Option<String>);
+    let mut all: BTreeMap<One, (Reach, Vec<String>)> = BTreeMap::new();
     let mut widest: BTreeMap<(bool, u16), Reach> = BTreeMap::new();
     for s in &found.all {
         let whose = known.whose(&s.by);

@@ -10,6 +10,7 @@ const PAGES: Record<string, (props: object) => ReactNode> = {
   versions: later(() => import('../components/server/versions'), 'Versions'),
   updated: later(() => import('../components/server/updated'), 'Updated'),
   running: later(() => import('../components/server/running'), 'Running'),
+  setup: later(() => import('../components/server/setup'), 'ServerSetUp'),
   nixos: later(() => import('../components/server/nixos'), 'Nixos'),
   builds: later(() => import('../components/server/builds'), 'Builds'),
   images: later(() => import('../components/server/builds'), 'Images'),
