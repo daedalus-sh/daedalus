@@ -12,10 +12,10 @@
 use super::operations::{ignored, input, output, read_bounded, Context, OpError, Reply};
 use super::site::actor;
 use crate::api::wire::{NodeKind, NodeSummary};
-use crate::link::wire::NodeState;
 use crate::controller::link::Registry;
 use crate::controller::placed::{mark, Computer, Now, Placed, Places, Put};
 use crate::controller::placing::{Asks, Placing, There};
+use crate::link::wire::NodeState;
 use daedalus_core::meeting::signed::Bytes32;
 use daedalus_store::Store;
 use serde::{Deserialize, Serialize};
@@ -319,23 +319,21 @@ fn at_home(p: &AppPlaces) -> Option<String> {
     ))
 }
 
-fn put(
+/// What a person asked, as the record takes it; or why it cannot be.
+fn decide(
     PutIn {
         app,
         computer,
         values,
     }: PutIn,
     placing: &Placing,
-    registry: &Registry,
-    record: &Places,
+    all: &[Known],
+    had: Option<Placed>,
     person: Option<i64>,
     wanted: bool,
-) -> Result<(), String> {
-    let rows = record.all(registry)?;
-    let placed = rows.into_iter().find(|p| p.app == app);
-    let all = known(registry);
-    let had = placed.clone();
-    let now = places(&app, placing, &all, placed, person).ok_or("The catalog has no such app.")?;
+) -> Result<Put, String> {
+    let now = places(&app, placing, all, had.clone(), person);
+    let now = now.ok_or("The catalog has no such app.")?;
     if let Some(why) = at_home(&now) {
         return Err(why);
     }
@@ -386,16 +384,13 @@ fn put(
         name: k.name.clone(),
     };
     let only = only.flatten();
-    record.put(
-        registry,
-        Put {
-            app,
-            on,
-            plan,
-            values: kept,
-            only,
-        },
-    )
+    Ok(Put {
+        app,
+        on,
+        plan,
+        values: kept,
+        only,
+    })
 }
 
 /// `apps.put`: run it there from now on; again, with what the catalog has now.
@@ -408,8 +403,11 @@ pub(super) fn put_entry(ctx: &Context, value: Value) -> Boxed<'_> {
         };
         let wanted = super::site::wanted(ctx, &asked.app).await?;
         let did = work(move |registry, record| {
-            let person = person(&actor);
-            Ok(put(asked, &placing, registry, record, person, wanted))
+            let rows = record.all(registry).map_err(|_| OpError::Failed)?;
+            let had = rows.into_iter().find(|p| p.app == asked.app);
+            let (all, person) = (known(registry), person(&actor));
+            let put = decide(asked, &placing, &all, had, person, wanted);
+            Ok(put.and_then(|put| record.put(registry, put)))
         });
         done(did.await?)
     })

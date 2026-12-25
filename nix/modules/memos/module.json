@@ -1,0 +1,56 @@
+{
+  "version": 3,
+  "id": "memos",
+  "kind": "app",
+  "name": "Memos",
+  "icon": "icon-memos.svg",
+  "settings": {
+    "authGroups": {"type": "stringList", "scope": "box", "label": "Groups allowed through the login gate", "default": ["admins"]}
+  },
+  "needs": {
+    "login": {"role": "sign-in", "version": 1, "missing": "block", "reason": "Its own login is behind the gate."},
+    "http": {"role": "ingress", "version": 1, "missing": "block", "reason": "It is a page."}
+  },
+  "resources": {
+    "files": {"kind": "state", "uid": 10001, "gid": 10001, "target": "/var/opt/memos"},
+    "rows": {"kind": "state", "uid": 70, "gid": 70, "target": "/var/lib/postgresql"}
+  },
+  "components": {
+    "server": {"project": "usememos/memos", "repository": "docker.io/neosmemo/memos", "pin": "memos"},
+    "database": {"project": "postgres/postgres", "repository": "docker.io/library/postgres", "pin": "memos-database"}
+  },
+  "secrets": {
+    "database": {"source": "generated", "variable": "POSTGRES_PASSWORD"}
+  },
+  "runs": {
+    "memos": {
+      "component": "server",
+      "mounts": ["files"],
+      "environment": {
+        "MEMOS_DRIVER": "postgres",
+        "MEMOS_DSN": "postgresql://memos:@secret.database@@@part.database.host@:5432/memos?sslmode=disable",
+        "MEMOS_INSTANCE_URL": "@app.url@"
+      },
+      "dependsOn": ["database"]
+    },
+    "database": {
+      "component": "database",
+      "mounts": ["rows"],
+      "environment": {"POSTGRES_USER": "memos", "POSTGRES_DB": "memos"},
+      "secrets": ["database"],
+      "ready": {"port": 5432},
+      "stopSeconds": 60
+    }
+  },
+  "services": {
+    "web": {
+      "run": "memos",
+      "port": 5230,
+      "healthPath": "/healthz",
+      "reach": "home",
+      "signIn": "box",
+      "groups": "authGroups",
+      "description": "Short notes, written in a moment and found again"
+    }
+  }
+}

@@ -135,6 +135,7 @@ in
       myspeed.enable = true;
       nextcloud.enable = true;
       recyclarr.enable = true;
+      memos.enable = true;
       ryot.enable = true;
       seerr.enable = true;
       shelfmark.enable = true;
@@ -281,6 +282,8 @@ in
       intercept = "docker.io/mitmproxy/mitmproxy:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
       nextcloud-ffmpeg = "docker.io/library/nextcloud:0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
       nextcloud-redis = "docker.io/library/redis:0.0.0-alpine@sha256:0000000000000000000000000000000000000000000000000000000000000000";
+      memos = "docker.io/neosmemo/memos:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
+      memos-database = "docker.io/library/postgres:0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
       ryot = "ghcr.io/ignisda/ryot:v0.0.0@sha256:0000000000000000000000000000000000000000000000000000000000000000";
       shotter = "mcr.microsoft.com/playwright:v0.0.0-noble@sha256:0000000000000000000000000000000000000000000000000000000000000000";
       bazarr = "docker.io/linuxserver/bazarr:v1.6.3-ls377@sha256:0000000000000000000000000000000000000000000000000000000000000000";

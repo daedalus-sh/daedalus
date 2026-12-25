@@ -1862,3 +1862,96 @@ fn a_disk_that_fills_between_the_check_and_the_start_stops_it_whole() {
     f.0.borrow_mut().fills = Some((90 * checks::GB, true));
     assert!(run(&f, &two).unwrap_err().contains("was not pulled"));
 }
+
+fn order(put: Plan, going: &[&str], delete: &[&str]) -> Carry {
+    let set = |of: &[&str]| of.iter().map(|id| id.to_string()).collect();
+    Carry {
+        put,
+        going: set(going),
+        delete: set(delete),
+        fresh: BTreeSet::new(),
+    }
+}
+
+#[test]
+fn an_order_leaves_what_it_does_not_name() {
+    let f = Fake::new();
+    run(&f, &plan(&[("a", app("a", 'a')), ("b", app("b", 'b'))])).unwrap();
+    // The home calls this computer something else by now.
+    let mut put = plan(&[("c", app("c", 'c'))]);
+    put.machine = "studio".into();
+    f.runner().carry(&order(put, &[], &[])).unwrap();
+    let all = [
+        ("a", app("a", 'a')),
+        ("b", app("b", 'b')),
+        ("c", app("c", 'c')),
+    ];
+    holds_only(&f, &plan(&all), "put");
+    let now = f.0.borrow().disk.current.clone().unwrap();
+    assert_eq!(now.machine, "desk");
+    let was = f.0.borrow().boxes["daedalus-a.web"].clone();
+    f.runner().carry(&order(plan(&[]), &["c"], &[])).unwrap();
+    holds_only(&f, &plan(&all[..2]), "taken off");
+    assert!(f.0.borrow().folders.contains_key("/d/apps/c/data"));
+    assert_eq!(
+        f.0.borrow().boxes["daedalus-a.web"],
+        was,
+        "a noticed nothing"
+    );
+}
+
+#[test]
+fn a_folder_another_app_uses_is_not_deleted_and_nothing_stops() {
+    let f = Fake::new();
+    let mut c = app("c", 'c');
+    c["folders"]["data"] = json!({"kind": "state", "owner": "b"});
+    let p = plan(&[("b", app("b", 'b')), ("c", c)]);
+    run(&f, &p).unwrap();
+    let no = f.runner().carry(&order(plan(&[]), &["b"], &["b"]));
+    assert_eq!(no.unwrap_err(), "c uses its folders. Nothing was removed.");
+    holds_only(&f, &p, "refused");
+    assert!(f.0.borrow().folders.contains_key("/d/apps/b/data"));
+}
+
+#[test]
+fn deleted_is_gone_wherever_the_power_goes() {
+    let both = plan(&[("a", locked("a", 'a')), ("b", locked("b", 'b'))]);
+    let one = plan(&[("b", locked("b", 'b'))]);
+    let before = || {
+        let f = Fake::new();
+        run(&f, &both).unwrap();
+        f
+    };
+    let go = |f: &Fake| {
+        let gone = order(plan(&[]), &["a"], &["a"]);
+        f.runner().carry(&gone).unwrap();
+    };
+    cut_everywhere(&before, &go, &|f, at| {
+        // The order is asked again until it is answered.
+        go(f);
+        holds_only(f, &one, at);
+        let w = f.0.borrow();
+        assert!(!w.folders.contains_key("/d/apps/a/data"), "{at}");
+        assert!(w.folders.contains_key("/d/apps/b/data"), "{at}");
+        let secrets: Vec<_> = w.secrets.keys().cloned().collect();
+        assert_eq!(secrets, ["b/own"], "{at}");
+        assert_eq!(w.notes.len(), 1, "{at}");
+    });
+}
+
+#[test]
+fn a_folder_a_person_chose_is_theirs_and_stays() {
+    let f = Fake::new();
+    let films = "/mnt/films/seen";
+    f.0.borrow_mut()
+        .folders
+        .insert(films.into(), "alice".into());
+    f.0.borrow_mut()
+        .disks
+        .insert("/mnt/films".into(), "films-1".into());
+    f.runner().place("a", "data", Some(films)).unwrap();
+    run(&f, &plan(&[("a", app("a", 'a'))])).unwrap();
+    f.runner().carry(&order(plan(&[]), &["a"], &["a"])).unwrap();
+    assert!(f.running().is_empty());
+    assert!(f.0.borrow().folders.contains_key(films));
+}
