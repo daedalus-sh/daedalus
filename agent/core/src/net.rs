@@ -11,6 +11,9 @@
 //! tunnel config that could not be brought up (`Refused`) refuses every
 //! dial and says why.
 
+#[cfg(feature = "line")]
+pub mod line;
+
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream, ToSocketAddrs};
 use std::time::Duration;

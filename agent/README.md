@@ -316,6 +316,13 @@ the box's, and dialling nothing else. Linux builds the same code, so its
 tests and `e2e-tunnel.sh` (against a real wg-easy) run there; Windows
 builds none of it.
 
+**Meeting by a code** (`core/src/meeting/`, format in its `SPEC.md`), **the
+direct line** (`core/src/net/line.rs`, the only file that knows iroh) and the
+server for both (`meet/`, run by `nix/modules/meeting`) are built and tested,
+and no computer uses them yet. The line is behind the feature `line`, off in
+every program that ships. `e2e-meet.sh` joins two computers behind separate
+routers, then moves bytes between them.
+
 ## The local socket
 
 The app, the session and the verbs (`daedalus-agent status`, `claude

@@ -193,6 +193,14 @@ jobs:
           cargo clippy --locked $crates --all-targets -- -D warnings
           # shellcheck disable=SC2086
           cargo test --locked $crates
+      # The line is off in every program that ships, so nothing else builds it.
+      - name: The direct line
+        run: cargo clippy --locked -p daedalus-core --features line --all-targets -- -D warnings
+      - name: The meeting server
+        if: runner.os == 'Linux'
+        run: |
+          cargo clippy --locked -p meet --all-targets -- -D warnings
+          cargo test --locked -p meet
       - name: Check controller process boundaries
         if: runner.os == 'Linux'
         run: |

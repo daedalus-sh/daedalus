@@ -20,6 +20,7 @@ pub mod invitation;
 pub mod ipc;
 pub mod joining;
 pub mod link;
+pub mod meeting;
 pub mod net;
 pub mod note;
 pub mod pairing_code;

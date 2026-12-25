@@ -1,0 +1,40 @@
+[package]
+name = "meet"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.95"
+description = "Where two computers meet by a code, and the relay between two that cannot reach each other."
+repository = "https://github.com/daedalus-sh/daedalus"
+license = "MIT"
+publish = false
+
+# Spelled out: other builds of the workspace carry this manifest without src/.
+[lib]
+name = "meet"
+path = "src/lib.rs"
+
+[[bin]]
+name = "meet"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+daedalus-core = { path = "../core" }
+hex = "0.4"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["http1", "server"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+# iroh's own relay, exactly the version the line has (../core/Cargo.toml).
+iroh-base = "=1.7.0"
+iroh-relay = { version = "=1.7.0", default-features = false, features = ["server"] }
+rustls = { version = "0.23", default-features = false, features = ["std", "ring"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+subtle = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "net", "time", "sync", "macros", "signal"] }
+tokio-rustls = { version = "0.26", default-features = false }
+
+[dev-dependencies]
+daedalus-core = { path = "../core", features = ["line"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+ureq = { version = "2", default-features = false, features = ["tls"] }

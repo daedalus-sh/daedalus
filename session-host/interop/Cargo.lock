@@ -537,6 +537,7 @@ dependencies = [
  "base64 0.22.1",
  "boringtun",
  "chacha20poly1305",
+ "curve25519-dalek",
  "ed25519-dalek",
  "hex",
  "hmac",
