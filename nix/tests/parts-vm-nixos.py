@@ -60,5 +60,7 @@ with subtest("the app removed leaves nothing but its data"):
     assert there() == [], there()
     assert NET not in networks()
     left = machine.succeed("systemctl list-units --all --plain --no-legend 'podman-board*' 'board-*' '*parts-board*'")
-    assert left.strip() == "", left
+    # A bare name another unit is ordered after is no unit.
+    left = [u for u in left.splitlines() if u.split()[1:3] != ["not-found", "inactive"]]
+    assert left == [], left
     assert machine.succeed(f"cat {ROWS}/rows").strip() == rows
