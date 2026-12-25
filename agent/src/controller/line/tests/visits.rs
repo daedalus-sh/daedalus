@@ -56,6 +56,7 @@ impl Apps {
             "remove" => {
                 self.0.remove(names).unwrap().stop();
                 front.here(vec![]);
+                say("removed", names);
             }
             _ => return false,
         }
@@ -305,6 +306,7 @@ fn an_app_removed_while_it_is_open_ends_and_says_so() {
     let mut rest = String::new();
     let _ = open.read_to_string(&mut rest);
     assert!(!rest.contains("<html"), "{rest}");
+    t.with.1.wait("removed", "photos", 10);
     // At once from where the app was, and once the home has heard, from here.
     let got = t.ask("photos", "/").unwrap();
     assert_eq!(got.number, 404, "{got:?}");

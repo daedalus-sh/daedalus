@@ -72,6 +72,9 @@ pub(super) fn told(what: &str, with: &str, keys: &Arc<Keys>, registry: &Arc<Regi
         }
         other => panic!("{other}"),
     };
+    // Its list as it is from here on, before the word that it is done: who waits
+    // for that word compares no list from before.
+    say_home(who);
     say(what, done.as_ref().map_or_else(|e| e.as_str(), |()| "done"));
 }
 
@@ -360,11 +363,16 @@ fn of_two_that_hold_the_settings_one_is_left_as_soon_as_they_hear() {
         home.wait("overruled", "no", 2);
     }
 
-    // `b` hears the second one, and then happens on the first.
-    let _ = std::fs::remove_file(world.dir.join("b").join(crate::node::line::FILE));
+    // `b` hears the second one, and then happens on the first. It knows no line:
+    // that would lead it to its own home, wherever it is.
+    let no_line = || {
+        let _ = std::fs::remove_file(world.dir.join("b").join(crate::node::line::FILE));
+    };
+    no_line();
     let with_b = world.node("b", &b, &at);
     with_b.wait("holder", &tag(&new), 30);
     with_b.kill();
+    no_line();
     let with_b = world.node("b", &b, &world.at());
     first.wait("overruled", "yes", 40);
     assert!(second.is("overruled", "no"));
