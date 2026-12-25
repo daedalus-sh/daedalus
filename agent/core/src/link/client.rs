@@ -689,6 +689,7 @@ mod tests {
                                     policy: None,
                                     pairing: None,
                                     app_url: None,
+                                    jobs: vec![],
                                 };
                                 t.send(&serde_json::to_string(&Response::ok(r.id, &w)).unwrap())
                                     .unwrap();

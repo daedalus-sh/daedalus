@@ -42,7 +42,7 @@ impl Drop for Dir {
 
 fn pinned(pin: &str) -> Config {
     Config {
-        controller_pin: Some(pin.into()),
+        settings_key: Some(pin.into()),
         ..Config::default()
     }
 }
@@ -57,7 +57,7 @@ fn refuses_all(a: &Allow) -> bool {
 
 fn shared() -> Shared {
     Shared::new(
-        Role::of(Mode::Node),
+        Role::plain(),
         Facts::default(),
         State::default(),
         Policy::default(),
@@ -96,7 +96,7 @@ fn a_joined_machine_keeps_what_it_did_written_down() {
         assert!(text.starts_with("# mine\n"), "{text}");
         let cfg = config::load_at(&p).unwrap();
         assert_eq!(cfg.allow_version, ALLOW_VERSION);
-        assert_eq!(cfg.controller_pin.as_deref(), Some(PIN));
+        assert_eq!(cfg.settings_key.as_deref(), Some(PIN));
         // Settled for good: the switch of the apps no longer decides.
         assert_eq!(settled(&p, true, !apps), a);
         assert_eq!(std::fs::read_to_string(&p).unwrap(), text);
@@ -137,7 +137,7 @@ fn the_list_is_the_controllers_it_was_given_to() {
     // An install again, and a rotated key: kept.
     config::write_link_config_at(&p, &pinned(PIN)).unwrap();
     assert!(on(&p));
-    config::set_controller_pin_at(&p, OTHER).unwrap();
+    config::set_settings_key_at(&p, OTHER).unwrap();
     assert!(on(&p));
     // Another controller, and a log-out: gone.
     config::write_link_config_at(&p, &pinned(PIN)).unwrap();

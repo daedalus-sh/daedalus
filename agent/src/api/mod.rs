@@ -28,10 +28,7 @@ pub fn capabilities(cfg: &Config, serves: Serves) -> Vec<Capability> {
     let mut c = Vec::new();
     // A node runs Claude as the box's policy says; the controller only
     // when nix turned it on — never offered while it cannot run.
-    let claude = match role.mode {
-        crate::core::config::Mode::Node => true,
-        crate::core::config::Mode::Controller => cfg.controller.claude_remote_control,
-    };
+    let claude = !role.settings || cfg.controller.claude_remote_control;
     if role.session && claude {
         c.push(Capability::ClaudeRemoteControl);
         if role.claude_update {
@@ -58,7 +55,7 @@ pub fn capabilities(cfg: &Config, serves: Serves) -> Vec<Capability> {
     if serves.nodes && role.node_listener {
         c.push(Capability::Nodes);
     }
-    let controller = role.mode == crate::core::config::Mode::Controller;
+    let controller = role.settings;
     // The root helper answers only the controller (root/mod.rs), and only
     // where nix named its socket.
     if controller && cfg.controller.root_socket.is_some() {

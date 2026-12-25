@@ -10,7 +10,6 @@ use serde_json::Value;
 use super::client::*;
 use super::server::*;
 use super::*;
-use crate::core::config::Mode;
 use crate::core::facts::Facts;
 use crate::core::role::Role;
 use crate::core::shared::Shared;
@@ -32,7 +31,7 @@ fn the_lines_on_the_wire() {
         })),
         "{\"id\":1,\"m\":\"settings.set\",\"p\":{\"key\":\"awake_hold\",\"value\":false}}\n"
     );
-    let s = shared(Mode::Node);
+    let s = shared(Role::plain());
     let a = |line: &str| line_of(&answer(&s, None, line.as_bytes()));
     assert_eq!(
         a(r#"{"id":1,"m":"update.check"}"#),
@@ -67,9 +66,9 @@ fn ask(s: &Shared, peer: Option<&Peer>, m: &str, p: Value) -> Result<Value, ApiE
     .and_then(|r| handle(s, peer, r))
 }
 
-fn shared(mode: Mode) -> Shared {
+fn shared(role: Role) -> Shared {
     Shared::new(
-        Role::of(mode),
+        role,
         Facts::default(),
         State::default(),
         Policy::default(),
@@ -84,7 +83,7 @@ fn no_one_pairs_through_the_socket_and_a_reload_follows_the_file() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("config.toml");
     let key = crate::identity::format_fingerprint(&[4; 32]);
-    let s = shared(Mode::Node);
+    let s = shared(Role::plain());
     // Pairing is an administrator's (`pair`, elevated): the socket has
     // no method for it, whoever asks and whatever the machine's state.
     let e = ask(&s, None, "link.pair", serde_json::json!({"pin": key})).unwrap_err();
@@ -110,7 +109,7 @@ fn no_one_pairs_through_the_socket_and_a_reload_follows_the_file() {
         .contains("in use"));
     // The controller has no link to reload.
     assert_eq!(
-        link_reload(&shared(Mode::Controller), &path)
+        link_reload(&shared(Role::server()), &path)
             .unwrap_err()
             .code,
         ErrorCode::Unsupported
@@ -121,7 +120,7 @@ fn no_one_pairs_through_the_socket_and_a_reload_follows_the_file() {
 
 #[test]
 fn the_methods_reach_the_shared_state() {
-    let s = shared(Mode::Node);
+    let s = shared(Role::plain());
     assert_eq!(ask(&s, None, "claude", Value::Null).unwrap(), Value::Null);
     let report = serde_json::to_value(Report {
         state: crate::claude::ClaudeState::Running,
@@ -149,7 +148,7 @@ fn the_methods_reach_the_shared_state() {
         .msg
         .contains("no method"));
     // nix pins Claude on the controller.
-    let c = shared(Mode::Controller);
+    let c = shared(Role::server());
     assert!(ask(&c, None, "claude.update", Value::Null)
         .unwrap_err()
         .msg
@@ -166,7 +165,7 @@ fn an_update_is_the_operator_s_to_ask_for_here() {
     std::fs::create_dir_all(&dir).unwrap();
     let root = Peer::Uid(0);
     let to = |v: &str| serde_json::json!({ "version": v });
-    let mut s = shared(Mode::Node);
+    let mut s = shared(Role::plain());
     let store = crate::core::state::StateStore::at(dir.join("state.json"), State::default());
     s.state = std::sync::Arc::new(store);
     assert!(ask(&s, Some(&root), "update.apply", to("99.0.0")).is_ok());
@@ -190,7 +189,7 @@ fn an_update_is_the_operator_s_to_ask_for_here() {
     ask(&s, Some(&root), "update.auto", on(true)).unwrap();
     assert!(!s.state.get().manual_updates);
     assert!(s.update.take_check_request());
-    let c = shared(Mode::Controller);
+    let c = shared(Role::server());
     assert!(ask(&c, Some(&root), "update.auto", on(false)).is_err());
     assert!(ask(&c, Some(&root), "update.apply", to("99.0.0")).is_err());
     assert_eq!(s.update.take_apply(), None);
@@ -202,7 +201,7 @@ fn an_update_is_the_operator_s_to_ask_for_here() {
 #[cfg(target_os = "linux")]
 #[test]
 fn a_plan_is_root_s_to_give_and_only_where_apps_are_on() {
-    let s = shared(Mode::Node);
+    let s = shared(Role::plain());
     let (root, user) = (Peer::Uid(0), Peer::Uid(4242));
     let on = serde_json::json!({ "on": true });
     let plan = serde_json::json!({
@@ -224,7 +223,7 @@ fn a_plan_is_root_s_to_give_and_only_where_apps_are_on() {
     let e = ask(&s, Some(&root), "containers.plan", plan.clone()).unwrap_err();
     assert_eq!(e.code, ErrorCode::Refused);
     assert!(e.msg.contains("sudo daedalus-agent containers on"));
-    let c = shared(Mode::Controller);
+    let c = shared(Role::server());
     for (method, params) in [("containers.switch", on), ("containers.plan", plan)] {
         let e = ask(&c, Some(&root), method, params).unwrap_err();
         assert_eq!(e.code, ErrorCode::Unsupported, "{method}");
@@ -249,7 +248,7 @@ fn settings_are_the_operator_s_to_change_and_santree_on_is_the_browser_s() {
     .unwrap();
     let without = dir.join("none.toml");
 
-    let s = shared(Mode::Node).with_node(crate::core::shared::NodeKey {
+    let s = shared(Role::plain()).with_node(crate::core::shared::NodeKey {
         id: "0123456789abcdef".into(),
         fingerprint: "0123:4567:89ab:cdef".into(),
     });
@@ -292,7 +291,7 @@ fn settings_are_the_operator_s_to_change_and_santree_on_is_the_browser_s() {
         .iter()
         .any(|p| p.key == Key::Santree && p.via == crate::node::settings::Via::Browser));
     // No app known: where to turn it on instead, and nothing recorded.
-    let s2 = shared(Mode::Node).with_node(crate::core::shared::NodeKey {
+    let s2 = shared(Role::plain()).with_node(crate::core::shared::NodeKey {
         id: "0123456789abcdef".into(),
         fingerprint: "x".into(),
     });
@@ -352,7 +351,7 @@ fn the_socket_answers_this_user_and_refuses_the_gate() {
     let dir = std::env::temp_dir().join(format!("daedalus-local-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let path = dir.join("run").join("agent.sock");
-    let s = Arc::new(shared(Mode::Node));
+    let s = Arc::new(shared(Role::plain()));
     let served = {
         let s = Arc::clone(&s);
         crate::os::serve_local(
@@ -421,7 +420,7 @@ fn a_dripping_client_is_cut_off_at_the_whole_deadline() {
     let dir = std::env::temp_dir().join(format!("daedalus-drip-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     let path = dir.join("run").join("agent.sock");
-    let s = Arc::new(shared(Mode::Node));
+    let s = Arc::new(shared(Role::plain()));
     let served = crate::os::serve_local(
         &path,
         &policy(Arc::new(|_| true), 4, Duration::from_millis(500)),
@@ -456,7 +455,7 @@ fn what_the_server_may_have_is_switched_by_the_operator() {
     std::fs::create_dir_all(&dir).unwrap();
     let config = dir.join("config.toml");
     crate::core::config::write_link_config_at(&config, &Default::default()).unwrap();
-    let s = shared(Mode::Node);
+    let s = shared(Role::plain());
     s.settings.set_allow(Allow::of(Some(&[])));
     let (root, user) = (Peer::Uid(0), Peer::Uid(4242));
     let set = |peer, entry, on| {
@@ -477,7 +476,7 @@ fn what_the_server_may_have_is_switched_by_the_operator() {
     // Through the socket's own reading, a name that is none is no request.
     let p = serde_json::json!({"entry": "everything", "on": true});
     assert!(ask(&s, Some(&root), "allow.set", p).is_err());
-    let c = shared(Mode::Controller);
+    let c = shared(Role::server());
     let e = super::server::allow_set(
         &c,
         Some(&root),

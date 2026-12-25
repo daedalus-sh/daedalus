@@ -1,5 +1,5 @@
 //! One DNS SRV question over UDP, asked of the nameservers resolv.conf
-//! names — how macOS and Linux find `_daedalus-controller._tcp` without
+//! names — how macOS and Linux find `_home-settings._tcp` without
 //! `dig` or a resolver library (the static musl build has neither worth
 //! trusting); Windows asks its own resolver (os/windows/dns.rs). Every OS
 //! hands back the records and `pick` chooses among them (discover.rs).

@@ -17,7 +17,7 @@ use crate::ipc::rpc::{ApiError, ErrorCode, Request, Response};
 use crate::link::asked::Asked;
 use crate::link::tls::{Recv, Tls};
 use crate::link::wire::{
-    self, name, Command, CommandParams, Hello, Incoming, MAX_HELLO_LINE, PROTO,
+    self, name, Command, CommandParams, Hello, Incoming, NodeState, MAX_HELLO_LINE, PROTO,
 };
 
 use super::registry::{busy, ip_bucket, Admission, Out, PreauthSlot, Registry};
@@ -287,6 +287,9 @@ fn serve_connection(
         } => {
             tracing::info!(%peer, node = %id, state = welcome.state.as_str(), "link: machine connected");
             welcome.controller.fingerprint = served.fingerprint.clone();
+            if welcome.state == NodeState::Approved {
+                welcome.jobs = registry.jobs_at(&served.fingerprint);
+            }
             // The site is served over https, whatever a test calls it.
             welcome.app_url = std::env::var("DAEDALUS_WEB_HOST")
                 .ok()

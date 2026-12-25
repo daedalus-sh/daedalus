@@ -20,8 +20,8 @@ pub struct LinkKeys {
 impl LinkKeys {
     pub fn of(cfg: &crate::core::config::Config) -> Self {
         Self {
-            pin: cfg.controller_pin.clone(),
-            address: cfg.controller_address.clone(),
+            pin: cfg.settings_key.clone(),
+            address: cfg.settings_address.clone(),
         }
     }
 

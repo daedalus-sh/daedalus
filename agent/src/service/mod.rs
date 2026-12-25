@@ -99,13 +99,13 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
     tracing::info!(
         version = crate::VERSION,
         socket = %paths::local_socket().display(),
-        mode = ?role.mode,
+        holds = ?cfg.holds,
         "daedalus-agent starting"
     );
-    if role.mode == config::Mode::Controller && !cfg!(feature = "controller") {
+    if role.settings && !cfg!(feature = "controller") {
         anyhow::bail!(
-            "config.toml says mode = \"controller\", and this is a node's build: the box builds its \
-             own with the `controller` feature"
+            "config.toml says this computer keeps the settings, and this build cannot: nix builds \
+             its own with the `controller` feature"
         );
     }
 
@@ -139,7 +139,7 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
     let allow = crate::node::permit::settle(
         &cfg,
         &paths::config_path(),
-        cfg.controller_pin.is_some() && paths::last_policy().is_some(),
+        cfg.settings_key.is_some() && paths::last_policy().is_some(),
         crate::node::containers::switched_on(),
     );
     if role.link {

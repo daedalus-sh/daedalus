@@ -139,7 +139,8 @@ pub(in crate::service::web) fn active_modules_entry(ctx: &Context, input: Value)
     })
 }
 
-/// `shell.shell` (`fetchShell`): `{ theme, modules, site, engineOverride }`.
+/// `shell.shell` (`fetchShell`): `{ theme, modules, site, engineOverride,
+/// computer }`, the last this computer's own name.
 pub(in crate::service::web) fn shell_entry(ctx: &Context, input: Value) -> Boxed<'_> {
     Box::pin(async move {
         ignored(input);
@@ -150,11 +151,12 @@ pub(in crate::service::web) fn shell_entry(ctx: &Context, input: Value) -> Boxed
             engine_override_entry(ctx, Value::Null),
         );
         raw(format!(
-            "{{\"theme\":{},\"modules\":{},\"site\":{},\"engineOverride\":{}}}",
+            "{{\"theme\":{},\"modules\":{},\"site\":{},\"engineOverride\":{},\"computer\":{}}}",
             theme?.get(),
             J::Array(modules).compact(),
             site?.get(),
-            engine?.get()
+            engine?.get(),
+            Value::String(crate::core::facts::hostname())
         ))
     })
 }

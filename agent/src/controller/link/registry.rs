@@ -38,6 +38,7 @@ use crate::link::{
 use crate::node::providers::{ProviderKind, ProviderReport};
 use crate::telemetry::Telemetry;
 use crate::util::LockExt;
+use daedalus_core::jobs::{Job, JobHome};
 
 /// How long `command` waits for the machine's acknowledgement.
 pub const ACK_TIMEOUT: Duration = Duration::from_secs(5);
@@ -522,6 +523,8 @@ pub struct Registry {
     /// The session host's allow-list, where this box has one
     /// (session_host.rs).
     allow: Option<crate::controller::session_host::AllowList>,
+    /// The jobs this computer does, told to each one that joined (`jobs_at`).
+    holds: Vec<Job>,
     /// One `set_desired` at a time: the allow-list is written and the set
     /// applied in the order the sets came, so the file never ends on an
     /// older set than the registry.
@@ -547,6 +550,7 @@ impl Registry {
             preauth_open: AtomicUsize::new(0),
             preauth: Mutex::new(HashMap::new()),
             allow: None,
+            holds: vec![],
             apply: Mutex::new(Vec::new()),
         }
     }
@@ -557,6 +561,26 @@ impl Registry {
     ) -> Result<Self> {
         self.grants = Guard::new(identity)?;
         Ok(self)
+    }
+
+    /// The jobs config.toml says this computer does.
+    pub fn with_jobs(mut self, holds: Vec<Job>) -> Self {
+        self.holds = holds;
+        self
+    }
+
+    /// Where each job lives, for a computer served with `key`. Every job is
+    /// here until one can move.
+    pub(super) fn jobs_at(&self, key: &str) -> Vec<JobHome> {
+        self.holds
+            .iter()
+            .map(|job| JobHome {
+                job: *job,
+                node_id: key.chars().filter(|c| *c != ':').take(16).collect(),
+                name: self.me.hostname.clone(),
+                key: key.into(),
+            })
+            .collect()
     }
 
     /// Keep the session host's allow-list at `path` (session_host.rs).
@@ -1020,6 +1044,7 @@ impl Registry {
                 policy,
                 pairing: None,
                 app_url: None,
+                jobs: vec![],
             }),
             id,
             conn_id,

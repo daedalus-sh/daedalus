@@ -13,7 +13,6 @@ use std::time::{Duration, Instant};
 use rustls::{ServerConnection, StreamOwned};
 
 use super::*;
-use crate::core::config::Mode;
 use crate::core::role::Role;
 use crate::core::state::State;
 use crate::identity::format_fingerprint;
@@ -383,7 +382,7 @@ fn scratch(name: &str) -> std::path::PathBuf {
 
 fn node_shared(paired: bool, policy: Policy) -> Arc<Shared> {
     let s = Arc::new(Shared::new(
-        Role::of(Mode::Node),
+        Role::plain(),
         crate::core::facts::Facts::default(),
         State::default(),
         policy,

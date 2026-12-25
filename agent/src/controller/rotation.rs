@@ -17,7 +17,7 @@
 //! connection under the key being retired is sent the statement once
 //! (`rotate`, link/wire.rs), which the machine checks against the key its
 //! handshake just proved, re-pins to the new key (config.toml's
-//! `controller_pin`), acknowledges, and reconnects under the new key (node/link.rs).
+//! `settings_key`), acknowledges, and reconnects under the new key (node/link.rs).
 //!
 //! **Retire**: once the grace period is over (`tick`), the new key becomes
 //! `identity.key` — the rename is the commit — `rotation.json` goes, and

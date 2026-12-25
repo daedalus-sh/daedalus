@@ -12,7 +12,7 @@ use super::*;
 use crate::api::wire::{CommandOk, DesiredState, NodeSummary, SetDesiredOk};
 use crate::claude::Report;
 use crate::controller::rotation::Keys;
-use crate::core::config::{Config, Mode};
+use crate::core::config::Config;
 use crate::core::role::Role;
 use crate::core::shared::Shared;
 use crate::core::state::State;
@@ -25,6 +25,8 @@ use crate::link::wire::{self, name, Command, ControllerId, Hello, NodeState, Wel
 use crate::link::{PREAUTH_PER_IP, UNKNOWN_ADDRESSES};
 use crate::node::link::{connect_once, hello_of, Cadence, Ended, Target};
 use crate::telemetry::Telemetry;
+
+mod jobs;
 
 fn id(n: u8) -> Identity {
     Identity::from_seed([n; 32])
@@ -63,7 +65,7 @@ fn fast() -> Limits {
 
 fn node_shared() -> Arc<Shared> {
     Arc::new(Shared::new(
-        Role::of(Mode::Node),
+        Role::plain(),
         crate::core::facts::Facts::default(),
         State::default(),
         crate::link::wire::Policy::default(),
@@ -973,8 +975,8 @@ fn a_machine_reconnects_after_the_controller_comes_back() {
     approve(&ctl.registry, &nid, claude_policy());
     let addr = ctl.listener.local_addr;
     let cfg = Config {
-        controller_address: Some(addr.to_string()),
-        controller_pin: Some(ctl.id.fingerprint()),
+        settings_address: Some(addr.to_string()),
+        settings_key: Some(ctl.id.fingerprint()),
         ..Config::default()
     };
     // Paired, or on a Mac logged in (its tunnel config there): its own
@@ -1532,7 +1534,7 @@ fn target_in(addr: &str, dir: &std::path::Path) -> Target {
         .ok()
         .map(|t| toml::from_str(&t).unwrap())
         .unwrap_or_default();
-    crate::node::link::resolve_target(Some(addr), cfg.controller_pin.as_deref(), || None)
+    crate::node::link::resolve_target(Some(addr), cfg.settings_key.as_deref(), || None)
         .unwrap()
         .unwrap()
 }
@@ -1610,14 +1612,18 @@ fn a_signed_rotation_re_pins_every_machine_in_its_config() {
     assert_eq!(
         config,
         format!(
-            "# written by install\nport = 7787\ncontroller_pin = \"{}\"\n",
+            "# written by install\nport = 7787\ncontroller_pin = \"{}\"\nsettings_key = \"{}\"\n",
+            new.fingerprint(),
             new.fingerprint()
         )
     );
     let bare_config = std::fs::read_to_string(bare_dir.join("config.toml")).unwrap();
     assert_eq!(
         bare_config,
-        format!("controller_pin = \"{}\"\n", new.fingerprint())
+        format!(
+            "controller_pin = \"{0}\"\nsettings_key = \"{0}\"\n",
+            new.fingerprint()
+        )
     );
 
     // They come back under the new key, asked for by name, and are not
@@ -1710,6 +1716,7 @@ fn a_rotation_the_trusted_key_did_not_sign_is_refused() {
             policy: None,
             pairing: None,
             app_url: None,
+            jobs: vec![],
         };
         t.send(&serde_json::to_string(&Response::ok(1, &welcome)).unwrap())
             .unwrap();
@@ -1788,7 +1795,7 @@ fn an_unpaired_machine_dials_nobody_until_it_is_paired() {
     let dir = scratch("unpaired");
     let path = dir.join("config.toml");
     let cfg = Config {
-        controller_address: Some(bait.local_addr().unwrap().to_string()),
+        settings_address: Some(bait.local_addr().unwrap().to_string()),
         ..Config::default()
     };
     std::fs::write(&path, toml::to_string(&cfg).unwrap()).unwrap();

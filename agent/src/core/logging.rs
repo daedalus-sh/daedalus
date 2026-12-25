@@ -9,7 +9,7 @@ use tracing::{Level, Metadata};
 use tracing_appender::non_blocking::WorkerGuard;
 use tracing_subscriber::fmt::MakeWriter;
 
-use crate::core::config::{Config, Mode};
+use crate::core::config::Config;
 use crate::core::paths::log_dir;
 
 /// Where a line goes beside the file.
@@ -20,14 +20,16 @@ enum Beside {
 }
 
 /// Daily-rotated file log, plus the terminal when running in the foreground.
-/// The controller, run by systemd, writes to its journal too: the box keeps,
+/// The one nix runs under systemd writes to its journal too: the box keeps,
 /// searches and alerts on its logs from there, and its pages show them.
 /// The guard flushes the file writer when dropped, so the caller keeps it
 /// for the life of the process.
 pub fn init_logging(cfg: &Config, foreground: bool) -> Result<WorkerGuard> {
     let beside = if foreground {
         Beside::Terminal
-    } else if cfg.mode == Mode::Controller && std::env::var_os("JOURNAL_STREAM").is_some() {
+    } else if cfg.updates == crate::core::config::UpdateMode::Nix
+        && std::env::var_os("JOURNAL_STREAM").is_some()
+    {
         Beside::Journal
     } else {
         Beside::Nothing

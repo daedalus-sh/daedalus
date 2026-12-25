@@ -10,6 +10,7 @@ pub mod containers;
 // Leaving the box, and a tunnel of this machine's own (tunnel/).
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub mod enroll;
+pub mod jobs;
 pub mod link;
 pub mod pair;
 /// What this machine allows, switched at the machine.

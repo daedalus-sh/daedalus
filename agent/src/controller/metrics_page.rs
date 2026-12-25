@@ -139,7 +139,6 @@ pub fn own_claude_metrics(shared: &Shared) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::config::Mode;
     use crate::core::facts::Facts;
     use crate::core::role::Role;
     use crate::core::state::State;
@@ -148,7 +147,7 @@ mod tests {
     /// A controller that listens for machines.
     fn controller_shared() -> Arc<Shared> {
         let shared = Shared::new(
-            Role::of(Mode::Controller),
+            Role::server(),
             Facts::default(),
             State::default(),
             Policy::default(),

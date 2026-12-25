@@ -230,7 +230,7 @@ mod tests {
 
     fn shared(allow: Allow, wants: &[&str]) -> Arc<Shared> {
         let s = Shared::new(
-            crate::core::role::Role::of(crate::core::config::Mode::Node),
+            crate::core::role::Role::plain(),
             crate::core::facts::Facts::default(),
             crate::core::state::State::default(),
             Policy::default(),

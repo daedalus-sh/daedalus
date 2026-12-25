@@ -222,6 +222,7 @@ fn nodes_file_outcome(
 pub struct Api {
     shared: Arc<Shared>,
     role: Role,
+    holds: Vec<daedalus_core::jobs::Job>,
     telemetry: TelemetryLevel,
     capabilities: Vec<Capability>,
     /// The root helper's socket, where `root` is offered.
@@ -253,6 +254,7 @@ impl Api {
             ),
             shared,
             role,
+            holds: cfg.holds.clone(),
             telemetry: cfg.telemetry,
             root_socket: cfg.controller.root_socket.clone(),
             runs: Arc::default(),
@@ -1004,7 +1006,7 @@ impl Api {
         SystemInfo {
             api: API_VERSION,
             version: crate::VERSION.into(),
-            mode: self.role.mode,
+            holds: self.holds.clone(),
             hostname: crate::core::facts::hostname(),
             os: OsInfo {
                 os: f.os.clone(),

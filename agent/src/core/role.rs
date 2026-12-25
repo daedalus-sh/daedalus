@@ -1,41 +1,36 @@
-//! Which parts of the agent run on this machine, decided once from
-//! config.toml's `mode` — the one place that says what a node and the
-//! controller each run, so no other module asks which one it is.
+//! Which parts of the agent run on this computer, decided once from the jobs
+//! it holds (config.toml's `holds`) and from who updates it (`updates`), so
+//! no other module asks.
 //!
-//! | part                                | node                          | controller                      |
-//! |-------------------------------------|-------------------------------|---------------------------------|
-//! | the local socket (ipc/local/), telemetry | yes                        | yes                             |
-//! | metrics page (`/healthz`, `/nodes/metrics`) | no — a node listens on nothing | yes, on `metrics_listen` |
-//! | link to the controller (node/link.rs) | yes                         | no — it is the controller       |
-//! | listener for the machines' links    | no                            | yes, where `listen` names one   |
-//! | self-update (`updates`)             | yes                           | no — nix moves it with the lock |
-//! | keep-awake hold (the box's policy)  | yes                           | no — a server does not sleep    |
-//! | `install` / `uninstall`             | yes                           | refused — nix manages it        |
-//! | session: Claude remote control      | yes, in the tray or its unit  | yes, inside the service         |
-//! | updating Claude Code (`claude update`) | yes, when the box asks     | no — nix pins it on the box     |
-//! | tray                                | where there is a desktop      | no                              |
+//! | part                                     | runs                                     |
+//! |------------------------------------------|------------------------------------------|
+//! | the local socket (ipc/local/), telemetry | always                                   |
+//! | link to the settings (node/link.rs)      | unless the settings live here            |
+//! | listener for the other computers' links  | where the settings live, on `listen`     |
+//! | metrics page (`/healthz`, `/nodes/metrics`) | where the settings live, on `metrics_listen`; any other computer listens on nothing |
+//! | self-update, `install` and `uninstall`, updating Claude Code | unless nix moves this agent |
+//! | awake hold                               | unless nix moves this agent: a server does not sleep |
+//! | session: Claude remote control           | always; in the service where nix moves it, else in the tray or its unit |
+//! | tray                                     | where there is a desktop, unless nix moves this agent |
 //!
-//! A node is every machine that joins the network: Windows, macOS, or a
-//! Linux desktop or server (the root service, the `session` user unit, and
-//! on an x86_64 desktop the tray). The controller is the box itself —
-//! NixOS by definition — running the same Linux code as its own user,
-//! built, configured and moved by nix: ONE process (`run`, or `serve` in a
-//! terminal) holding the metrics page, telemetry, the session and the web
-//! UI, and the listener the machines' links reach (link/). What it offers
-//! is derived from this table and the config (`api::capabilities`), never
-//! from the OS.
+//! Every computer is a node: Windows, macOS, a Linux desktop or server, and
+//! the one that keeps the settings, which is in its own list like the rest.
+//! What it offers is derived from this and the config (`api::capabilities`),
+//! never from the OS.
 
 use anyhow::{bail, Result};
+use daedalus_core::jobs::Job;
 use serde::Serialize;
 
-use crate::core::config::Mode;
+use crate::core::config::UpdateMode;
 
 /// The parts that run, per the table above.
 #[cfg_attr(test, derive(ts_rs::TS))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct Role {
-    pub mode: Mode,
-    /// Keep the link to the controller (node/link.rs).
+    /// The settings live here: the pages, the list of computers, the store.
+    pub settings: bool,
+    /// Keep the link to the computer that keeps them (node/link.rs).
     pub link: bool,
     /// Look for, and (per `updates`) install, newer releases.
     pub self_update: bool,
@@ -53,55 +48,53 @@ pub struct Role {
     /// A tray may run (where the OS has one and a desktop is present).
     pub tray: bool,
     /// The metrics page answers on `[controller] metrics_listen`: `/healthz`
-    /// and `/nodes/metrics` (controller/metrics_page.rs), for the box's
-    /// Prometheus. A node has no page: it listens on nothing, loopback
-    /// included.
+    /// and `/nodes/metrics` (controller/metrics_page.rs), for Prometheus.
     pub metrics_page: bool,
-    /// The machines' links are accepted (controller/link/), where
+    /// The other computers' links are accepted (controller/link/), where
     /// `[controller] listen` names an address.
     pub node_listener: bool,
 }
 
 impl Role {
-    pub const fn of(mode: Mode) -> Self {
-        match mode {
-            Mode::Node => Self {
-                mode,
-                link: true,
-                self_update: true,
-                keep_awake: true,
-                installer: true,
-                session: true,
-                session_in_service: false,
-                claude_update: true,
-                tray: true,
-                metrics_page: false,
-                node_listener: false,
-            },
-            Mode::Controller => Self {
-                mode,
-                link: false,
-                self_update: false,
-                keep_awake: false,
-                installer: false,
-                session: true,
-                session_in_service: true,
-                claude_update: false,
-                tray: false,
-                metrics_page: true,
-                node_listener: true,
-            },
+    pub fn of(holds: &[Job], updates: UpdateMode) -> Self {
+        let settings = holds.contains(&Job::Settings);
+        let own = updates != UpdateMode::Nix;
+        Self {
+            settings,
+            link: !settings,
+            self_update: own,
+            keep_awake: own,
+            installer: own,
+            session: true,
+            session_in_service: !own,
+            claude_update: own,
+            tray: own,
+            metrics_page: settings,
+            node_listener: settings,
         }
     }
 
-    /// `install` and `uninstall` stop here on the controller.
+    /// A computer that holds no job.
+    pub fn plain() -> Self {
+        Self::of(&[], UpdateMode::SelfInstall)
+    }
+
+    /// `install` and `uninstall` stop here where nix moves the agent.
     pub fn allow_install(&self, verb: &str) -> Result<()> {
         if !self.installer {
             bail!(
-                "`{verb}` refuses in controller mode: nix manages this machine (config.toml says mode = \"controller\")"
+                "`{verb}` refuses: nix manages this computer (config.toml says updates = \"nix\")"
             );
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+impl Role {
+    /// A NixOS server that does every job.
+    pub fn server() -> Self {
+        Self::of(&Job::ALL, UpdateMode::Nix)
     }
 }
 
@@ -110,19 +103,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_node_runs_everything_and_the_controller_leaves_nix_its_part() {
-        let node = Role::of(Mode::Node);
+    fn the_jobs_and_who_updates_decide_what_runs() {
+        let node = Role::plain();
         assert!(node.link && node.self_update && node.keep_awake && node.installer);
         assert!(node.session && node.tray && node.claude_update);
-        assert!(!node.session_in_service && !node.node_listener);
+        assert!(!node.settings && !node.session_in_service && !node.node_listener);
         assert!(!node.metrics_page);
         assert!(node.allow_install("install").is_ok());
 
-        let c = Role::of(Mode::Controller);
+        let c = Role::server();
         assert!(!c.link && !c.self_update && !c.keep_awake && !c.installer && !c.tray);
-        assert!(!c.claude_update && c.metrics_page);
+        assert!(!c.claude_update && c.metrics_page && c.settings);
         assert!(c.session && c.session_in_service && c.node_listener);
         let e = c.allow_install("uninstall").unwrap_err().to_string();
-        assert!(e.contains("controller mode") && e.contains("nix"), "{e}");
+        assert!(e.contains("nix"), "{e}");
+
+        // The two are apart: a computer that keeps only the builds still
+        // links, and one that keeps the settings may update itself.
+        let builds = Role::of(&[Job::Builds], UpdateMode::SelfInstall);
+        assert_eq!(builds, node);
+        let alone = Role::of(&Job::ALL, UpdateMode::SelfInstall);
+        assert!(alone.settings && alone.self_update && alone.tray && !alone.link);
     }
 }

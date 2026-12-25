@@ -1,12 +1,12 @@
 # The controller — the daedalus agent (agent/) on the box itself, in
-# `mode = "controller"`: one process as the operator. It serves the browser
+# with every job of the home (`holds`): one process as the operator. It serves the browser
 # (through the ingress adapter, `daedalus-edge`), its local socket, the box's
 # facts at the `minimal` telemetry level, the metrics page every machine's
 # telemetry is scraped from, the listener the other machines' links reach,
 # the box's Claude remote control in the configuration checkout, and the
 # Claude sessions a page asks it to resume.
 #
-# agent/README.md "Controller mode" is what the agent does with each of
+# agent/README.md "The computer that keeps the home" is what the agent does with each of
 # these; nix/README.md "The controller" is how this box wires them — ports
 # and firewall, the advertised address, config.toml, the unit's environment
 # and sandbox. The root helper is root-helper.nix, Claude's logs
@@ -567,7 +567,14 @@ let
   inherit (config.fleet.daedalus) statusPort;
 
   configFile = (pkgs.formats.toml { }).generate "daedalus-agent-controller.toml" {
-    mode = "controller";
+    holds = [
+      "settings"
+      "sign-in"
+      "database"
+      "door"
+      "builds"
+    ];
+    updates = "nix";
     data_dir = dataDir;
     # The box already has node-exporter and its own snapshots; minimal is the
     # machine and how it is doing, no drives, services or package lists.
@@ -729,7 +736,7 @@ in
     description = ''
       The TCP port the controller accepts the other machines' links on
       (TLS, key-pinned). Opened on the LAN interface only, published to the
-      LAN as the `_daedalus-controller._tcp` SRV record, and what the controller
+      LAN as the `_home-settings._tcp` SRV record, and what the controller
       tells machines to dial.
     '';
   };
@@ -850,13 +857,17 @@ in
     };
     fleet.modules.wg-easy.tunnelHostPorts = [ { inherit port; } ];
 
-    fleet.dnsSrv = [
-      {
-        service = "_daedalus-controller._tcp";
-        target = config.fleet.wanHost;
-        inherit port;
-      }
-    ];
+    # Two names for one release: an agent before 0.48 asks for the second.
+    fleet.dnsSrv =
+      map
+        (service: {
+          inherit service port;
+          target = config.fleet.wanHost;
+        })
+        [
+          "_home-settings._tcp"
+          "_daedalus-controller._tcp"
+        ];
 
     systemd.tmpfiles.rules = [
       "d ${configDir} 0755 root root -"

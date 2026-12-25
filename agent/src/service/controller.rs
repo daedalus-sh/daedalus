@@ -32,16 +32,9 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
         rotating = keys.info().is_some(),
         "controller identity loaded"
     );
-    use daedalus_controller_core::{Roles, Supervisor, Updater};
-    let plan = Roles::Controller
-        .plan(true, true)
-        .context("controller role unsupported")?;
     anyhow::ensure!(
-        plan.local_supervisor == Supervisor::Controller
-            && plan.updater == Updater::Host
-            && !shared.role.self_update
-            && !shared.role.link,
-        "conflicting controller supervisors"
+        !shared.role.self_update && !shared.role.link,
+        "the computer that keeps the settings is updated by its host and joins nobody"
     );
     let listen = cfg.controller_listen();
     let mut parts = ControllerParts {
@@ -63,6 +56,7 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
     let mut registry = link::Registry::new(Arc::clone(&shared.events), link::Limits::default());
     registry = registry.with_enrollment_guard(parts.keys.forward())?;
     crate::controller::enrollment::cleanup::start(parts.keys.forward(), stop)?;
+    registry = registry.with_jobs(cfg.holds.clone());
     if let Some(host) = &cfg.controller.session_host {
         registry = registry.with_allow_list(host.allow_list.to_path_buf());
     }

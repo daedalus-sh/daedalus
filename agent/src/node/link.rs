@@ -2,12 +2,12 @@
 //! to trust it, and keeping one connection to it — the hello, the pushes,
 //! the box's word back.
 //!
-//! **Where to.** config.toml's `controller_address`; else the SRV record
-//! `_daedalus-controller._tcp` under the search domains (discover.rs),
+//! **Where to.** config.toml's `settings_address`; else the SRV record
+//! `_home-settings._tcp` under the search domains (discover.rs),
 //! asked again every `REDISCOVER`. With neither the machine reaches nobody
 //! and asks again every `IDLE_RETRY`.
 //!
-//! **Whom to trust** (`Target::pin`): config.toml's `controller_pin`, set
+//! **Whom to trust** (`Target::pin`): config.toml's `settings_key`, set
 //! by `install --pin` or `pair` (pair.rs), and nothing else — no key is
 //! trusted on first use (trust T1). Without a pin the machine is
 //! **unpaired**: it resolves nothing and dials nobody, and the status page
@@ -26,7 +26,7 @@
 //! `rotate` request: the new key and the pinned key's signature over it
 //! (identity.rs `verify_rotation`). The machine checks it against THAT key
 //! — never against anything the request carries — rewrites config.toml's
-//! `controller_pin`, then acknowledges and reconnects, asking for the new
+//! `settings_key`, then acknowledges and reconnects, asking for the new
 //! key by name (tls.rs `server_name_for`). A statement that does not verify
 //! is refused and nothing moves; only the holder of the pinned key can make
 //! one, so an impostor, which cannot finish the handshake, cannot either.
@@ -108,13 +108,13 @@ const IDLE_RETRY: Duration = Duration::from_secs(60);
 pub struct Target {
     pub address: String,
     pub found_via: FoundVia,
-    /// The SHA-256 of the key to accept: config.toml's `controller_pin`.
+    /// The SHA-256 of the key to accept: config.toml's `settings_key`.
     pub pin: [u8; 32],
 }
 
 /// Why a machine without a pin has no target (module doc); the loop never
 /// asks, it shows `unpaired` instead.
-pub const NO_PIN: &str = "no controller_pin in config.toml: this machine is unpaired and trusts \
+pub const NO_PIN: &str = "no settings_key in config.toml: this machine is unpaired and trusts \
      no controller until it is paired (`daedalus-agent pair --pin <fingerprint>`)";
 
 /// The pure half of choosing a target (module doc). The pin is config.toml's
@@ -127,9 +127,7 @@ pub fn resolve_target(
     dns: impl FnOnce() -> Option<(String, String)>,
 ) -> Result<Option<Target>, String> {
     let pin = match config_pin.map(str::trim).filter(|p| !p.is_empty()) {
-        Some(p) => {
-            parse_fingerprint(p).map_err(|e| format!("controller_pin in config.toml: {e}"))?
-        }
+        Some(p) => parse_fingerprint(p).map_err(|e| format!("settings_key in config.toml: {e}"))?,
         None => return Err(NO_PIN.into()),
     };
     let (address, found_via) = match config_address.map(str::trim).filter(|a| !a.is_empty()) {
@@ -262,7 +260,10 @@ pub fn run_loop_at(
     // The pin the loop last ran under, to tell a pairing with another box
     // (the santree grant goes) from a rotation (it stays).
     let mut last_pin: Option<Option<String>> = None;
-    shared.link.set_status(|l| l.fingerprint = id.fingerprint());
+    shared.link.set_status(|l| {
+        l.fingerprint = id.fingerprint();
+        l.jobs = crate::node::jobs::load(config_path);
+    });
     loop {
         if stop.is_stopped() {
             return;
@@ -275,6 +276,7 @@ pub fn run_loop_at(
             backoff = BACKOFF_MIN;
             if last_pin.as_ref().is_some_and(|p| *p != keys.pin) {
                 drop_santree(&shared);
+                forget_jobs(&shared, config_path);
             }
             last_pin = Some(keys.pin.clone());
         }
@@ -430,6 +432,7 @@ pub fn run_loop_at(
             Ended::Revoked => {
                 tracing::warn!("link: the box revoked this machine");
                 drop_santree(&shared);
+                forget_jobs(&shared, config_path);
                 // What was allowed was allowed to a server that no longer
                 // has this machine (node/permit.rs).
                 crate::node::permit::forget(&shared, config_path);
@@ -548,6 +551,10 @@ pub fn connect_once(
         l.pairing_code = code;
         l.error = None;
     });
+    if !welcome.jobs.is_empty() && shared.link.status().is_none_or(|l| l.jobs != welcome.jobs) {
+        crate::node::jobs::keep(config, &welcome.jobs);
+        shared.link.set_status(|l| l.jobs = welcome.jobs.clone());
+    }
     // The box this machine pins says where its pages are: what "Open
     // Daedalus" opens. Kept like the pin; https alone (`https_origin`).
     if let Some(app) = welcome.app_url.as_deref().and_then(https_origin) {
@@ -568,7 +575,7 @@ pub fn connect_once(
     // Where a rotation re-pins: config.toml, where the pin is (module doc).
     let repin = |new: &[u8; 32]| -> Result<(), String> {
         let fp = format_fingerprint(&digest(new));
-        crate::core::config::set_controller_pin_at(config, &fp).map_err(|e| format!("{e:#}"))
+        crate::core::config::set_settings_key_at(config, &fp).map_err(|e| format!("{e:#}"))
     };
     let ended = converse(
         &mut tls,
@@ -1414,6 +1421,12 @@ fn converse(
     }
 }
 
+/// The computer that said where the jobs live is not trusted any more.
+fn forget_jobs(shared: &Shared, config: &Path) {
+    crate::node::jobs::keep(config, &[]);
+    shared.link.set_status(|l| l.jobs.clear());
+}
+
 /// Withdraw the box's santree grant from the policy held and kept: a machine
 /// the box revoked, or one paired with another box, must not reach the
 /// session host it was told of (santree.rs refuses at once, rather than
@@ -1491,7 +1504,7 @@ mod tests {
         // A config pin that is not a fingerprint is said, never trusted past.
         assert!(resolve_target(Some("box.lan:7788"), Some("nope"), no_dns)
             .unwrap_err()
-            .contains("controller_pin"));
+            .contains("settings_key"));
         assert!(resolve_target(Some("box.lan"), Some(&fp(1)), no_dns).is_err());
     }
 
@@ -1517,7 +1530,7 @@ mod tests {
             ..Policy::default()
         };
         let shared = Shared::new(
-            crate::core::role::Role::of(crate::core::config::Mode::Node),
+            crate::core::role::Role::plain(),
             crate::core::facts::Facts::default(),
             crate::core::state::State::default(),
             granted.clone(),

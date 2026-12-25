@@ -21,7 +21,7 @@
 //! backoff from `BACKOFF_MIN` to `BACKOFF_MAX`.
 //!
 //! **Trust.** A machine pins the controller's key by its fingerprint
-//! (identity.rs): config.toml's `controller_pin` (what `install --pin` and
+//! (identity.rs): config.toml's `settings_key` (what `install --pin` and
 //! `pair` write, pair.rs) and nothing else, never silently replaced:
 //! another key is a loud error on the status page and in the tray, and a
 //! machine with no pin is `unpaired` and dials nobody (node.rs).
@@ -102,8 +102,9 @@ pub const UNKNOWN_PER_MINUTE: usize = 10;
 pub const POLICY_REQUESTS_PER_MINUTE: usize = 10;
 /// Addresses whose unknown keys are counted at once (the oldest go).
 pub const UNKNOWN_ADDRESSES: usize = 1024;
-/// The SRV record a machine asks for when it has no address.
-pub const SRV_SERVICE: &str = "_daedalus-controller._tcp";
+/// The SRV records a computer asks for when it has no address, in order: the
+/// name since 0.48, and the one before it, which goes with the next release.
+pub const SRV_SERVICES: [&str; 2] = ["_home-settings._tcp", "_daedalus-controller._tcp"];
 
 /// Where the link stands, as the status page and the tray say it:
 /// `unpaired` (no pin: nothing is dialled until `pair`), `connecting`,
@@ -187,6 +188,12 @@ pub struct LinkStatus {
     /// governs it (tunnel/): the link and santree go through it alone.
     /// Null without one.
     pub tunnel: Option<TunnelStatus>,
+    /// Where each job of the home lives, as the computer that keeps the
+    /// settings last said it; kept across restarts, so this one knows with no
+    /// other computer on.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    #[cfg_attr(feature = "ts", ts(as = "Option<Vec<crate::jobs::JobHome>>", optional))]
+    pub jobs: Vec<crate::jobs::JobHome>,
 }
 
 /// The tunnel as the status page and the tray show it (tunnel/ `status`).

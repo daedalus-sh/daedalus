@@ -59,15 +59,18 @@ release carries it) and configured by nix. It runs the local socket,
 telemetry, the session (inside the service), the control plane's web front, the
 listener for the machines' links and the metrics page — and no link of its
 own, self-update, keep-awake, app or installer (`install` and `uninstall`
-refuse there). A node's build refuses `mode = "controller"`. The feature builds
+refuse there). A node's build refuses to hold `settings`. The feature builds
 on macOS and Windows too, where nothing runs it yet: what only NixOS has is
 behind the runner (`src/controller/nixos_runner.rs`), what only Linux or unix
 has behind a module that refuses (`none.rs`, `no_*.rs`), always with a typed
 "this system cannot ..." and never a pass.
 
-## Controller mode
+## The computer that keeps the home
 
-`mode = "controller"` is the agent on the box: one process as the operator
+`holds` in config.toml names the jobs a computer does for the home: `settings`,
+`sign-in`, `database`, `door`, `builds` (`core/src/jobs.rs`). Every other computer is
+told where each lives and remembers it (`jobs.json`, `src/node/jobs.rs`). The box
+holds all five and is updated by nix (`updates = "nix"`). It is one process as the operator
 (`daedalus-agent run` under systemd; `serve` is the same in a terminal),
 with
 
@@ -107,7 +110,8 @@ with
 With no controller above it, nix writes the controller's own policy:
 
 ```toml
-mode = "controller"
+holds = ["settings", "sign-in", "database", "door", "builds"]
+updates = "nix"
 telemetry = "minimal"                    # full | minimal | off
 
 [controller]
@@ -241,9 +245,9 @@ key, four hex characters to a group (`3f2a:9c01:…`); a node id is the first
 sixteen hex characters of the same digest.
 
 **Where it connects, and whom it trusts.** The address is config.toml's
-`controller_address`, else the SRV record `_daedalus-controller._tcp` under
+`settings_address`, else the SRV record `_home-settings._tcp` under
 the search domains DHCP handed out (and `search_domains`). The key is
-config.toml's `controller_pin`, which `install --pin` or `pair` writes
+config.toml's `settings_key`, which `install --pin` or `pair` writes
 and nothing else supplies — nothing is trusted on first use.
 A machine without a pin is **unpaired** and dials nobody. A controller that
 presents another key is refused, and the status page and the app say
@@ -272,7 +276,7 @@ OLD key, the statement that the new one succeeds it. Until the grace period
 ends the listener presents each machine the key it pins (the machine names
 it in the TLS server name), and every connection under the old key gets the
 statement once: the machine checks it against the key its handshake just
-proved, re-pins `controller_pin` in config.toml in place, and reconnects.
+proved, re-pins `settings_key` in config.toml in place, and reconnects.
 A machine that was off all along, or older than 0.19.0, is re-pinned by
 hand. Rotation is no way out of a compromised key — whoever holds it can
 sign a statement of their own; a leaked key is replaced by pinning a new
@@ -756,21 +760,25 @@ get names of their own.
 
 ### config.toml
 
-`install` writes the first three keys (and `controller_address` and
-`controller_pin` when `--controller` and `--pin` name them); every key is
+`install` writes the first three keys (and `settings_address` and
+`settings_key` when `--controller` and `--pin` name them); every key is
 optional, and a top-level key the agent does not know is ignored, so an
 older install's file still starts the service. The header of
 `src/core/config.rs` is the reference.
 
+0.48 reads and writes the names before it too (`controller_address`,
+`controller_pin`, `mode = "controller"`), so an update can be rolled back. The
+release after it drops them.
+
 ```toml
 log_level = "info"        # a tracing filter: "debug" for a bug report; one that is not a filter is refused
-search_domains = []       # more domains to ask for _daedalus-controller._tcp
-updates = "self"          # self | report: install a newer release, or only say one is available
-# mode = "node"           # node | controller
+search_domains = []       # more domains to ask for _home-settings._tcp
+updates = "self"          # self | report | nix: install a newer release, only say one is available, or leave it to nix
+# holds = []              # the jobs this computer does for the home
 # telemetry = "full"      # full | minimal | off
 # data_dir = "…"
-# controller_address = "…" # host:port; absent: DNS
-# controller_pin = "…"     # the controller key's fingerprint; absent: unpaired
+# settings_address = "…"  # the computer that keeps the settings, host:port; absent: DNS
+# settings_key = "…"      # its key's fingerprint; absent: unpaired
 # app_url = "…"            # the app of the box it is linked to, as the box says
 allow = []                # what the server may use this machine for: nothing until its owner says so
 allow_version = 2         # which names `allow` knew when it was written

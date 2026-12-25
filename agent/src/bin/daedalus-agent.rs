@@ -294,7 +294,7 @@ fn serve_foreground() -> Result<()> {
 fn role() -> role::Role {
     config::load_for_user()
         .map(|c| c.role())
-        .unwrap_or(role::Role::of(config::Mode::Node))
+        .unwrap_or(role::Role::plain())
 }
 
 fn install(args: &[String]) -> Result<()> {
@@ -318,16 +318,14 @@ fn install_os(args: &[String]) -> Result<()> {
     }) {
         daedalus_agent::node::pair::forget_last_box();
     }
-    let cfg = config::Config {
-        controller_pin: pairing.map(|p| p.pin),
-        controller_address: controller,
-        ..config::Config::default()
-    };
+    let mut cfg = config::Config::default();
+    cfg.settings_key = pairing.map(|p| p.pin);
+    cfg.settings_address = controller;
     #[cfg(not(target_os = "macos"))]
     os::svc::install(&cfg)?;
     #[cfg(target_os = "macos")]
     os::mac::install_with(&cfg, &opts)?;
-    if let Some(pin) = &cfg.controller_pin {
+    if let Some(pin) = &cfg.settings_key {
         say_standing(pin);
     } else if !daedalus_agent::node::pair::paired_at(&daedalus_agent::core::paths::config_path())? {
         println!("\n{}", daedalus_agent::node::pair::unpaired_hint());

@@ -11,12 +11,13 @@
 use serde::{Deserialize, Serialize};
 
 use crate::claude::{Report, Roster, SessionAction, Summary};
-use crate::core::config::{Mode, TelemetryLevel};
+use crate::core::config::TelemetryLevel;
 use crate::core::role::Role;
 use crate::core::status::StatusDocument;
 use crate::link::wire::{Command, Hello, NodeState, Policy, PolicyRequest, ScreenPart};
 use crate::node::providers::ProviderReport;
 use crate::telemetry::Telemetry;
+use daedalus_core::jobs::Job;
 
 pub use daedalus_core::link::wire::{Capability, NodeKind};
 
@@ -142,7 +143,8 @@ pub struct OsInfo {
 pub struct SystemInfo {
     pub api: u32,
     pub version: String,
-    pub mode: Mode,
+    /// The jobs this computer does for the home.
+    pub holds: Vec<Job>,
     pub hostname: String,
     pub os: OsInfo,
     /// The agent's, in seconds.
@@ -1395,7 +1397,7 @@ mod tests {
         SystemInfo {
             api: 1,
             version: "0.13.0".into(),
-            mode: Mode::Controller,
+            holds: Job::ALL.to_vec(),
             hostname: "box".into(),
             os: OsInfo {
                 os: "linux".into(),
@@ -1408,7 +1410,7 @@ mod tests {
             uptime_secs: 5,
             os_uptime_secs: Some(100),
             booted_at: Some("2026-09-27T10:00:00Z".into()),
-            role: Role::of(Mode::Controller),
+            role: Role::server(),
             telemetry: TelemetryLevel::Minimal,
             capabilities: vec![
                 Capability::ClaudeRemoteControl,
@@ -1431,10 +1433,10 @@ mod tests {
         assert_eq!(
             wire(&info),
             concat!(
-                r#"{"api":1,"version":"0.13.0","mode":"controller","hostname":"box","#,
+                r#"{"api":1,"version":"0.13.0","holds":["settings","sign-in","database","door","builds"],"hostname":"box","#,
                 r#""os":{"os":"linux","name":"NixOS","version":"25.11","arch":"x86_64","cpu":"AMD Ryzen 7","memory_bytes":64},"#,
                 r#""uptime_secs":5,"os_uptime_secs":100,"booted_at":"2026-09-27T10:00:00Z","#,
-                r#""role":{"mode":"controller","link":false,"self_update":false,"keep_awake":false,"#,
+                r#""role":{"settings":true,"link":false,"self_update":false,"keep_awake":false,"#,
                 r#""installer":false,"session":true,"session_in_service":true,"claude_update":false,"#,
                 r#""tray":false,"metrics_page":true,"node_listener":true},"#,
                 r#""telemetry":"minimal","capabilities":["claude.remote_control","telemetry.minimal","nodes"],"#,

@@ -18,6 +18,7 @@
 pub mod identity;
 pub mod invitation;
 pub mod ipc;
+pub mod jobs;
 pub mod joining;
 pub mod link;
 pub mod meeting;

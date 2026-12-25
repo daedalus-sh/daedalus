@@ -100,6 +100,10 @@ fn node_policy_view(id: &str, rust: &[u8]) -> Option<String> {
     let mut v = parse(std::str::from_utf8(rust).ok()?)?;
     let value = field(&mut v, "value")?;
     if list {
+        // This computer in its own list came after Node (wave 9.6).
+        if let J::Obj(f) = value {
+            f.retain(|(k, _)| *k != s16("here"));
+        }
         if let Some(J::Arr(machines)) = field(value, "machines") {
             for m in machines {
                 if let Some(status) = field(m, "status") {

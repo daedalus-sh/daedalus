@@ -166,7 +166,6 @@ impl Shared {
 mod tests {
     use super::*;
     use crate::claude::{ClaudeState, Report, Roster};
-    use crate::core::config::Mode;
 
     /// The link pushes on a generation, which moves when a report or a
     /// roster says something new — never for its clock or the costs that
@@ -174,7 +173,7 @@ mod tests {
     #[test]
     fn generations_move_on_content_not_on_clocks() {
         let shared = Shared::new(
-            Role::of(Mode::Controller),
+            Role::server(),
             Facts::default(),
             State::default(),
             Policy::default(),

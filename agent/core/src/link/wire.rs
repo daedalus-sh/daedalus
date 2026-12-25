@@ -552,6 +552,7 @@ pub struct Welcome {
     pub proto: u32,
     pub node_id: String,
     pub state: NodeState,
+    #[serde(default)]
     pub controller: ControllerId,
     #[serde(default)]
     pub policy: Option<Policy>,
@@ -564,6 +565,11 @@ pub struct Welcome {
     /// Daedalus" opens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app_url: Option<String>,
+    /// Where each job of the home lives, told to an approved computer, which
+    /// keeps it (node/link.rs). Since 0.48; `controller` above is what an older
+    /// one reads, and goes with the next release.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub jobs: Vec<crate::jobs::JobHome>,
 }
 
 /// What the box wants of a machine: the app's decision, sent by the

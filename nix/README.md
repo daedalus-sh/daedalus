@@ -301,7 +301,7 @@ one. `CONTRIBUTING.md` has the development loop.
 
 `stacks/daedalus/controller.nix` runs the agent (`agent/`, built by
 `nix/pkgs/daedalus-agent.nix` from the crate's own files) on the box
-itself in `mode = "controller"`: `daedalus-controller.service`, as the
+itself with every job of the home (`holds`): `daedalus-controller.service`, as the
 operator. Its config.toml is generated and linked at
 `/var/lib/daedalus-agent/config.toml`, the agent's fixed Linux path, from a
 root-owned directory, so the operator's process cannot rewrite its own
@@ -329,7 +329,7 @@ so a WireGuard peer reaches it at the LAN address too. It advertises
 host's name itself and not with the LAN address. Off the LAN and the tunnel
 that name resolves to the WAN address, where nothing is forwarded, so such a
 machine fails closed. The resolver publishes the same as
-`_daedalus-controller._tcp.<lanDomain>` (`fleet.dnsSrv`; a change to that list
+`_home-settings._tcp.<lanDomain>` (`fleet.dnsSrv`; a change to that list
 restarts pi-hole at the switch). Its `identity.key`, what every machine pins,
 is made on first start in the data directory above, on the state tree the
 host snapshots and replicates, so a restore brings the same key back. The

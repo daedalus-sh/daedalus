@@ -1,10 +1,10 @@
 //! Finding the controller without being told.
 //!
 //! The box runs the LAN's DNS and DHCP, so it announces its controller where
-//! every machine already looks: an SRV record `_daedalus-controller._tcp.<domain>`
+//! every machine already looks: an SRV record `_home-settings._tcp.<domain>`
 //! under the search domain DHCP handed out. The agent asks config.toml's
 //! `search_domains`, then each suffix its adapters carry (net.rs), and takes
-//! the first answer. A `controller_address` in config.toml wins over all of
+//! the first answer. A `settings_address` in config.toml wins over all of
 //! it (node/link.rs), for a machine whose DNS is not the box's. What DNS
 //! names is only an address: the key is still the pin's.
 //!
@@ -27,8 +27,9 @@ pub fn find_controller(cfg: &Config, adapter: &Adapter) -> Option<(String, Strin
         }
     }
     suffixes.into_iter().find_map(|suffix| {
-        let records = crate::os::srv_lookup(&format!("{}.{suffix}", crate::link::SRV_SERVICE));
-        crate::dns::pick(&records)
+        crate::link::SRV_SERVICES
+            .iter()
+            .find_map(|s| crate::dns::pick(&crate::os::srv_lookup(&format!("{s}.{suffix}"))))
             .map(|(target, port)| (format!("{}:{port}", target.trim_end_matches('.')), suffix))
     })
 }

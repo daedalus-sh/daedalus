@@ -2,8 +2,8 @@
 //! (as `tailscale up` follows Tailscale's). A machine installed without a
 //! pin runs **unpaired**: the service is up and the tray shows it, but it
 //! dials nobody and trusts no key (node/link.rs) — nothing is learned from
-//! whoever answers first. Pairing writes config.toml's `controller_pin`,
-//! and `controller_address` when one is named (without one the address
+//! whoever answers first. Pairing writes config.toml's `settings_key`,
+//! and `settings_address` when one is named (without one the address
 //! stays config.toml's, else DNS's), through the one writer `install`
 //! uses (config.rs `write_link_config_at`), then hands the running service
 //! the new keys (`reload`) and the link starts over under them. The machine
@@ -55,8 +55,8 @@ impl Pairing {
     /// Write both keys into the config.toml at `path` (module doc).
     pub fn write_at(&self, path: &Path) -> Result<()> {
         let cfg = Config {
-            controller_pin: Some(self.pin.clone()),
-            controller_address: self.controller.clone(),
+            settings_key: Some(self.pin.clone()),
+            settings_address: self.controller.clone(),
             ..Config::default()
         };
         crate::core::config::write_link_config_at(path, &cfg)
@@ -146,6 +146,7 @@ pub fn paired_at(path: &Path) -> Result<bool> {
 pub fn forget_last_box() {
     crate::core::paths::forget_santree();
     crate::node::containers::forget();
+    crate::node::jobs::keep(&crate::core::paths::config_path(), &[]);
     let _ = std::fs::remove_file(crate::core::paths::tunnel_path());
 }
 
@@ -156,7 +157,7 @@ pub fn moves_pin(path: &Path, pin: &str) -> bool {
     let key = |p: &str| parse_fingerprint(p.trim()).ok();
     let held = crate::core::config::load_at(path)
         .ok()
-        .and_then(|c| c.controller_pin)
+        .and_then(|c| c.settings_key)
         .and_then(|p| key(&p));
     held.is_none() || held != key(pin)
 }
@@ -226,7 +227,6 @@ pub fn standing(link: &LinkStatus, pin: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::config::Mode;
     use crate::core::role::Role;
     use std::sync::Arc;
 
@@ -243,7 +243,7 @@ mod tests {
 
     fn node_shared() -> Arc<Shared> {
         Arc::new(Shared::new(
-            Role::of(Mode::Node),
+            Role::plain(),
             crate::core::facts::Facts::default(),
             crate::core::state::State::default(),
             crate::link::wire::Policy::default(),
@@ -321,8 +321,8 @@ mod tests {
             "{text}"
         );
         let cfg: Config = toml::from_str(&text).unwrap();
-        assert_eq!(cfg.controller_pin.as_deref(), Some(fp(1).as_str()));
-        assert_eq!(cfg.controller_address.as_deref(), Some("box.lan:7788"));
+        assert_eq!(cfg.settings_key.as_deref(), Some(fp(1).as_str()));
+        assert_eq!(cfg.settings_address.as_deref(), Some("box.lan:7788"));
         assert!(paired_at(&path).unwrap());
         let (keys, moved) = shared.link.keys();
         assert_eq!(keys.pin.as_deref(), Some(fp(1).as_str()));

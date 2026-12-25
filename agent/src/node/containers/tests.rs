@@ -953,3 +953,21 @@ fn one_thing_is_asked_at_a_time_and_only_while_it_is_on() {
     hub.publish(on);
     assert_eq!(hub.ask(Ask::Undo), Ok(2));
 }
+
+#[test]
+fn a_computer_starts_its_apps_with_no_other_one_on() {
+    let p = plan(&[("a", app("a", 'a')), ("b", app("b", 'b'))]);
+    let f = Fake::new();
+    run(&f, &p).unwrap();
+    // The power comes back: nothing runs, and nobody is there to send a plan.
+    for b in f.0.borrow_mut().boxes.values_mut() {
+        b.running = false;
+    }
+    f.0.borrow_mut().did.clear();
+    let mut r = f.runner();
+    assert!(!r.recover().unwrap(), "nothing was interrupted");
+    r.keep().unwrap();
+    holds_only(&f, &p, "after the power cut");
+    let did = f.0.borrow().did.join("\n");
+    assert!(!did.contains("pull"), "{did}");
+}

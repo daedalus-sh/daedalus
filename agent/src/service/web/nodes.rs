@@ -590,28 +590,22 @@ pub(crate) fn locale_cmp(a: &str, b: &str) -> Ordering {
 }
 
 /// `controllerView`: where machines dial the controller, from `system.info`.
-async fn controller_view() -> Result<J, OpError> {
-    let info = match call(ApiRequest::SystemInfo).await? {
-        Ok(raw) => json(&raw)?,
-        Err(e) => {
+fn controller_view(info: &Result<J, String>) -> Result<J, OpError> {
+    let info = match info {
+        Ok(info) => info,
+        Err(why) => {
             return Ok(obj(vec![
                 ("reachable", J::Bool(false)),
-                ("error", jstr(&e.msg)),
+                ("error", jstr(why)),
             ]));
         }
     };
-    let field = |k: &str| prop(Some(&info), k).cloned().ok_or(OpError::Failed);
-    match prop(Some(&info), "controller") {
-        Some(J::Null) | None => {
-            let mode = js_string(&field("mode")?).ok_or(OpError::Failed)?;
-            Ok(obj(vec![
-                ("reachable", J::Bool(false)),
-                (
-                    "error",
-                    jstr(&format!("the agent on the box runs as {mode}")),
-                ),
-            ]))
-        }
+    let field = |k: &str| prop(Some(info), k).cloned().ok_or(OpError::Failed);
+    match prop(Some(info), "controller") {
+        Some(J::Null) | None => Ok(obj(vec![
+            ("reachable", J::Bool(false)),
+            ("error", jstr("this computer does not keep the settings")),
+        ])),
         Some(c) => {
             let address = match prop(Some(c), "advertise") {
                 Some(J::Arr(a)) => a.first().cloned().unwrap_or(J::Null),
@@ -684,6 +678,29 @@ fn network_facts(v: Option<&Value>) -> Option<String> {
     })
 }
 
+/// This computer in its own list: what it is, and the jobs it does for the
+/// home. It is no row of the machines' table: it never joined, and nothing
+/// that sends rows a policy may send it one.
+fn here(info: Option<&J>) -> J {
+    let at = |path: &[&str]| {
+        path.iter()
+            .try_fold(info?, |v, k| prop(Some(v), k))
+            .cloned()
+    };
+    let some = |path: &[&str]| at(path).unwrap_or(J::Null);
+    if at(&["controller", "public_key"]).is_none() {
+        return J::Null;
+    }
+    obj(vec![
+        ("name", some(&["hostname"])),
+        ("os", some(&["os", "os"])),
+        ("system", some(&["os", "name"])),
+        ("version", some(&["version"])),
+        ("holds", some(&["holds"])),
+        ("fingerprint", some(&["controller", "fingerprint"])),
+    ])
+}
+
 /// `machine.list` (`fetchMachinesFn`, `loadMachines`): Settings ›
 /// Machines' cards.
 pub(super) async fn machine_list(env: &Env, value: Value) -> Reply {
@@ -699,7 +716,11 @@ pub(super) async fn machine_list(env: &Env, value: Value) -> Reply {
     });
     let rows = list_nodes(env, listed.as_ref().ok().map(Vec::as_slice), phones).await?;
     let domain = lan_domain(env.export.as_deref()).await;
-    let view = controller_view().await?;
+    let info = match call(ApiRequest::SystemInfo).await? {
+        Ok(raw) => Ok(json(&raw)?),
+        Err(e) => Err(e.msg),
+    };
+    let view = controller_view(&info)?;
     let session = json(&session_host_line(call(ApiRequest::SantreeStatus).await?)?)?;
 
     // `joinMachines`: the decided rows, then every key waiting with no row.
@@ -804,6 +825,7 @@ pub(super) async fn machine_list(env: &Env, value: Value) -> Reply {
                 .unwrap_or(J::Null),
         ),
         ("sessionHost", session),
+        ("here", here(info.as_ref().ok())),
         ("machines", J::Arr(cards)),
         ("listError", list_error),
         ("unknownRuns", unknown),
@@ -1409,6 +1431,18 @@ mod tests {
     use super::recorded::own_fields;
     use super::*;
     use std::path::Path;
+
+    #[test]
+    fn this_computer_is_in_its_own_list_with_its_jobs() {
+        let info = parse(
+            r#"{"hostname":"study","version":"1","holds":["settings","door"],"os":{"os":"linux","name":"NixOS"},"controller":{"public_key":"ab","fingerprint":"cd"}}"#,
+        );
+        assert_eq!(
+            stringify(Some(&here(info.as_ref()))),
+            r#"{"name":"study","os":"linux","system":"NixOS","version":"1","holds":["settings","door"],"fingerprint":"cd"}"#
+        );
+        assert_eq!(stringify(Some(&here(None))), "null");
+    }
 
     fn fixture() -> Value {
         let path =

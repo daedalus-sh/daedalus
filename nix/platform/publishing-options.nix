@@ -317,7 +317,7 @@ in
           options = {
             service = lib.mkOption {
               type = lib.types.str;
-              example = "_daedalus-controller._tcp";
+              example = "_home-settings._tcp";
               description = "The service label pair, without the domain.";
             };
             target = lib.mkOption {

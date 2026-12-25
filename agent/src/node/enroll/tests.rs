@@ -1,7 +1,6 @@
 use std::path::Path;
 
 use super::*;
-use crate::core::config::Mode;
 use crate::core::role::Role;
 use crate::link::LinkState;
 use daedalus_core::wireguard::PeerConfig;
@@ -36,7 +35,7 @@ fn node(f: &Files, linked: bool) -> Shared {
         .write_at(&f.config)
         .unwrap();
     let s = Shared::new(
-        Role::of(Mode::Node),
+        Role::plain(),
         crate::core::facts::Facts::default(),
         crate::core::state::State::default(),
         crate::link::wire::Policy::default(),
@@ -147,8 +146,8 @@ fn an_approved_machine_gets_a_tunnel_and_leaving_takes_it_down() {
     let text = std::fs::read_to_string(&f.config).unwrap();
     assert!(text.starts_with("# mine\ntelemetry = \"minimal\"\n"));
     let cfg = crate::core::config::load_at(&f.config).unwrap();
-    assert_eq!(cfg.controller_pin.as_deref(), Some(fp(1).as_str()));
-    assert_eq!(cfg.controller_address.as_deref(), Some("192.168.0.2:7788"));
+    assert_eq!(cfg.settings_key.as_deref(), Some(fp(1).as_str()));
+    assert_eq!(cfg.settings_address.as_deref(), Some("192.168.0.2:7788"));
     assert!(matches!(s.link.dialer(), Dialer::Tunnel(_)));
     assert_eq!(s.link.tunnel_status().unwrap().address, "10.8.0.5");
     // Asked again: it has one.
@@ -175,7 +174,7 @@ fn an_approved_machine_gets_a_tunnel_and_leaving_takes_it_down() {
         assert!(!p.exists(), "{}", p.display());
     }
     let cfg = crate::core::config::load_at(&f.config).unwrap();
-    assert!(cfg.controller_pin.is_none() && cfg.controller_address.is_none());
+    assert!(cfg.settings_key.is_none() && cfg.settings_address.is_none());
     assert!(matches!(s.link.dialer(), Dialer::Direct));
     assert!(!s.link.keys().0.paired());
     // Left already is no error.

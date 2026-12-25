@@ -8,7 +8,7 @@
 //! tray or `daedalus-agent tunnel` ─ link.tunnel ─▶ service: a fresh WireGuard key
 //!   service ─ `tunnel {public_key}` over the approved link ─▶ box
 //!   box ─ the peer written on this machine's grant, then made ─▶ Remote
-//!   service ─ tunnel.toml, controller_address ─ the link again, through it
+//!   service ─ tunnel.toml, settings_address ─ the link again, through it
 //! ```
 //!
 //! The private key never leaves this machine. The tunnel reaches the box's
@@ -132,7 +132,7 @@ fn install(
     let written = crate::core::config::write_link_config_at(
         &files.config,
         &Config {
-            controller_address: Some(controller.to_string()),
+            settings_address: Some(controller.to_string()),
             ..Config::default()
         },
     );
