@@ -283,7 +283,7 @@ jobs:
         run: |
           case "$TMPDIR" in /private/tmp/dci.*) rm -rf "$TMPDIR" ;; esac
 
-  # An agent people have, released as 0.48.0, takes this tree as its next
+  # An agent people have, released as 0.49.0, takes this tree as its next
   # release, and comes back by itself where it does not last.
   update:
     name: A released agent updates to this, and back

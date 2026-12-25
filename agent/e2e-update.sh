@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# An installed agent and the next release: the released 0.48.0 finds this tree
+# An installed agent and the next release: the released 0.49.0 finds this tree
 # as a release called 0.6, installs it by itself and stays on it; and where that
-# release keeps dying, 0.48.0 comes back by itself and leaves it alone.
+# release keeps dying, 0.49.0 comes back by itself and leaves it alone.
 #
-# 0.48.0 is its own source, from its tag. Both are built with a throwaway key,
+# 0.49.0 is its own source, from its tag. Both are built with a throwaway key,
 # a feed on loopback, and two waits shortened (the first look, the time a new
 # version has to prove itself); this tree also with the name 0.6. The feed is
 # written by release.sh, which writes the real one. A loop stands in for
@@ -19,7 +19,7 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-from="${E2E_FROM:-agent-v0.48.0}"
+from="${E2E_FROM:-agent-v0.49.0}"
 cargo="${E2E_CARGO:-/tmp/agent-cargo}"
 target="${E2E_TARGET:-/tmp/e2e-update-target}"
 work="$(mktemp -d)"
