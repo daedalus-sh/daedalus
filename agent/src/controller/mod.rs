@@ -19,6 +19,7 @@ pub mod image_update;
 pub mod link;
 pub mod machines;
 pub mod mcp_reseal;
+pub mod meeting;
 pub mod metrics_page;
 pub mod nixos_runner;
 pub mod providers;

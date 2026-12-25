@@ -2818,3 +2818,6 @@ mod load;
 
 #[cfg(target_os = "linux")]
 mod grants;
+// The authority record must be Linux root's, as for grants.
+#[cfg(target_os = "linux")]
+mod meeting;

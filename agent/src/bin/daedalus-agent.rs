@@ -22,6 +22,8 @@ fn main() {
     let outcome = match verb {
         "install" => install(rest),
         "uninstall" => uninstall(rest),
+        "join" => join(rest),
+        "code" => code(rest),
         "pair" => pair(rest),
         "tunnel" => tunnel(rest),
         "run" => run_as_service(),
@@ -106,6 +108,8 @@ fn print_help() {
         "daedalus-agent {VERSION}\n\n\
          usage: daedalus-agent <verb>\n\n  \
          install [--key FINGERPRINT] [--at HOST:PORT]\n                       register and start the service and the tray (administrator);\n                       with --key it is paired at once, without it it runs unpaired\n                       (macOS: from inside Daedalus Agent.app, which it puts in place;\n                       [--installer-uid UID] is the app's own, [--replace-operator]\n                       lets another user become the one it serves)\n  \
+         join CODE            join the home that shows this code (administrator): it says whose\n                       home it is, and asks before it trusts it\n  \
+         code                 show your home's code, for another computer or a phone to join by\n  \
          pair --key FINGERPRINT [--at HOST:PORT]\n                       trust the home with that key (administrator), written\n                       to config.toml; the running service connects to it at once;\n                       --at where it is (else DNS). pair --check: exit 0 if paired\n                       it prints six digits: an owner compares and approves them\n  \
          tunnel               (macOS, Linux) once approved: a tunnel of its own to your home,\n                       to reach it away from home\n  \
          uninstall [--app]    stop and remove the service and the tray (administrator);\n                       macOS --app: log out, and remove the app too (the data stays)\n  \
@@ -395,10 +399,15 @@ fn pair(args: &[String]) -> Result<()> {
             daedalus_agent::node::pair::command_line("<key>", None)
         );
     };
-    let moved = daedalus_agent::node::pair::moves_pin(&path, &p.pin);
-    p.write_at(&path).with_context(|| {
+    trust(&p, &path)
+}
+
+/// Write `p` down, as an administrator, and let the running service follow.
+fn trust(p: &daedalus_agent::node::pair::Pairing, path: &std::path::Path) -> Result<()> {
+    let moved = daedalus_agent::node::pair::moves_pin(path, &p.pin);
+    p.write_at(path).with_context(|| {
         format!(
-            "config.toml is the service's: run `pair` as {}",
+            "config.toml is the service's: run this as {}",
             if cfg!(windows) {
                 "an administrator"
             } else {
@@ -414,6 +423,100 @@ fn pair(args: &[String]) -> Result<()> {
         Ok(_) => say_standing(&p.pin),
         Err(e) => println!("the service did not answer ({e}); it reads config.toml when it starts"),
     }
+    Ok(())
+}
+
+/// `join CODE` (meeting/join.rs): the service meets the home, the person says
+/// it is theirs, and the key is written down as `pair` writes one. Whoever is
+/// no administrator hears so first: a code works once.
+fn join(args: &[String]) -> Result<()> {
+    use daedalus_agent::ipc::local::call;
+    use daedalus_agent::meeting::join::{is_code, AnswerParams, CodeParams, Stage, View};
+    config::refuse_env_override("join")?;
+    role().allow_install("join")?;
+    let code = args.join(" ");
+    if !is_code(&code) {
+        bail!(
+            "usage: daedalus-agent join CODE\nThe code is in Daedalus, Computers › Add and \
+             manage, or `daedalus-agent code` on another of your computers"
+        );
+    }
+    let path = daedalus_agent::core::paths::config_path();
+    std::fs::OpenOptions::new()
+        .append(true)
+        .open(&path)
+        .with_context(|| match cfg!(windows) {
+            true => "run `join` in an administrator PowerShell",
+            false => "run `join` with sudo",
+        })?;
+    call::<()>(&LocalRequest::JoinBegin(CodeParams { code }))?;
+    let until = |done: fn(Stage) -> bool| -> Result<View> {
+        loop {
+            let view = call::<Option<View>>(&LocalRequest::JoinView)?;
+            let view = view.context("another program stopped it")?;
+            if view.stage == Stage::Ended {
+                bail!("not joined: {}", view.why.unwrap_or_default());
+            }
+            if done(view.stage) {
+                return Ok(view);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(300));
+        }
+    };
+    println!("looking for your home…");
+    let home = until(|s| s == Stage::Met)?;
+    let home = home.home.context("it did not say who it is")?;
+    println!("\nThis is {}.", home.name);
+    if daedalus_agent::node::pair::paired_at(&path)?
+        && daedalus_agent::node::pair::moves_pin(&path, &home.key)
+    {
+        println!("This computer is in another home now, and leaves it if you join this one.");
+    }
+    print!("Is it yours? Type yes to join it: ");
+    std::io::Write::flush(&mut std::io::stdout())?;
+    let mut said = String::new();
+    std::io::stdin().read_line(&mut said)?;
+    let mine = matches!(said.trim().to_lowercase().as_str(), "y" | "yes");
+    call::<()>(&LocalRequest::JoinAnswer(AnswerParams { mine }))?;
+    if !mine {
+        println!("Nothing changed.");
+        return Ok(());
+    }
+    println!("Now say in Daedalus, Computers › Add and manage, that this computer is yours.");
+    until(|s| s == Stage::Joined)?;
+    let pairing = daedalus_agent::node::pair::Pairing::new(&home.key, Some(&home.at))?;
+    trust(&pairing, &path)?;
+    let _ = call::<()>(&LocalRequest::JoinEnd);
+    Ok(())
+}
+
+/// `code`: the home's code, from any computer of the home.
+fn code(args: &[String]) -> Result<()> {
+    use daedalus_agent::meeting::{ShowParams, Shown};
+    if !args.is_empty() {
+        bail!("usage: daedalus-agent code");
+    }
+    let shown: Shown = daedalus_agent::ipc::local::call_within(
+        &LocalRequest::Code(ShowParams { show: true }),
+        daedalus_agent::ipc::local::DEADLINE,
+    )?;
+    if !shown.on {
+        bail!(
+            "codes cannot be used right now. Computers › Add and manage, in Daedalus, says how to \
+             join without one"
+        );
+    }
+    let Some(code) = shown.code else {
+        bail!("no code: {}", shown.why.unwrap_or_default());
+    };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)?;
+    let left = (shown.until.unwrap_or_default() - now.as_secs() as i64).max(0) / 60;
+    println!(
+        "\n  {code}\n\nOn the other computer, type it in the Daedalus app, or run\n  \
+         sudo daedalus-agent join {code}\n(Windows: without sudo, in an administrator \
+         PowerShell)\n\nIt works once, for {left} more minutes. Then open Daedalus, Computers › \
+         Add and manage, and say whose computer it is."
+    );
     Ok(())
 }
 
@@ -452,7 +555,7 @@ fn say_standing(pin: &str) {
         std::thread::sleep(std::time::Duration::from_millis(300));
     }
     println!(
-        "\nthe box has not answered yet; `daedalus-agent status` shows the link and, once it \
+        "\nyour home has not answered yet: a computer finds it on its own network for now; `daedalus-agent status` shows the link and, once it \
          waits for approval, its six digits"
     );
 }

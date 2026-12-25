@@ -23,8 +23,8 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-const OWNER: [u8; 32] = [7; 32];
-struct Dir(PathBuf);
+pub(super) const OWNER: [u8; 32] = [7; 32];
+pub(super) struct Dir(PathBuf);
 impl Drop for Dir {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.0);
@@ -92,8 +92,8 @@ fn join(cfg: &HostConfig, db: &mut Store, client: &Identity, purpose: Purpose) -
 /// A controller with one owner signed in (`OWNER`), and `kept` approved
 /// before enrollment existed. None when
 /// not root: the authority record must be root's.
-struct Site {
-    ctl: Ctl,
+pub(super) struct Site {
+    pub(super) ctl: Ctl,
     db: Store,
     record: PathBuf,
     allow: PathBuf,
@@ -105,6 +105,13 @@ impl Site {
     }
 }
 fn site(name: &str, kept: &[&Identity]) -> Result<Option<Site>> {
+    site_with(name, kept, |registry, _| registry)
+}
+pub(super) fn site_with(
+    name: &str,
+    kept: &[&Identity],
+    more: impl FnOnce(Registry, &Identity) -> Registry,
+) -> Result<Option<Site>> {
     let dir = Dir(scratch(name));
     let config = HostConfig {
         authority: dir.0.join("authority"),
@@ -165,7 +172,7 @@ fn site(name: &str, kept: &[&Identity]) -> Result<Option<Site>> {
     let server = config.identity.clone();
     registry.grants.host = Some(config);
     let allow = dir.0.join("allow");
-    let registry = Arc::new(registry.with_allow_list(allow.clone()));
+    let registry = Arc::new(more(registry.with_allow_list(allow.clone()), &server));
     let ctl = Ctl {
         listener: listen("127.0.0.1:0".parse()?, &server, registry.clone())?,
         registry,

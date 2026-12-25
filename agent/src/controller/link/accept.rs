@@ -563,6 +563,21 @@ fn converse(
                         said = Instant::now();
                         heard = said;
                     }
+                    Ok(Incoming::Request(Request { id: rid, m, p })) if m == name::MEETING => {
+                        let line = match registry.show_meeting(id, p) {
+                            Ok(shown) => Response::ok(rid, &shown),
+                            Err(e) => Response::err(Some(rid), e),
+                        };
+                        if tls
+                            .send(&serde_json::to_string(&line).unwrap_or_default())
+                            .is_err()
+                        {
+                            return "a write failed";
+                        }
+                        // The meeting server took its time.
+                        said = Instant::now();
+                        heard = said;
+                    }
                     Ok(Incoming::Request(Request { id: rid, m, p }))
                         if m == name::POLICY_REQUEST =>
                     {

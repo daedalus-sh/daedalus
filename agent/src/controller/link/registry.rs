@@ -45,6 +45,19 @@ pub const ACK_TIMEOUT: Duration = Duration::from_secs(5);
 /// Keys neither decided nor connected that are still remembered.
 pub const MAX_FORGOTTEN: usize = 256;
 
+/// How long a computer an owner let in by a code may take to its first line,
+/// when its own last word was lost: as long as a code lives.
+const EXPECTED: Duration = daedalus_core::meeting::LIFE;
+
+/// A computer an owner said yes to, in a meeting (controller/meeting.rs),
+/// before it was heard on a line.
+struct Expected {
+    /// What it said of itself there.
+    hello: Hello,
+    session: [u8; 32],
+    since: Instant,
+}
+
 /// How long an address an owner said no to brings no unknown key.
 const TURNED_AWAY: Duration = Duration::from_secs(600);
 
@@ -269,6 +282,8 @@ pub(super) struct Reg {
     pub(super) unknown_by_ip: HashMap<IpAddr, VecDeque<Instant>>,
     /// Addresses an owner said no to (`turn_away`), and when.
     turned_away: HashMap<IpAddr, Instant>,
+    /// By key: computers met by a code and not yet let in (`expect`).
+    expected: HashMap<[u8; 32], Expected>,
     /// Settings requests per approved machine, within the last minute.
     policy_requests: HashMap<String, VecDeque<Instant>>,
     /// When each approved machine last asked for a tunnel.
@@ -525,6 +540,8 @@ pub struct Registry {
     allow: Option<crate::controller::session_host::AllowList>,
     /// The jobs this computer does, told to each one that joined (`jobs_at`).
     holds: Vec<Job>,
+    /// The codes computers join by, where the home has them.
+    meetings: Option<Arc<crate::controller::meeting::Meetings>>,
     /// One `set_desired` at a time: the allow-list is written and the set
     /// applied in the order the sets came, so the file never ends on an
     /// older set than the registry.
@@ -551,6 +568,7 @@ impl Registry {
             preauth: Mutex::new(HashMap::new()),
             allow: None,
             holds: vec![],
+            meetings: None,
             apply: Mutex::new(Vec::new()),
         }
     }
@@ -567,6 +585,14 @@ impl Registry {
     pub fn with_jobs(mut self, holds: Vec<Job>) -> Self {
         self.holds = holds;
         self
+    }
+
+    pub fn with_meetings(mut self, meetings: crate::controller::meeting::Meetings) -> Self {
+        self.meetings = Some(Arc::new(meetings));
+        self
+    }
+    pub fn meetings(&self) -> Option<&Arc<crate::controller::meeting::Meetings>> {
+        self.meetings.as_ref()
     }
 
     /// Where each job lives, for a computer served with `key`. Every job is
@@ -731,7 +757,105 @@ impl Registry {
         if created {
             self.enter(&mut applied, key);
         }
+        // Met by a code, its last word lost: this line says it.
+        if let Some(expected) = binding.waits().then(|| self.take_expected(key)).flatten() {
+            match self.grants.approve(key, hello, &expected.session) {
+                Ok(()) => {
+                    self.enter(&mut applied, key);
+                    tracing::info!(node = %hello.node_id, "link: a computer met by a code came");
+                    return Ok(self.grants.opening(key, hello)?.0);
+                }
+                Err(e) => {
+                    tracing::warn!(node = %hello.node_id, error = %format!("{e:#}"), "link: a computer met by a code waits for approval")
+                }
+            }
+        }
         Ok(binding)
+    }
+
+    /// The owner behind `session`, their password just asked, said in a
+    /// meeting that the computer with this key is theirs. It is in as soon as
+    /// it says the same (`let_in`), or at its first line within `EXPECTED`.
+    fn expect(&self, card: &daedalus_core::meeting::talk::Card, session: [u8; 32]) -> Result<()> {
+        let key = card.key.0;
+        if !self.grants.may_expect(&key)? {
+            return Ok(());
+        }
+        // Its own first line says the rest; the row follows it.
+        let hello = Hello {
+            node_id: node_id_of(&key),
+            hostname: card.name.clone(),
+            os: card.system.name().into(),
+            arch: "unknown".into(),
+            agent_version: "unknown".into(),
+            ..Hello::default()
+        };
+        let since = Instant::now();
+        let mut reg = self.lock();
+        reg.expected.retain(|_, e| e.since.elapsed() < EXPECTED);
+        reg.expected.insert(
+            key,
+            Expected {
+                hello,
+                session,
+                since,
+            },
+        );
+        Ok(())
+    }
+    fn take_expected(&self, key: &[u8; 32]) -> Option<Expected> {
+        let expected = self.lock().expected.remove(key);
+        expected.filter(|e| e.since.elapsed() < EXPECTED)
+    }
+    /// What an owner's yes to a computer met by a code does here. Its key is
+    /// in from then on, and it may do nothing: the computer's own switches
+    /// (core/allow.rs) say what the home may use it for.
+    pub fn welcome(self: &Arc<Self>, session: [u8; 32]) -> crate::controller::meeting::Yes {
+        use crate::controller::meeting::{Heard, Yes};
+        let (first, then) = (self.clone(), self.clone());
+        Yes {
+            before: Box::new(move |card, _| first.expect(card, session)),
+            after: Box::new(move |card, heard| match heard {
+                Heard::Same => then.let_in(&card.key.0),
+                Heard::Nothing => Ok(()),
+                Heard::No => {
+                    then.lock().expected.remove(&card.key.0);
+                    Ok(())
+                }
+            }),
+        }
+    }
+    /// Both people said the same: the computer is in now, wherever it is.
+    fn let_in(&self, key: &[u8; 32]) -> Result<()> {
+        let mut applied = self.apply.lock_ok();
+        // None: its first line was faster.
+        let Some(e) = self.take_expected(key) else {
+            return Ok(());
+        };
+        self.grants.approve(key, &e.hello, &e.session)?;
+        self.enter(&mut applied, key);
+        tracing::info!(node = %e.hello.node_id, "link: a computer joined by a code");
+        Ok(())
+    }
+
+    /// The link's `meeting`: an approved computer shows the home's code.
+    pub(super) fn show_meeting(
+        &self,
+        id: &str,
+        p: Value,
+    ) -> Result<crate::meeting::Shown, ApiError> {
+        let ask: crate::meeting::ShowParams = serde_json::from_value(p)
+            .map_err(|e| ApiError::new(ErrorCode::BadRequest, format!("meeting: {e}")))?;
+        if !self.is_approved(id) {
+            return Err(ApiError::new(
+                ErrorCode::Unavailable,
+                "this computer is not approved",
+            ));
+        }
+        Ok(self
+            .meetings
+            .as_ref()
+            .map_or_else(Default::default, |m| m.shown(ask.show)))
     }
 
     /// A machine's first approved entry, its row just written. A connection

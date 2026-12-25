@@ -19,6 +19,9 @@ use crate::ipc::jsonl::LineReader;
 use crate::ipc::rpc::{line_of, ApiError, ErrorCode, Incoming, Response};
 use crate::util::Rebinding;
 
+/// Within `DEADLINE`; a home makes a code in at most 11 s.
+const CODE_WAIT: Duration = Duration::from_secs(13);
+
 /// The door's policy: `allow` asked per connection, at most `max`
 /// connections, each whole exchange within `deadline`.
 pub fn policy(allow: crate::ipc::door::Allow, max: usize, deadline: Duration) -> Policy {
@@ -124,6 +127,9 @@ pub(super) fn handle(
             containers_ask(shared, peer, crate::node::containers::Ask::Place(p))
         }
         R::LinkReload => link_reload(shared, &crate::core::paths::config_path()),
+        R::JoinView => value(&shared.joins.view()),
+        R::JoinBegin(_) | R::JoinAnswer(_) | R::JoinEnd => join(shared, peer, req),
+        R::Code(p) => value(&code(shared, peer, p)?),
         R::SettingsGet => value(&crate::core::status::settings_view(
             shared,
             Some(may_change(peer)),
@@ -194,6 +200,56 @@ pub(super) fn link_reload(shared: &Shared, config: &Path) -> Result<Value, ApiEr
         Ok(false) => Ok("config.toml's link keys are the ones in use".into()),
         Err(e) => Err(ApiError::new(ErrorCode::Internal, format!("{e:#}"))),
     }
+}
+
+/// `join.begin`, `.answer` and `.end` (meeting/join.rs): this computer's key
+/// talks, so the operator asks.
+fn join(shared: &Shared, peer: Option<&Peer>, req: LocalRequest) -> Result<Value, ApiError> {
+    if !shared.role.link {
+        return Err(ApiError::new(
+            ErrorCode::Unsupported,
+            "this computer keeps the home itself: others join it",
+        ));
+    }
+    changes(peer)?;
+    let done = match req {
+        LocalRequest::JoinBegin(p) => crate::identity::load_or_create().and_then(|id| {
+            let name = crate::core::facts::hostname();
+            shared.joins.begin(&p.code, id, name)
+        }),
+        LocalRequest::JoinAnswer(p) => shared.joins.answer(p.mine),
+        _ => {
+            shared.joins.end();
+            Ok(())
+        }
+    };
+    done.map(|()| Value::Null).map_err(|e| bad(e.to_string()))
+}
+
+/// `code`: the home answers for itself, any other computer asks it.
+fn code(
+    shared: &Shared,
+    peer: Option<&Peer>,
+    p: crate::meeting::ShowParams,
+) -> Result<crate::meeting::Shown, ApiError> {
+    changes(peer)?;
+    #[cfg(feature = "controller")]
+    if let Some(registry) = shared.nodes() {
+        let meetings = registry.meetings();
+        return Ok(meetings.map_or_else(Default::default, |m| m.shown(p.show)));
+    }
+    let unavailable = |why: &str| ApiError::new(ErrorCode::Unavailable, why);
+    if !shared.link.linked() {
+        return Err(unavailable(
+            "this computer is not connected to your home now",
+        ));
+    }
+    let answer = shared.link.request_meeting(p).recv_timeout(CODE_WAIT);
+    // Not taken in time: withdrawn, so a later link does not send it.
+    shared.link.take_meeting();
+    answer
+        .map_err(|_| unavailable("your home did not answer in time; try again"))?
+        .map_err(|why| unavailable(&why))
 }
 
 /// Whether `peer` may change this machine's settings (`settings.set`):

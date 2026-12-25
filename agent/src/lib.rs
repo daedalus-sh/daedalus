@@ -45,12 +45,13 @@ pub mod ipc;
 pub mod controller;
 pub mod node;
 
-// Both sides': the link's protocol, the app↔controller contract, Claude
-// Code, the machine's telemetry.
+// Both sides': the link's protocol, meeting by a code, the app↔controller
+// contract, Claude Code, the machine's telemetry.
 pub mod api;
 pub mod claude;
 pub mod integrations;
 pub mod link;
+pub mod meeting;
 pub mod telemetry;
 
 // The machine underneath: its OS (os/), processes, network and keys.

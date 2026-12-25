@@ -2,6 +2,8 @@
 //! by the phone that scanned it (daedalus_core::joining), approved by that
 //! same session. A claim is a request and carries no right at all: the
 //! invitation does, issued at the approval for exactly the key that claimed.
+//! A phone met by a code (controller/meeting.rs) has its owner's yes already:
+//! its ticket is for its one key (`open_met`) and is approved as it is claimed.
 //!
 //! They live in this process and nowhere else. A restart forgets them, a
 //! restored store cannot bring one back, and nothing a stranger sends before
@@ -48,6 +50,8 @@ struct Entry {
     state: State,
     /// Approved, and its phone is being let in right now: too late for a no.
     entering: bool,
+    /// Met by a code: only this key may claim it, and no page shows it.
+    met: Option<[u8; 32]>,
 }
 
 /// Whom the ticket is for and what the phone may do, chosen when it is made.
@@ -134,7 +138,31 @@ impl Tickets {
         now: i64,
     ) -> Result<String> {
         self.expire(now);
-        self.open.retain(|_, e| e.session != session);
+        self.open
+            .retain(|_, e| e.session != session || e.met.is_some());
+        self.insert(session, whom, ticket, None, now)
+    }
+    /// A ticket for the one phone with `key`, met by a code, whose owner has
+    /// said yes.
+    pub fn open_met(
+        &mut self,
+        session: [u8; 32],
+        whom: For,
+        ticket: [u8; 32],
+        key: [u8; 32],
+        now: i64,
+    ) -> Result<String> {
+        self.expire(now);
+        self.insert(session, whom, ticket, Some(key), now)
+    }
+    fn insert(
+        &mut self,
+        session: [u8; 32],
+        whom: For,
+        ticket: [u8; 32],
+        met: Option<[u8; 32]>,
+        now: i64,
+    ) -> Result<String> {
         ensure!(self.open.len() < TOTAL, "too many phones are waiting");
         let mut id = [0; 16];
         OsRng.fill_bytes(&mut id);
@@ -150,9 +178,15 @@ impl Tickets {
                 expires: now + TICKET_SECONDS,
                 state: State::Open,
                 entering: false,
+                met,
             },
         );
         Ok(id)
+    }
+    /// The session and the ticket to approve at once, for one met by a code.
+    pub fn met(&self, ticket: &[u8; 32]) -> Option<([u8; 32], String)> {
+        let entry = self.open.get(ticket).filter(|e| e.met.is_some())?;
+        Some((entry.session, entry.id.clone()))
     }
 
     /// Whether the box may prove its key to whoever names this ticket.
@@ -172,6 +206,7 @@ impl Tickets {
             .get_mut(&c.ticket())
             .filter(|e| matches!(e.state, State::Open))
             .ok_or_else(|| anyhow::anyhow!("no such ticket"))?;
+        ensure!(entry.met.is_none_or(|key| key == c.key), "another phone");
         c.verify(controller)?;
         if let Some(peer) = &c.peer {
             check_peer(peer, &c.key)?;
@@ -211,7 +246,8 @@ impl Tickets {
 
     pub fn view(&mut self, session: &[u8; 32], now: i64) -> Option<View> {
         self.expire(now);
-        let e = self.open.values().find(|e| e.session == *session)?;
+        let mut shown = self.open.values().filter(|e| e.met.is_none());
+        let e = shown.find(|e| e.session == *session)?;
         Some(View {
             id: e.id.clone(),
             person: e.person,
@@ -364,6 +400,7 @@ impl Tickets {
                 expires,
                 state: State::Approved(joiner, String::new()),
                 entering: false,
+                met: None,
             },
         );
     }

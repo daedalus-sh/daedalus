@@ -19,6 +19,12 @@ pub type TunnelAsk = (
     std::sync::mpsc::SyncSender<Result<crate::node::enroll::Remote, String>>,
 );
 
+/// A question about the home's code (meeting/), and where its answer goes.
+pub type MeetingAsk = (
+    crate::meeting::ShowParams,
+    std::sync::mpsc::SyncSender<Result<crate::meeting::Shown, String>>,
+);
+
 pub struct LinkHub {
     /// This machine's link to the controller, as its loop last saw it;
     /// None on the controller, and until the loop starts.
@@ -39,6 +45,8 @@ pub struct LinkHub {
     /// tunnel (`request_tunnel`).
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     tunnel: Mutex<Option<TunnelAsk>>,
+    /// The home's code, waiting for the link to ask (`request_meeting`).
+    meeting: Mutex<Option<MeetingAsk>>,
     /// Nudged when the link should look at once (new keys, a log-out).
     stop: Shutdown,
 }
@@ -52,6 +60,7 @@ impl LinkHub {
             leave: Mutex::new(None),
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             tunnel: Mutex::new(None),
+            meeting: Mutex::new(None),
             stop,
         }
     }
@@ -153,6 +162,22 @@ impl LinkHub {
     /// A log-out's request for the link, once (node/link.rs).
     pub fn take_leave(&self) -> Option<LeaveAnswer> {
         self.leave.lock_ok().take()
+    }
+
+    /// Ask the home, over the approved link, for its code; the caller waits a
+    /// bounded time.
+    pub fn request_meeting(
+        &self,
+        ask: crate::meeting::ShowParams,
+    ) -> std::sync::mpsc::Receiver<Result<crate::meeting::Shown, String>> {
+        let (tx, rx) = std::sync::mpsc::sync_channel(1);
+        *self.meeting.lock_ok() = Some((ask, tx));
+        self.stop.nudge();
+        rx
+    }
+    /// The question, once (node/link.rs).
+    pub fn take_meeting(&self) -> Option<MeetingAsk> {
+        self.meeting.lock_ok().take()
     }
 
     /// Ask the box, over the approved link, for a tunnel whose peer is

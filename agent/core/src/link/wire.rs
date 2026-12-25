@@ -101,6 +101,9 @@ pub mod name {
     /// its own to the box, for the key it made (`TunnelRequest`); answered
     /// with where the link is inside it and the peer the box made.
     pub const TUNNEL: &str = "tunnel";
+    /// node → controller: an approved machine asks for the code that lets
+    /// another one join, or whether there could be one; answered with it.
+    pub const MEETING: &str = "meeting";
     /// Either way: one integration's own message (`IntegrationMessage`). An
     /// event from the machine; a request from the controller, answered with
     /// whatever the integration's reader says.

@@ -190,6 +190,8 @@ ts-rs = { version = "12", default-features = false, features = ["serde-compat", 
 rusqlite = { version = "0.37", features = ["bundled"] }
 # Enrollment rows staged for the joining tests; the shipped store cannot.
 daedalus-store = { path = "store", features = ["testing"] }
+# The meeting server itself, for two agents joining through it.
+meet = { path = "meet" }
 
 [build-dependencies]
 winresource = "0.1"

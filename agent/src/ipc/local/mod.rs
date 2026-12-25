@@ -48,6 +48,11 @@
 //! | `link.reload`    | —                | a sentence; the link reads config.toml again   |
 //! | `link.tunnel`    | —                | a sentence; the link goes through its own tunnel |
 //! | `link.leave`     | —                | a sentence; logged out                         |
+//! | `join.begin`     | `{code}`         | null; the talk with the home that shows that code starts (the operator) |
+//! | `join.view`      | —                | how far it is and whose home it is, or null    |
+//! | `join.answer`    | `{mine}`         | null; the person's answer (the operator)       |
+//! | `join.end`       | —                | null; the talk stops, or is put away (the operator) |
+//! | `code`           | `{show}`         | the home's code, or whether it can show one (the operator) |
 //! | `settings.get`   | —                | the settings, and whether this peer may change them |
 //! | `settings.set`   | `{key, value}`   | `{sent}`, `{unchanged}` or `{confirm_url}` (the operator) |
 //! | `dashboard`      | `{log_after}`    | the window's document (core/dashboard.rs)         |
@@ -62,7 +67,8 @@
 //! root or SYSTEM can write, and changes nothing unless the keys did). A
 //! pairing method here would let any user the socket serves hand a fresh
 //! machine, and with it the service's privileges, to a controller of their
-//! own.
+//! own. `join.*` is not one: it only finds out, by a code a person typed, the
+//! key and the address `pair` then writes as an administrator.
 //!
 //! A machine's own settings (settings.rs) are read by any peer the gate
 //! admits, and changed only by the operator — the user santree's socket
@@ -121,6 +127,11 @@ methods! {
         "link.reload" => LinkReload,
         "link.tunnel" => LinkTunnel,
         "link.leave" => LinkLeave,
+        "join.begin" => JoinBegin(crate::meeting::join::CodeParams),
+        "join.view" => JoinView,
+        "join.answer" => JoinAnswer(crate::meeting::join::AnswerParams),
+        "join.end" => JoinEnd,
+        "code" => Code(crate::meeting::ShowParams),
         "settings.get" => SettingsGet,
         "settings.set" => SettingsSet(SetParams),
         "dashboard" => Dashboard(crate::core::dashboard::DashboardParams),

@@ -98,6 +98,8 @@ const LEAVE_ID: u64 = 2;
 /// The `tunnel` request's, one at a time (enroll.rs).
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 const TUNNEL_ID: u64 = 3;
+/// The `meeting` request's, one at a time (ipc/local, `code`).
+const MEETING_ID: u64 = 4;
 /// How long a DNS-found address is used before the record is asked again.
 const REDISCOVER: Duration = Duration::from_secs(10 * 60);
 /// How long the loop waits when there is no controller to try.
@@ -1171,6 +1173,8 @@ fn converse(
     // A tunnel asked for, until the box answers.
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     let mut asking = None;
+    // The home's code, asked for, until it answers.
+    let mut meeting = None;
     loop {
         if stop.is_stopped() {
             tls.close();
@@ -1198,6 +1202,15 @@ fn converse(
                 }
                 said = Instant::now();
                 asking = Some(tx);
+            }
+        }
+        if state == NodeState::Approved && leaving.is_none() {
+            if let Some((ask, tx)) = shared.link.take_meeting() {
+                if let Err(e) = tls.send(&wire::request(MEETING_ID, name::MEETING, &ask)) {
+                    return Ended::Dropped(format!("a write failed: {e}"));
+                }
+                said = Instant::now();
+                meeting = Some(tx);
             }
         }
         // The settings this machine's user asked for (settings.rs), as one
@@ -1399,6 +1412,17 @@ fn converse(
                     let _ = tx.try_send(result.map_err(|e| e.msg).and_then(|v| {
                         serde_json::from_value(v)
                             .map_err(|_| "your home's answer is not a tunnel".to_string())
+                    }));
+                }
+            }
+            Ok(Incoming::Answer {
+                id: Some(MEETING_ID),
+                result,
+            }) => {
+                if let Some(tx) = meeting.take() {
+                    let _ = tx.try_send(result.map_err(|e| e.msg).and_then(|v| {
+                        serde_json::from_value(v)
+                            .map_err(|_| "your home's answer is not a code".to_string())
                     }));
                 }
             }

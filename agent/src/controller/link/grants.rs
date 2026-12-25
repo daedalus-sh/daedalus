@@ -370,6 +370,18 @@ impl Guard {
         })
     }
 
+    /// Whether an owner may let `key` in ahead of its first line: true while
+    /// nothing was decided about it, false when it is already in.
+    pub(super) fn may_expect(&self, key: &[u8; 32]) -> Result<bool> {
+        let h = self.host.as_ref().context("no machine authority")?;
+        if patient(|| h.waits(key))? {
+            return Ok(true);
+        }
+        patient(|| h.binding(key, None))
+            .map(|_| false)
+            .context("this computer was removed: forget it first, then join it again")
+    }
+
     /// The six digits for a waiting connection of `key`, and the nonce they
     /// come from: drawn now, so after the key was proved. Every connection
     /// here was served this authority's own key (`serves`).

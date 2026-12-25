@@ -100,6 +100,8 @@ pub struct Shared {
     /// Each integration's messages waiting for the link (integrations/).
     pub integrations: Arc<crate::integrations::machine::Hubs>,
     pub link: Arc<LinkHub>,
+    /// This computer joining a home by a code (meeting/join.rs).
+    pub joins: Arc<crate::meeting::join::Joins>,
     pub update: Arc<UpdateState>,
     pub power: Arc<PowerHub>,
     pub santree: Arc<SantreeCounters>,
@@ -129,6 +131,7 @@ impl Shared {
             screen: Arc::default(),
             integrations: Arc::default(),
             link: Arc::new(LinkHub::new(stop.clone())),
+            joins: Arc::default(),
             update: Arc::new(UpdateState::new(stop.clone())),
             power: Arc::default(),
             santree: Arc::default(),

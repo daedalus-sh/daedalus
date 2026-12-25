@@ -277,6 +277,12 @@ impl Api {
             .approve(id, key, session)
     }
 
+    /// The registry of computers, for the sign-in's door: joining by a code
+    /// (web/access/meeting.rs).
+    pub fn registry(&self) -> Option<&Arc<crate::controller::link::Registry>> {
+        self.shared.nodes()
+    }
+
     /// The registry's `turn_away`, asked by the same door.
     pub fn turn_away_machine(&self, id: &str, key: &[u8; 32]) -> Result<bool> {
         Ok(self

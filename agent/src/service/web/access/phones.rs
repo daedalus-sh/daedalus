@@ -34,13 +34,13 @@ fn conflict(message: &str) -> Response<Body> {
 
 /// The owner behind a request: their session's digest is what a ticket and an
 /// invitation are bound to.
-struct Asker {
-    me: Principal,
-    session: Zeroizing<[u8; 32]>,
+pub(super) struct Asker {
+    pub(super) me: Principal,
+    pub(super) session: Zeroizing<[u8; 32]>,
 }
 
 impl Gate {
-    async fn asker(&self, headers: &HeaderMap) -> Result<Result<Asker, Response<Body>>> {
+    pub(super) async fn asker(&self, headers: &HeaderMap) -> Result<Result<Asker, Response<Body>>> {
         let (Some(me), Some(token)) = (self.principal(headers).await?, self.token(headers)) else {
             return Ok(Err(signed_out()));
         };
@@ -253,10 +253,44 @@ impl Enrollment {
     }
 
     fn approve(&self, session: &[u8; 32], id: &str, key: &[u8; 32]) -> Result<Response<Body>> {
+        Ok(match self.issue(session, id, key) {
+            Ok(()) => ok(),
+            Err(error) => {
+                tracing::warn!(%error, "a phone's approval was refused");
+                conflict("This request can no longer be approved. Show a new code and scan it.")
+            }
+        })
+    }
+
+    /// The owner said this phone, met by a code, is theirs: it may claim one
+    /// ticket, whose secret only the two of them know.
+    pub(super) fn expect_met(
+        &self,
+        origin: &str,
+        session: [u8; 32],
+        whom: For,
+        key: [u8; 32],
+        secret: Zeroizing<[u8; 32]>,
+    ) -> Result<String> {
+        let home = self.identity().public_key().to_bytes();
+        let pin = crate::identity::digest(&home);
+        let ticket = daedalus_core::joining::Ticket::shared(origin, pin, secret)?;
+        self.tickets()
+            .open_met(session, whom, ticket.id(), key, now())
+    }
+    /// It claimed that ticket: approved at once, or told no.
+    pub(super) fn approve_met(&self, session: &[u8; 32], id: &str, key: &[u8; 32]) -> Result<()> {
+        self.issue(session, id, key).inspect_err(|error| {
+            tracing::warn!(%error, "a phone met by a code was not let in");
+            self.decline(session, id);
+        })
+    }
+
+    fn issue(&self, session: &[u8; 32], id: &str, key: &[u8; 32]) -> Result<()> {
         use crate::controller::enrollment::Approval;
         use daedalus_core::invitation::Purpose;
         let mut tickets = self.tickets();
-        let approved = tickets.approve(session, id, key, now(), |whom, claimant| {
+        tickets.approve(session, id, key, now(), |whom, claimant| {
             self.patient(|host| {
                 host.issue_device(
                     session,
@@ -271,17 +305,10 @@ impl Enrollment {
                     claimant.name,
                 )
             })
-        });
-        Ok(match approved {
-            Ok(()) => ok(),
-            Err(error) => {
-                tracing::warn!(%error, "a phone's approval was refused");
-                conflict("This request can no longer be approved. Show a new code and scan it.")
-            }
         })
     }
 
-    fn decline(&self, session: &[u8; 32], id: &str) -> bool {
+    pub(super) fn decline(&self, session: &[u8; 32], id: &str) -> bool {
         self.tickets().decline(session, id, now())
     }
 

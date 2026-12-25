@@ -216,6 +216,7 @@ impl Enrollment {
     }
 
     /// What a ticket's requests need: this process and no store.
+    /// For a phone met by a code, its approval too, which opens the store.
     fn ticket(&self, req: &Request) -> Result<Response<Body>> {
         let mut tickets = self.tickets();
         match req {
@@ -225,7 +226,13 @@ impl Enrollment {
             }
             Request::Claim(c) => {
                 ensure!(c.peer.is_none() || self.has_tunnels(), "no tunnel provider");
-                answer(&tickets.claim(c, &self.identity, now())?)
+                let claimed = tickets.claim(c, &self.identity, now())?;
+                let met = tickets.met(&c.ticket());
+                drop(tickets);
+                if let Some((session, id)) = met {
+                    self.approve_met(&session, &id, &c.key)?;
+                }
+                answer(&claimed)
             }
             Request::PickUp(p) => answer(&tickets.pick_up(p, &self.identity, now())?),
             _ => anyhow::bail!("not a ticket"),

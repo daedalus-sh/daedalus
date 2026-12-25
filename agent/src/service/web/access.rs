@@ -24,7 +24,8 @@
 //! | `POST /access/api/people/pocket-id` | owner: `{username, subject}`, links a Pocket ID account |
 //! | `POST /access/api/people/pocket-id/unlink` | owner, or the person: `{username}` |
 //!
-//! The phones have theirs beside these (access/phones.rs).
+//! The phones have theirs beside these (access/phones.rs), and so have the
+//! codes a computer or a phone joins by (access/meeting.rs).
 //! The recovery key and the console code have their own endpoints beside
 //! these (recovery.rs, wave 6.4.4); the setup's answer also carries the
 //! first owner's recovery key, once.
@@ -111,6 +112,9 @@ pub(super) struct Gate {
     /// argon2 is memory-hard on purpose: two at a time.
     hashing: Semaphore,
     failures: Mutex<HashMap<String, (u32, i64)>>,
+    /// In a test, instead of the controller's own.
+    #[cfg(test)]
+    registry: Option<Arc<crate::controller::link::Registry>>,
 }
 
 /// The people store could not answer. A 503 wherever it surfaces, never
@@ -230,6 +234,8 @@ impl Gate {
             origin: origin.into(),
             hashing: Semaphore::new(2),
             failures: Mutex::default(),
+            #[cfg(test)]
+            registry: None,
         }
     }
     fn cookie_name(&self) -> &'static str {
@@ -591,6 +597,7 @@ impl Gate {
                 self.decide_machine(&parts, body, people, path == "machine/approve")
                     .await
             }
+            (p, _, _) if meeting::owns(p) => self.meeting(&parts, p, get, post, body, people).await,
             (p, _, _) if phones::owns(p) => self.phones(&parts, p, get, post, body, people).await,
             // The recovery key and the console code (recovery.rs, wave 6.4.4).
             (p, _, _) if recovery::owns(p) => {
@@ -832,6 +839,7 @@ fn field(form: &HashMap<String, String>, name: &str) -> String {
 
 mod enrollment;
 mod machine;
+mod meeting;
 mod phones;
 mod recovery;
 #[cfg(test)]

@@ -1100,6 +1100,7 @@ dependencies = [
  "jpeg-decoder",
  "jpeg-encoder",
  "libc",
+ "meet",
  "native-tls",
  "plist",
  "png",
