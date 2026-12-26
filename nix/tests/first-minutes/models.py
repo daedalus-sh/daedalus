@@ -223,7 +223,7 @@ with subtest("this computer's own switch is on its page, and its model takes ove
     desk.succeed("systemctl start model-server")
     browse("switch", "on")
     switched(desk, "on")
-    page("meadow-4b", "own-model")
+    page("may answer meadow-4b", "own-model")
     retry(lambda _: "This is desk" in program("/v1/chat/completions", ASK)[1], timeout_seconds=90)
     chat("And who is this?", "This is desk")
     browse("switch", "off")

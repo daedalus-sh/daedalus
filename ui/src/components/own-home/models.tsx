@@ -60,13 +60,15 @@ function Here({ at, onTold }: { at: ModelsAt; onTold: (h: OwnHome) => void }) {
   }
   return (
     <>
-      <Toggle
-        label={at.name}
-        hint="Models on this computer may answer"
-        checked={busy ? asked : at.allows}
-        disabled={busy}
-        onChange={set}
-      />
+      <div>
+        <Toggle
+          label={at.name}
+          hint="Models on this computer may answer"
+          checked={busy ? asked : at.allows}
+          disabled={busy}
+          onChange={set}
+        />
+      </div>
       <Says at={at} />
       {error !== null && <p className={`${ERROR_NOTE} mt-2`}>{error}</p>}
     </>
