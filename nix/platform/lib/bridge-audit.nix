@@ -57,7 +57,7 @@ in
   system.preSwitchChecks.fleet-bridges = ''
     if test -d ${cfg.appsUser.runtimeDir} && test -x /run/current-system/sw/bin/podman; then
       ${pkgs.util-linux}/bin/setpriv --reuid ${cfg.appsUser.user} --regid ${cfg.appsUser.group} --init-groups --inh-caps=-all \
-        ${pkgs.coreutils}/bin/env -i HOME=${cfg.appsUser.home} XDG_RUNTIME_DIR=${cfg.appsUser.runtimeDir} PATH=/run/wrappers/bin \
+        ${pkgs.coreutils}/bin/env -C / -i HOME=${cfg.appsUser.home} XDG_RUNTIME_DIR=${cfg.appsUser.runtimeDir} PATH=/run/wrappers/bin \
         ${lib.getExe audit} --pre-switch
     fi
   '';

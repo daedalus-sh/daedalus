@@ -179,6 +179,9 @@ in
           gates = [ "daedalus-controller.service" ];
           dir = "/run/litellm-daedalus";
           file = "/run/litellm-daedalus/env";
+          # The controller alone reads it.
+          owner = config.fleet.operator.user;
+          group = config.fleet.operator.group;
           prep = "KEY=$(grep '^LITELLM_MASTER_KEY=' ${
             config.sops.secrets."litellm-env".path
           } | head -1 | cut -d= -f2-)";

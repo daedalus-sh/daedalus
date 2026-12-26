@@ -40,7 +40,7 @@ flowchart LR
   Traefik["traefik<br/>websecure :443, cfweb :8888"]
   PID["pocket-id<br/>OIDC"]
 
-  subgraph pod["rootless podman — uid 1000"]
+  subgraph pod["rootless podman — the apps' account"]
     Edge["daedalus-edge<br/>the ingress adapter :8080"]
     Hook["daedalus-webhook"]
     Zot["zot<br/>the box's own registry"]

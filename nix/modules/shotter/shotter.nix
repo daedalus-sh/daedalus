@@ -86,6 +86,15 @@ let
   # The control plane's reader token (see the header), and where it is spent.
   readerEnv = "${config.fleet.machineState}/shotter/reader.env";
   webOrigin = "https://${config.fleet.webApps.daedalus.hostname}";
+  # The account that owns the image and the archive, and runs the browser.
+  inherit (config.fleet) appsUser;
+  asApps = {
+    User = appsUser.user;
+    Group = appsUser.group;
+  };
+  # The controller's socket directory is the operator's, and the edge's group
+  # may pass: the browser joins it when the operator is not whom it runs as.
+  joinEdge = lib.optionalString appsUser.separate "--group-add ${toString config.fleet.daedalus.adapterUids.edge}";
 
   # Context = generated Containerfile + the committed runner. The npm install
   # is tiny (browsers already ship in the base image; the skip env stops the
@@ -127,13 +136,25 @@ let
       ROOT="${stateDir}"
       IMAGE="${labImage.image}"
 
-      # Rootless podman state belongs to the operator; re-exec if invoked as
-      # anyone else (root timer, sudo shell).
-      if [ "$(id -un)" != "${config.fleet.operator.user}" ]; then
-        exec /run/wrappers/bin/sudo -u ${config.fleet.operator.user} "$0" "$@"
+      # The image and the archive belong to the account the apps run as, so the
+      # rest runs as it. It cannot read the caller's files: a driver goes over
+      # on stdin, under its own name.
+      if [ "$(id -un)" != "${appsUser.user}" ]; then
+        become=(/run/wrappers/bin/sudo -u ${appsUser.user} --)
+        at=1
+        [ "''${1:-}" = daedalus ] && at=2
+        if [ "''${!at:-}" = run ]; then
+          at=$((at + 1))
+          driver="''${!at:?usage: shot run <driver.mjs> [label]}"
+          name="$(basename "$driver" .mjs)"
+          exec "''${become[@]}" "$0" "''${@:1:at-1}" "stdin:$name" "''${@:at+1}" <"$driver"
+        fi
+        exec "''${become[@]}" "$0" "$@"
       fi
+      cd /
+      HOME="${appsUser.home}"
       XDG_RUNTIME_DIR="/run/user/$(id -u)"
-      export XDG_RUNTIME_DIR
+      export HOME XDG_RUNTIME_DIR
       mkdir -p "$ROOT/runs" "$ROOT/profiles"
 
       usage() {
@@ -169,7 +190,7 @@ let
       # The reader has no network. It reaches the controller by socket.
       NET=(--network=host)
       if [ "$cmd" = daedalus ]; then
-        NET=(--network=none -v /run/daedalus-web:/run/web:ro --env-file "${readerEnv}"
+        NET=(--network=none ${joinEdge} -v /run/daedalus-web:/run/web:ro --env-file "${readerEnv}"
           -e READER_SOCKET=1 -e "READER_ORIGIN=${webOrigin}")
         cmd="''${1:-help}"
         shift || true
@@ -201,6 +222,12 @@ let
         run)
           script="''${1:?usage: shot run <driver.mjs> [label]}"
           shift
+          if [ "''${script#stdin:}" != "$script" ]; then
+            work="$(mktemp -d)"
+            trap 'rm -rf "$work"' EXIT
+            script="$work/''${script#stdin:}.mjs"
+            cat >"$script"
+          fi
           script="$(realpath "$script")"
           label="''${1:-}"
           if [ -n "$label" ] && [ "$label" != "--" ]; then shift; else label=""; fi
@@ -269,6 +296,26 @@ let
           usage
           ;;
       esac
+    '';
+  };
+
+  boardPages = pkgs.writeShellApplication {
+    name = "shot-board-pages";
+    runtimeInputs = [
+      shot
+      pkgs.jq
+      pkgs.coreutils
+      pkgs.gnused
+      pkgs.util-linux # setpriv
+    ];
+    text = ''
+      BOARDS=${lib.escapeShellArg config.fleet.daedalus.boardsDir}
+      DRIVER=${./assets/vendor}/gigabyte-bios.mjs
+      OPERATOR_USER=${lib.escapeShellArg config.fleet.operator.user}
+      OPERATOR_GROUP=${lib.escapeShellArg config.fleet.operator.group}
+      APPS_USER=${lib.escapeShellArg appsUser.user}
+      APPS_GROUP=${lib.escapeShellArg appsUser.group}
+      ${builtins.readFile ./assets/board-pages.sh}
     '';
   };
 
@@ -355,8 +402,7 @@ in
           description = "Prune old shotter runs";
           serviceConfig = {
             Type = "oneshot";
-            User = config.fleet.operator.user;
-            Group = config.fleet.operator.group;
+            inherit (asApps) User Group;
             ExecStart = "${shot}/bin/shot prune";
           };
         };
@@ -377,7 +423,10 @@ in
       # (agent/src/service/web/sole.rs) and `shot daedalus` hands the same file
       # to its run. Rotate by deleting the file, then restarting this unit.
       (lib.mkIf config.fleet.modules.daedalus.enable {
-        fleet.dashboard.shotter.env.READER_TOKEN_FILE = readerEnv;
+        fleet.dashboard.shotter.env = {
+          READER_TOKEN_FILE = readerEnv;
+        }
+        // lib.optionalAttrs appsUser.separate { READER_UID = toString appsUser.uid; };
 
         systemd.services.shotter-reader-token = {
           description = "Mint the token shot reads daedalus with";
@@ -394,10 +443,10 @@ in
           };
           script = ''
             set -eu
-            install -d -m 0700 -o ${config.fleet.operator.user} -g ${config.fleet.operator.group} "${dirOf readerEnv}"
+            install -d -m ${appsUser.shared.dirMode} -o ${appsUser.user} -g ${appsUser.group} "${dirOf readerEnv}"
             if [ ! -s "${readerEnv}" ]; then
               TOKEN=$(openssl rand -hex 32)
-              install -m 0600 -o ${config.fleet.operator.user} -g ${config.fleet.operator.group} /dev/stdin "${readerEnv}" <<EOF
+              install -m ${appsUser.shared.mode} -o ${appsUser.user} -g ${appsUser.group} /dev/stdin "${readerEnv}" <<EOF
             READER_TOKEN=$TOKEN
             EOF
             fi
@@ -423,32 +472,9 @@ in
           description = "Read the vendor BIOS pages daedalus asked for, with a real browser";
           serviceConfig = {
             Type = "oneshot";
-            User = config.fleet.operator.user;
-            Group = config.fleet.operator.group;
-          };
-          path = [
-            shot
-            pkgs.jq
-            pkgs.coreutils
-            pkgs.gnused
-          ];
-          script = ''
-            boards="${config.fleet.daedalus.boardsDir}"
-            req="$boards/request.json"
-            [ -s "$req" ] || { echo "no request"; exit 0; }
-            mapfile -t pages < <(jq -r '.pages[] | select(.url | startswith("https://www.gigabyte.com/")) | "\(.id)=\(.url)"' "$req")
-            [ "''${#pages[@]}" -gt 0 ] || { echo "nothing to read"; exit 0; }
-            # The run dir from the run's own last line, not `shot dir`: that
-            # one sorts run names, and a hand-named run sorts after a dated one.
-            dir="$(shot run ${./assets/vendor}/gigabyte-bios.mjs board-pages -- -- "''${pages[@]}" \
-              | sed -n 's/^→ //p' | tail -1)"
-            [ -d "$dir" ] || { echo "no run directory"; exit 1; }
-            for f in "$dir"/gigabyte-*.json; do
-              [ -e "$f" ] || continue
-              cp "$f" "$boards/.$(basename "$f").tmp" && mv "$boards/.$(basename "$f").tmp" "$boards/$(basename "$f")"
-              echo "published $(basename "$f")"
-            done
-          '';
+            ExecStart = lib.getExe boardPages;
+          }
+          // lib.optionalAttrs (!appsUser.separate) asApps;
         };
         systemd.paths.shot-board-pages = {
           description = "Watch daedalus's board-page request";
@@ -482,10 +508,9 @@ in
             description = "Screenshot ${name} after a deploy";
             serviceConfig = {
               Type = "oneshot";
-              # As the operator directly (shot re-execs to that user anyway, and the sudo
+              # As that account directly (shot re-execs to it anyway, and the sudo
               # hop from a root unit would log a PAM session per deploy).
-              User = config.fleet.operator.user;
-              Group = config.fleet.operator.group;
+              inherit (asApps) User Group;
             };
             path = [
               shot
@@ -559,8 +584,7 @@ in
               after = [ "shot-deploy-${name}.service" ];
               serviceConfig = {
                 Type = "oneshot";
-                User = config.fleet.operator.user;
-                Group = config.fleet.operator.group;
+                inherit (asApps) User Group;
               };
               path = [ shot ];
               # The URL comes from the app's published hostname; a driver's own

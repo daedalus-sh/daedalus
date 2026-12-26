@@ -164,7 +164,7 @@ in
 
     fleet.census.checks = {
       units-failed = {
-        description = "No failed unit, in the system or in the operator's user manager";
+        description = "No failed unit, in the system or in a user manager";
         command =
           check "units-failed"
             [
@@ -173,7 +173,12 @@ in
               pkgs.gnugrep
             ]
             {
-              USER_NAME = operator.user;
+              USER_NAMES = lib.concatStringsSep " " (
+                lib.unique [
+                  operator.user
+                  config.fleet.appsUser.user
+                ]
+              );
             }
             ./assets/units-failed.sh;
       };

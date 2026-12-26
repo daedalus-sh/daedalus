@@ -24,22 +24,13 @@
 # stays in /run for the same reason: it is derived state that should not
 # survive a reboot or ride the ZFS snapshots.
 #
-# Runs as the operator (daedalus-snapshots.nix), whose rootless store the
-# containers live in; podman_ below goes through as_operator (host/lib.sh),
-# which runs the command as it is when the unit is not root.
+# Podman is asked as the account the containers belong to (host/lib.sh
+# podman_) and the file is published as the operator. Where the two are one,
+# the unit runs as them; otherwise as root (daedalus-snapshots.nix).
 
 set -euo pipefail
 
 install -d -m 0755 -o "$OPERATOR_USER" -g "$OPERATOR_GROUP" "$OUT_DIR"
-
-# Absolute paths, because the privilege-dropped child does NOT inherit
-# writeShellApplication's PATH — the same trap deploy.sh and env-snapshot.sh
-# both document. Getting it wrong fails silently.
-podman_() {
-  as_operator \
-    "$ENV_BIN" HOME="$OPERATOR_HOME" XDG_RUNTIME_DIR="$OPERATOR_RUNTIME_DIR" \
-    "$PODMAN" "$@"
-}
 
 # Two podman calls and one jq for the whole box. Asked per container, this
 # script cost 9 CPU seconds a run, 96 runs a day (2026-12-21).

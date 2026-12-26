@@ -1077,8 +1077,8 @@ in
             uid = uids.synapse;
             mode = "0700";
           };
-          # Names the linked phone, so only the operator's group reads it (the
-          # control plane's container runs as the operator): setgid, the status
+          # Names the linked phone, so only the apps' group reads it (the
+          # controller runs as the operator, who is in it): setgid, the status
           # program writes 0640. Never a secret.
           # Synapse makes its socket here; 0755 so the MCP server's uid reaches it.
           ${socketDir} = {

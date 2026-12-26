@@ -25,12 +25,6 @@ STATUS="$VERBS_DIR/image-update-status.json"
 LOGFILE="$VERBS_DIR/image-update-last.log"
 LOCK_REL=site/images.lock.json
 
-podman_() {
-  "$SETPRIV" --reuid="$OPERATOR_USER" --regid="$OPERATOR_GROUP" --init-groups --inh-caps=-all \
-    "$ENV_BIN" HOME="$OPERATOR_HOME" XDG_RUNTIME_DIR="$OPERATOR_RUNTIME_DIR" \
-    "$PODMAN" "$@"
-}
-
 errtail() {
   log_errtail "$LOGFILE"
 }

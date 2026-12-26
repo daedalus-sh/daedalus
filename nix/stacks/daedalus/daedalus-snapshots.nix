@@ -34,17 +34,20 @@ let
     ;
   builderOn = config.fleet.builder.enable;
 
-  # The snapshots that only ever did the operator's work — podman in the
-  # rootless store, git in the operator's trees, a registry probe — run as the
+  # The snapshots that only ever did the operator's work — git
+  # in the operator's trees, a registry probe — run as the
   # operator rather than as root dropping to them per call (host/lib.sh
   # as_operator runs a command as it is there). Their /run
-  # directories are the operator's, made by tmpfiles below. The two that read
-  # the rootless store keep no further sandbox: podman may have to create
-  # the user namespace (newuidmap is setuid) and writes its own runtime state.
+  # directories are the operator's, made by tmpfiles below.
   asOperator = {
     User = config.fleet.operator.user;
     Group = config.fleet.operator.group;
   };
+  # Two that ask podman, as the account the containers belong to, and publish
+  # as the operator: only root may be both. No further sandbox: podman may have
+  # to create the user namespace (newuidmap is setuid) and writes its own
+  # runtime state.
+  readsPodman = lib.optionalAttrs (!config.fleet.appsUser.separate) asOperator;
   # The rest write only their own directories.
   sandboxedOperator =
     writable:
@@ -106,7 +109,7 @@ in
         "linger-users.service"
       ];
       wantedBy = [ "daedalus-controller.service" ];
-      serviceConfig = asOperator // {
+      serviceConfig = readsPodman // {
         Type = "oneshot";
         ExecStart = "${envSnapshotScript}/bin/daedalus-env-snapshot";
       };
@@ -139,7 +142,7 @@ in
         "linger-users.service"
       ];
       wantedBy = [ "daedalus-controller.service" ];
-      serviceConfig = asOperator // {
+      serviceConfig = readsPodman // {
         Type = "oneshot";
         ExecStart = "${imageSnapshotScript}/bin/daedalus-image-snapshot";
       };

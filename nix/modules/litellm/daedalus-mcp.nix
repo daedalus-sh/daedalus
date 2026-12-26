@@ -71,6 +71,7 @@ let
         FILE=${lib.escapeShellArg file}
         OWNER=${lib.escapeShellArg config.fleet.appsUser.user}
         GROUP=${lib.escapeShellArg config.fleet.appsUser.group}
+        MODE=${config.fleet.appsUser.shared.mode}
         VAR=${var}
         PREFIX=dmcp
         ${builtins.readFile ./assets/mcp-token.sh}
@@ -99,7 +100,11 @@ in
       };
     };
 
-    # Only the gateway and the controller read them.
+    # Only the gateway and the controller read them: the apps' files, which the
+    # controller reads through their group.
+    fleet.statePaths = lib.mkIf config.fleet.appsUser.separate {
+      ${dirOf tokenFile}.mode = config.fleet.appsUser.shared.dirMode;
+    };
     virtualisation.oci-containers.containers.litellm.environmentFiles = [
       tokenFile
     ]

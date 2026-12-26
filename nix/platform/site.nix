@@ -631,7 +631,7 @@ in
         content = ''
           CF_DNS_API_TOKEN=${config.sops.placeholder."cloudflare-api-token"}
         '';
-        owner = cfg.operator.user;
+        owner = cfg.appsUser.user;
       };
 
       # Every container gets it as TZ (platform/podman.nix), so a change here

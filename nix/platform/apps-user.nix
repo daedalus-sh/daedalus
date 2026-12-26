@@ -15,11 +15,19 @@
 # a home of its own. A host that says nothing keeps its apps under the person,
 # with the same owners as before. Moving one that has data is a step taken with
 # the apps stopped, because every file they own changes hands.
-{ config, lib, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 
 let
   cfg = config.fleet.appsUser;
-  inherit (config.fleet) operator;
+  inherit (config.fleet) operator statePaths;
+
+  owned = by: lib.filter (p: statePaths.${p}.owner == by) (lib.attrNames statePaths);
+  inTheirs = lib.filter (p: lib.any (a: lib.hasPrefix "${a}/" p) (owned "apps")) (owned "operator");
 in
 {
   options.fleet.appsUser = {
@@ -96,13 +104,11 @@ in
       type = lib.types.attrsOf lib.types.str;
       readOnly = true;
       default = {
-        owner = operator.user;
-        inherit (cfg) group;
         mode = if cfg.separate then "0640" else "0600";
         dirMode = if cfg.separate then "0750" else "0700";
       };
-      defaultText = lib.literalMD "the operator's, readable by the apps' group";
-      description = "Owner, group and modes of a file one side makes and both read, such as the token a container presents to the control plane.";
+      defaultText = lib.literalMD "readable by the group when the apps have an account of their own, else by the owner alone";
+      description = "Modes of a file of the apps' (and of its directory) that the operator's processes read too, through the apps' group: a token a container presents to the control plane.";
     };
   };
 
@@ -117,6 +123,11 @@ in
           !(lib.hasPrefix "${operator.home}/" "${config.fleet.stateRoot}/")
           && !(lib.hasPrefix "${operator.home}/" "${cfg.home}/");
         message = "The apps have an account of their own, which cannot enter ${operator.home}: put fleet.stateRoot outside it.";
+      }
+      {
+        # An account can put another directory in the place of one inside its own.
+        assertion = inTheirs == [ ];
+        message = "fleet.statePaths: the operator's ${lib.concatStringsSep ", " inTheirs} would be inside a directory of the apps'.";
       }
       {
         assertion =
@@ -136,6 +147,21 @@ in
       homeMode = "0700";
       linger = true;
     };
+    environment.systemPackages = [
+      (pkgs.writeShellApplication {
+        name = "apps-podman";
+        text = ''
+          APPS_USER=${lib.escapeShellArg cfg.user}
+          APPS_HOME=${lib.escapeShellArg cfg.home}
+          APPS_RUNTIME_DIR=${lib.escapeShellArg cfg.runtimeDir}
+          PODMAN=${lib.getExe config.virtualisation.podman.package}
+          ${builtins.readFile ./assets/apps-podman.sh}
+        '';
+      })
+    ];
+    # The person reads what the apps' group may, a status file or a shared
+    # token; never the other way round.
+    users.users.${operator.user}.extraGroups = [ cfg.group ];
     users.groups.${cfg.group}.gid = cfg.uid;
   };
 }

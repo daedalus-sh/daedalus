@@ -4,6 +4,8 @@
 # Set ahead: DECLARED (a JSON file of [{ name, user }]).
 
 PATH="$PATH:/run/wrappers/bin"
+# podman does not start in a folder its user cannot enter.
+cd /
 
 running=$(mktemp)
 trap 'rm -f "$running"' EXIT

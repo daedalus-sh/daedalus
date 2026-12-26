@@ -53,7 +53,7 @@ in
     fleet.manualPins.daedalus-edge.containers = [ "daedalus-vpn" ];
     fleet.logStacks.daedalus = [ "daedalus-vpn" ];
     fleet.monitoredJobs.daedalus-vpn-key = { };
-    # The operator already owns this rootless container. Ask its fixed
+    # Ask the rootless container, as the account it belongs to: its fixed
     # executable for a verdict. No host-side process reads the credential.
     fleet.census.checks.enrollment-vpn = {
       description = "The enrollment broker reaches the patched VPN provider with its firewall enabled";
@@ -65,8 +65,8 @@ in
             pkgs.podman
           ]
           {
-            OPERATOR = config.fleet.operator.user;
-            RUNTIME_DIR = config.fleet.operator.runtimeDir;
+            APPS_USER = config.fleet.appsUser.user;
+            APPS_RUNTIME_DIR = config.fleet.appsUser.runtimeDir;
             EDGE = lib.getExe edge.package;
           }
           ./assets/census-enrollment-vpn.sh;
@@ -87,7 +87,7 @@ in
         user = "${toString uid}:${toString uid}";
         cmd = [ "--vpn-broker" ];
         environment = {
-          CONTROLLER_UID = "0";
+          CONTROLLER_UID = toString config.fleet.appsUser.operatorInside;
           VPN_LINK = link;
           VPN_HOST_ALIAS = config.fleet.podman.hostAlias;
           VPN_SESSION_PORT = toString cfg.sessionHost.port;

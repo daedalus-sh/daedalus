@@ -107,7 +107,7 @@ rec {
 
   # The variable groups the agents share. host/lib.sh reads and publishes
   # every file in an operator-owned directory as the operator, so nearly
-  # every agent needs `operatorVars`; those that run git, ssh or podman in the
+  # every agent needs `operatorVars`; those that run git or ssh in the
   # operator's own home add the rest of `operatorHomeVars`.
   operatorVars = {
     OPERATOR_USER = config.fleet.operator.user;
@@ -120,6 +120,14 @@ rec {
     # writeShellApplication's PATH resolution for the command itself.
     ENV_BIN = "${pkgs.coreutils}/bin/env";
     GIT = "${pkgs.git}/bin/git";
+  };
+  # Podman, as the account the containers belong to (host/lib.sh podman_).
+  appsVars = {
+    APPS_USER = config.fleet.appsUser.user;
+    APPS_GROUP = config.fleet.appsUser.group;
+    APPS_HOME = config.fleet.appsUser.home;
+    APPS_RUNTIME_DIR = config.fleet.appsUser.runtimeDir;
+    PODMAN = "${pkgs.podman}/bin/podman";
   };
   # The identities a commit the box makes may carry (host/lib.sh commit_name).
   commitVars = {

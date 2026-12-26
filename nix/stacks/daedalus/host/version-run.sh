@@ -104,8 +104,7 @@ run_effect() {
     logged "verification failed" timeout 1200 env "${verify_env[@]}" "$(effect_field verifier)"
     ;;
   container-running)
-    running="$(as_operator "$ENV_BIN" HOME="$OPERATOR_HOME" XDG_RUNTIME_DIR="$OPERATOR_RUNTIME_DIR" \
-      "$PODMAN" inspect -f '{{.State.Running}}' "$(effect_field container)" 2>/dev/null || echo false)"
+    running="$(podman_ inspect -f '{{.State.Running}}' "$(effect_field container)" 2>/dev/null || echo false)"
     jq -cn --arg r "$running" '{reply:"flag",value:($r=="true")}'
     ;;
   stop-container) logged "stop failed" systemctl stop "podman-$(effect_field container).service" ;;

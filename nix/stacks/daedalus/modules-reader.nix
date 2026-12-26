@@ -931,7 +931,7 @@ in
           cmd = [ "--modules-reader" ];
           environment = {
             # The controller, as this container's user namespace sees it.
-            DAEDALUS_MODULES_PEER_UID = "0";
+            DAEDALUS_MODULES_PEER_UID = toString config.fleet.appsUser.operatorInside;
             DAEDALUS_MODULES_SERVICES = lib.concatMapStringsSep "," (
               service:
               if (svc service).exit then

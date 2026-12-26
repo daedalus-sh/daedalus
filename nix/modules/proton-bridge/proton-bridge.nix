@@ -479,8 +479,8 @@ in
         mode = "0700";
       };
       # The status names subjects and senders, so only the operator reads it
-      # (the controller runs as the operator): group = the
-      # operator's (container gid 0), setgid so the supervisor's files take
+      # (the controller runs as the operator, who is in the apps' group):
+      # group = the apps' (container gid 0), setgid so the supervisor's files take
       # that group, and the supervisor writes them 0640. Never a password.
       ${statusDir} = {
         inherit uid;

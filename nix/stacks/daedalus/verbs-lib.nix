@@ -20,6 +20,7 @@ let
     mkAgent
     operatorVars
     operatorHomeVars
+    appsVars
     commitVars
     grafanaVars
     workspaceVars
@@ -287,6 +288,7 @@ let
       operatorHomeVars
       // commitVars
       // grafanaVars
+      // appsVars
       // {
         VERBS_DIR = verbsDir;
         FLAKE = config.fleet.config.repo;
@@ -325,8 +327,6 @@ let
         HEALTH = pkgs.writeText "daedalus-image-health.json" (builtins.toJSON imageHealth);
         LOCKFILE = config.fleet.rebuildLock;
         HOSTNAME = config.networking.hostName;
-        OPERATOR_RUNTIME_DIR = config.fleet.operator.runtimeDir;
-        PODMAN = "${pkgs.podman}/bin/podman";
       };
   };
 

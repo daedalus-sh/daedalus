@@ -45,7 +45,7 @@ in
 # The secret that is made comes first, then the values it is part of.
 assert lib.hasSuffix "/bin/ryot-admin-is-here" (lib.head starts);
 assert lib.hasSuffix "/bin/ryot-values" script;
-assert unit.serviceConfig.User == host.config.fleet.operator.user;
+assert unit.serviceConfig.User == host.config.fleet.appsUser.user;
 assert unit.serviceConfig.RuntimeDirectory == "ryot";
 assert unit.unitConfig.StartLimitIntervalSec == 0;
 assert lib.last container.environmentFiles == "/run/ryot/values/env";

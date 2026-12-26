@@ -6,9 +6,9 @@
 #
 # The agents run as root, and many of them work in directories the operator
 # can write — the configuration checkout and its site directory, the engine
-# clone, the snapshot directories the container reads — and the container's
-# root IS the operator's uid under rootless podman. Anything root does to a
-# file BY NAME in such a directory (open, chmod, chown, copy, even read) lands
+# clone, the snapshot directories the controller reads — and everything the
+# operator runs can write there too, the containers with it on a host that
+# gives them no account of their own. Anything root does to a file BY NAME in such a directory (open, chmod, chown, copy, even read) lands
 # on whatever was put at that name by then. A symlink turns "publish
 # status.json" into "write /etc/shadow", and "copy the bytes into site/" into
 # "commit /run/secrets/<x>". Checking first does not close it: the check and
@@ -38,6 +38,20 @@ as_operator() {
     return
   fi
   "$SETPRIV" --reuid="$OPERATOR_USER" --regid="$OPERATOR_GROUP" --init-groups --inh-caps=-all "$@"
+}
+
+# Podman, as the account the containers belong to: the operator, or one of the
+# apps' own (platform/apps-user.nix). Whoever may not become that account is
+# it already. Absolute paths, because a privilege-dropped child does not inherit
+# writeShellApplication's PATH: a podman that is not found fails silently.
+# Expects the wrapper's appsVars and ENV_BIN (daedalus-lib.nix).
+podman_() {
+  local drop=()
+  if [ "$EUID" -eq 0 ]; then
+    drop=("$SETPRIV" --reuid="$APPS_USER" --regid="$APPS_GROUP" --init-groups --inh-caps=-all)
+  fi
+  "${drop[@]}" "$ENV_BIN" -C / HOME="$APPS_HOME" XDG_RUNTIME_DIR="$APPS_RUNTIME_DIR" \
+    "$PODMAN" "$@"
 }
 
 # Run one of the op_* functions below as the operator. setpriv execs a
