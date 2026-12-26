@@ -15,6 +15,7 @@ and `agent-scripts` builds them, which is when shellcheck runs.
 | `checks.plan` | The plan: from `plan.json` (which the resolver's own test writes and the agent reads), a field or version a runner does not support is refused, NixOS renders secrets and limits, a folder is where `places.json` says (the agent reads the same cases), a person's folder is never made, who can open an app and what is at each name come from the rows, and a whole host runs the resolver and builds what its plan says or stops | `nix/lib/plan/`, `nix/platform/homes.nix`, `nix/platform/runner/` (`plan.nix`) |
 | `checks.parts` | An app of three parts on a real host: one unit each, a network nobody else is on and the guard on it, one door, the order, when each is ready, its arguments and its time to stop. The two scripts behind it run in the sandbox: whether a part answers, and who gets an init process | `parts/modules/board/`, `nix/platform/parts/` (`parts.nix`, `parts.sh`) |
 | `checks.front` | One app at a time may leave the proxy for the agent's own front (`fleet.front.apps`): it is gone from the proxy, the DNS and the sign-in, answers on this computer behind a guard, and no other container changes but the two that watch the proxy's addresses. With none named, nothing is there. An app that is open to others, or that the proxy tells who came, is refused | `parts/modules/board/`, `nix/platform/front/` (`front.nix`) |
+| `checks.apps-user` | On the host `init` writes, every container and rendered secret belongs to `daedalus-apps`, which has no shell, password, key or other group; a host that names no account keeps them under the person | `nix/platform/apps-user.nix` (`apps-user.nix`) |
 | `checks.made-secret` | A secret the computer makes for an app is made once: the start script, run in the sandbox and cut before and after every step, keeps what it finds, notes it, and stops the app when a noted value is gone. A real host's app asks it at every start | `nix/lib/plan/assets/made-secret.sh` (`made-secret.nix`, `made-secret.sh`) |
 | `checks.named-values` | A value with a secret in it is filled in at the app's start, in memory: the start script, run in the sandbox, writes the variables and files, uses a new value the next time, and stops the app at a secret that is empty or that a file cannot hold, without printing it. A real host's app that names some has them in its files alone, not in its unit | `nix/lib/plan/assets/named-values.sh` (`named-values.nix`, `named-values.sh`) |
 | `checks.container-names` | No file of the catalog names a container of another app: every need is a role, code reads who does it from `fleet.offers` and only for a role it needs. A catalog that breaks each rule is refused | `nix/modules/`, `all-modules/` (`container-names.nix`, `container-names.sh`) |
@@ -51,7 +52,9 @@ Each uses its own rootless Podman instance.
   going wrong at each step (a window closed, the power, the network, a full disk, two
   windows), with somebody else on the network who wants the home first, and on a
   computer that has a home. `.#vmtest-first-minutes-nixos` is the same on the server
-  `init` writes; only `nixos-rebuild` is a stand-in there. The first build of each
+  `init` writes; only `nixos-rebuild` is a stand-in there. It
+  ends with an app that got out of its container: it is `daedalus-apps`, and reads
+  neither the owner's home, the settings nor a key. The first build of each
   downloads the images of two apps. On a real Mac: `agent/macos/first-minutes.sh`.
 - `nix build --no-link -L .#vmtest-folder-disk` keeps an app's folder on a
   throwaway disk (an image file and a loop device in the VM), once under NixOS and

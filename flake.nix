@@ -448,6 +448,13 @@
             builtins.seq host.config.system.build.toplevel.drvPath "touch $out"
           );
 
+        apps-user =
+          assert import ./nix/tests/apps-user.nix {
+            inherit (nixpkgs) lib;
+            host = mkTestHost ./nix/tests/daedalus-minimal;
+          };
+          pkgs.runCommand "apps-user" { } "touch $out";
+
         # The host agents' scripts, BUILT — the one check that builds anything:
         # writeShellApplication runs shellcheck over each script mkAgent
         # assembles from nix/stacks/daedalus/host/*.sh (and the apps deploy
