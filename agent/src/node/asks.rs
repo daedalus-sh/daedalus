@@ -17,7 +17,7 @@
 //! What passes is not read beyond its head, not kept and not logged.
 
 use std::collections::BTreeMap;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 #[cfg(any(unix, feature = "controller"))]
 use std::sync::OnceLock;
@@ -253,7 +253,8 @@ pub fn said(code: &str, words: &str) -> String {
     json!({"error": {"message": words, "type": "server_error", "code": code}}).to_string()
 }
 
-/// `x-should-retry`: a client does not ask again by itself.
+/// `x-should-retry`: a client does not ask again by itself. What it still sends
+/// is read: closed before that, the connection would be cut and the words lost.
 pub fn refuse(mut app: Sock, number: u16, code: &str, words: &str) -> io::Result<()> {
     let body = said(code, words);
     let head = format!(
@@ -262,13 +263,17 @@ pub fn refuse(mut app: Sock, number: u16, code: &str, words: &str) -> io::Result
         body.len()
     );
     app.write_all(head.as_bytes())?;
-    app.shutdown(std::net::Shutdown::Write)
+    app.shutdown(std::net::Shutdown::Write)?;
+    app.set_read_timeout(Some(LOOK))?;
+    let until = Instant::now() + HEAD;
+    let mut rest = [0; 16 * 1024];
+    while Instant::now() < until && matches!(app.read(&mut rest), Ok(1..)) {}
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
     use std::net::{TcpListener, TcpStream};
 
     fn pair() -> (TcpStream, Sock) {
@@ -287,10 +292,15 @@ mod tests {
         app.write_all(request.as_bytes()).unwrap();
         let (mut theirs, to) = pair();
         let heard = std::thread::spawn(move || {
-            let mut all = vec![0; 4096];
-            let n = theirs.read(&mut all).unwrap_or(0);
+            let (mut all, mut part) = (Vec::new(), [0; 4096]);
+            while !all.ends_with(b"{}") {
+                match theirs.read(&mut part) {
+                    Ok(n @ 1..) => all.extend(&part[..n]),
+                    _ => break,
+                }
+            }
             let _ = theirs.write_all(b"HTTP/1.1 200 -\r\nContent-Length: 2\r\n\r\nok");
-            String::from_utf8_lossy(&all[..n]).into_owned()
+            String::from_utf8_lossy(&all).into_owned()
         });
         let way = || home.map(|()| to).map_err(Into::into);
         passed(sock, Some("abc"), room, way).unwrap();
@@ -319,6 +329,28 @@ mod tests {
         assert!(ask(own, false, Ok(())).0.contains("Too many requests"));
         let (said, _) = ask(own, true, Err("Is it awake?"));
         assert!(said.starts_with("HTTP/1.1 503") && said.contains("Is it awake?"));
+    }
+
+    /// A long conversation, and nobody to ask: the app still reads why.
+    #[test]
+    fn a_refused_request_is_read_to_its_end() {
+        let (mut app, sock) = pair();
+        let body = vec![b'x'; 8 << 20];
+        let head = format!(
+            "POST /v1/chat/completions HTTP/1.1\r\nHost: a\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        let away = std::thread::spawn(move || passed(sock, Some("abc"), true, || unreachable!()));
+        app.write_all(head.as_bytes()).unwrap();
+        app.write_all(&body).unwrap();
+        let mut said = String::new();
+        app.read_to_string(&mut said).unwrap();
+        assert!(
+            said.starts_with("HTTP/1.1 401") && said.contains("not the app"),
+            "{said}"
+        );
+        drop(app);
+        away.join().unwrap().unwrap();
     }
 
     #[test]

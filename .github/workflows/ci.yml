@@ -118,7 +118,9 @@ jobs:
       # (example-host), and that host with every catalog leaf switched on
       # (all-modules), and the host agents' scripts built, so shellcheck runs on
       # each as mkAgent assembles it (agent-scripts).
-      - run: nix flake check --print-build-logs
+      # One build at a time: two compilers on the whole agent are more memory
+      # than the runner has, and it dies without saying so.
+      - run: nix flake check --print-build-logs --max-jobs 1
 
   # The scripts no nix derivation wraps, so nothing else shellchecks them. The
   # host agents' scripts are the nix job's (agent-scripts): linted one file
