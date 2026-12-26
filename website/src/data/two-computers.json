@@ -1,0 +1,179 @@
+{
+  "about": "The page /docs/two-computers, and the test of it (nix/tests/two-computers), from this one file. **Words** are on a screen of the product, `…` in them being a name: website/scripts/check-words.mjs looks for each in `from`, and the test presses or reads the ones a browser shows, in this order. {names} are filled in by website/src/data/two-computers.ts. The page is not on the site while `ready` is false, and cannot be while `iphone` has no address.",
+  "ready": false,
+  "iphone": null,
+  "title": "Two computers in ten minutes",
+  "lead": "One computer runs an app. Your phone opens it. A second computer runs another. No account, and nothing to rent.",
+  "before": [
+    { "name": "Two computers", "body": "Each a Mac or a Linux computer. A Mac needs Apple silicon, macOS 26 and, the first time, 20 GB free. Linux is Ubuntu 24.04 or newer, or Debian 13 or newer, with a desktop." },
+    { "name": "An iPhone", "body": "There is no app for Android yet." },
+    { "name": "One Wi-Fi", "body": "All three on the same one, with internet." },
+    { "name": "Your password", "body": "The one of an administrator, for both computers. Each asks for it when Daedalus is installed." },
+    { "name": "What does not work yet", "body": "An app lives only on the computer it runs on. It is not copied anywhere: if that computer breaks, what you kept in the app is gone. Your phone opens your apps at home, not away. Windows does not run apps." }
+  ],
+  "parts": [
+    {
+      "title": "The first computer",
+      "steps": [
+        {
+          "id": "install",
+          "ways": [
+            {
+              "on": "On a Mac",
+              "before": "The Mac asks if you want to open an app from the internet, and then for an administrator’s password.",
+              "do": ["Download {app}.", "Open the file, and drag {app} to Applications.", "Open {app} from Applications."],
+              "link": { "text": "Download for Mac", "to": "{dmg}" }
+            },
+            {
+              "on": "On Linux",
+              "before": "It lists what it puts on the computer, and waits for Enter. It asks for an administrator’s password.",
+              "do": ["Run this in a terminal.", "Open {app} from your applications."],
+              "code": "curl -fsSL {site}/install.sh | sudo sh"
+            }
+          ],
+          "see": "A window that says **Welcome**.",
+          "from": ["ui/src/components/this-computer"]
+        },
+        {
+          "id": "start",
+          "do": ["Press **Start here**."],
+          "see": "Your browser opens by itself. The window says **Go on in your browser**.",
+          "from": ["ui/src/components/this-computer"]
+        },
+        {
+          "id": "owner",
+          "before": "The browser asks for your fingerprint, your face or the computer’s password. That is your passkey: you sign in with it from now on. If yours cannot make one, press **Use a password instead**.",
+          "do": ["Type your name under **Your name**.", "Press **Continue with a passkey**."],
+          "see": "Your home, with **Pick your first app**.",
+          "from": ["ui/src/routes/access.setup.tsx", "ui/src/components/access", "ui/src/components/own-home"]
+        },
+        {
+          "id": "pick",
+          "before": "The size is beside each app, from 60 to 700 MB. This is the longest wait. On a Mac, the first app also brings what it needs to run.",
+          "do": ["Press **Get** beside the app you want."],
+          "see": "What it is doing, until **Open** is there.",
+          "from": ["ui/src/components/own-home"]
+        },
+        {
+          "id": "open",
+          "do": ["Press **Open**."],
+          "see": "Your app, in a tab of its own.",
+          "from": ["ui/src/components/own-home"]
+        }
+      ]
+    },
+    {
+      "title": "Your phone",
+      "steps": [
+        {
+          "id": "phone-app",
+          "before": "The phone asks if {product} may find devices on your network. Allow it, or it cannot find your home.",
+          "do": ["Install {product} on your iPhone, and open it."],
+          "link": { "text": "Get it for iPhone", "to": "{iphone}" },
+          "see": "**Pair with your home**.",
+          "from": ["ios/Packages/DaedalusKit/Sources"]
+        },
+        {
+          "id": "phone-code",
+          "do": ["On the computer, under **On your phone**, press **Show a code**."],
+          "see": "A picture to scan, and a code. **Type this on the computer, or scan it with the phone**. It works once, for ten minutes.",
+          "from": ["ui/src/components/own-home", "ui/src/components/device/manage"]
+        },
+        {
+          "id": "phone-scan",
+          "before": "The phone asks if {product} may use the camera.",
+          "do": ["On the phone, press **Scan the code**, and point it at the picture."],
+          "see": "**Is “…” your home?**, with the name of your computer.",
+          "from": ["ios/Packages/DaedalusKit/Sources"]
+        },
+        {
+          "id": "phone-yes",
+          "do": ["On the phone, press **It is mine**."],
+          "see": "On the computer, **Whose is …?**, with the name of your phone.",
+          "from": ["ios/Packages/DaedalusKit/Sources", "ui/src/components/device/manage"]
+        },
+        {
+          "id": "phone-in",
+          "before": "The browser asks for your passkey again.",
+          "do": ["On the computer, press **It is mine**."],
+          "see": "**… has joined**.",
+          "from": ["ui/src/components/device/manage"]
+        },
+        {
+          "id": "phone-open",
+          "do": ["On the phone, open your app."],
+          "see": "The same app, on the phone.",
+          "from": []
+        }
+      ]
+    },
+    {
+      "title": "The second computer",
+      "steps": [
+        {
+          "id": "second-install",
+          "do": ["On the second computer, do step 1 again."],
+          "see": "**Welcome**, on the second computer. Do not press Start here: there is a home already.",
+          "from": ["ui/src/components/this-computer"]
+        },
+        {
+          "id": "second-code",
+          "do": ["On the first computer, press **Done**.", "Press **Show a code**."],
+          "see": "A new code. The one for the phone does not work twice.",
+          "from": ["ui/src/components/device/manage"]
+        },
+        {
+          "id": "second-join",
+          "do": ["On the second computer, press **Join your home**.", "Type the code.", "Press **Join**."],
+          "see": "**Is … your home?**, with the name of the first computer.",
+          "from": ["ui/src/components/this-computer"]
+        },
+        {
+          "id": "second-yes",
+          "do": ["Press **It is mine**."],
+          "see": "**Now say yes at home**.",
+          "from": ["ui/src/components/this-computer"]
+        },
+        {
+          "id": "second-in",
+          "before": "The browser asks for your passkey again.",
+          "do": ["On the first computer, press **It is mine**."],
+          "see": "**… has joined**.",
+          "from": ["ui/src/components/device/manage"]
+        },
+        {
+          "id": "second-finish",
+          "before": "It asks for an administrator’s password.",
+          "do": ["On the second computer, press **Finish joining**."],
+          "see": "The page of that computer.",
+          "from": ["ui/src/components/this-computer"]
+        },
+        {
+          "id": "second-allow",
+          "before": "Joining allows nothing by itself. Each computer says what your home may do on it.",
+          "do": ["Open **Settings**.", "Under **What your home may use here**, turn on **Run apps**."],
+          "see": "The switch stays on.",
+          "from": ["ui/src/components/device", "agent/src/core/allow.rs"]
+        },
+        {
+          "id": "second-put",
+          "before": "The app is downloaded there, so this takes as long as the first one.",
+          "do": ["On the first computer, under **Your other computers**, press **Run it there** for another app."],
+          "see": "**Runs on …**, with the name of the second computer.",
+          "from": ["ui/src/components/own-home", "ui/src/components/placed"]
+        },
+        {
+          "id": "second-open",
+          "do": ["On the phone, open that app."],
+          "see": "It runs on the second computer, and opens on your phone. It also opens in the browser of the second computer, but not yet in that of the first.",
+          "from": []
+        }
+      ]
+    }
+  ],
+  "after": [
+    { "name": "Keep them on", "body": "An app answers while its computer is on and awake." },
+    { "name": "Keep your own copies", "body": "{product} does not copy what is in your apps yet. Keep nothing in them that you have nowhere else." },
+    { "name": "Remove it", "body": "On a computer, **Remove {product}** in **Settings** shows what would go before anything does, and can keep your data.", "from": ["ui/src/components/device"] }
+  ]
+}

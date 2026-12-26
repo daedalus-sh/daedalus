@@ -93,6 +93,11 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm test
 
+      # A button renamed here is a page of the documentation that is wrong.
+      - name: The words of "Two computers in ten minutes" are on the screens
+        if: ${{ !cancelled() }}
+        run: node ../website/scripts/check-words.mjs
+
       - name: Build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm build
