@@ -28,7 +28,7 @@ use std::time::{Duration, Instant};
 use daedalus_controller_core::models::{choose, nobody, Candidate, Not};
 use daedalus_core::net::line::Stream;
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::net::Sock;
 use crate::node::asks::{refuse, said};
@@ -271,6 +271,7 @@ struct Ask<'a> {
     what: &'a str,
     kind: String,
     body: Vec<u8>,
+    caller: Caller,
 }
 
 fn others(all: &[Candidate]) -> Vec<Other> {
@@ -408,6 +409,7 @@ impl Router {
             what,
             kind,
             body: held,
+            caller,
         };
         self.watched(app.sock, &ask)
     }
@@ -704,6 +706,8 @@ impl Router {
             return Ok(());
         }
         let mut to = Answering::new(app);
+        // An app without a gateway shows the words as they come: whose they are.
+        to.whose = (ask.caller == Caller::Known).then(|| c.name.clone());
         let read = exchange(way, ask, &body, self.limits.silence, &mut to);
         *under.answering.lock_ok() = None;
         let not = *under.not.lock_ok();
@@ -720,6 +724,9 @@ impl Router {
                     c.name
                 );
                 let _ = to.cut(&words);
+                // An app that hears of the end together with the last words
+                // may drop the words.
+                std::thread::sleep(self.limits.look);
                 End::Cut
             }
         };
@@ -831,6 +838,8 @@ struct Answering<'a> {
     kind: String,
     how: How,
     held: Vec<u8>,
+    /// The computer whose errors are said by its name.
+    whose: Option<String>,
     /// The app cannot be written to.
     broken: bool,
     /// A stream said its own last word.
@@ -853,6 +862,7 @@ impl<'a> Answering<'a> {
             kind: String::new(),
             how: How::Nothing,
             held: vec![],
+            whose: None,
             broken: false,
             done: false,
         }
@@ -938,9 +948,12 @@ impl<'a> Answering<'a> {
                 {
                     return Err(io::ErrorKind::UnexpectedEof.into());
                 }
+                let mut held = std::mem::take(&mut self.held);
+                if let (Some(name), true) = (&self.whose, json && self.number >= 400) {
+                    held = named_error(name, &held);
+                }
                 let head = first(self.number, &self.kind);
-                let head = format!("{head}Content-Length: {}\r\n\r\n", self.held.len());
-                let held = std::mem::take(&mut self.held);
+                let head = format!("{head}Content-Length: {}\r\n\r\n", held.len());
                 return self.send(|app| {
                     app.write_all(head.as_bytes())?;
                     app.write_all(&held)
@@ -965,6 +978,23 @@ impl<'a> Answering<'a> {
             How::Parts => Ok(()),
         }
     }
+}
+
+/// An error of a computer's model server, with the computer's name in front.
+fn named_error(name: &str, body: &[u8]) -> Vec<u8> {
+    let mut all: Value = serde_json::from_slice(body).unwrap_or_default();
+    let at = match all["error"].is_string() {
+        true => "/error",
+        false => "/error/message",
+    };
+    let Some((words, said)) = all.pointer_mut(at).and_then(|w| {
+        let said = w.as_str()?.to_string();
+        Some((w, said))
+    }) else {
+        return body.to_vec();
+    };
+    *words = format!("{name} says: {said}").into();
+    all.to_string().into_bytes()
 }
 
 fn first(number: u16, kind: &str) -> String {

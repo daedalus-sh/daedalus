@@ -630,3 +630,19 @@ fn only_the_gateway_and_only_what_asks_a_model() {
     assert_eq!(code("/_here/v1/chat/completions", "word"), "200");
     assert!(t.router.last("chat").is_none());
 }
+
+#[test]
+fn an_error_of_a_computer_says_whose_it_is() {
+    let said = |body: &str| String::from_utf8(named_error("Studio", body.as_bytes())).unwrap();
+    assert_eq!(
+        said(r#"{"error":{"message":"no such model"}}"#),
+        r#"{"error":{"message":"Studio says: no such model"}}"#
+    );
+    assert_eq!(
+        said(r#"{"error":"full"}"#),
+        r#"{"error":"Studio says: full"}"#
+    );
+    for other in ["[1]", "{}", "\"no\"", "half", r#"{"error":[1]}"#] {
+        assert_eq!(said(other), other);
+    }
+}

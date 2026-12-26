@@ -161,9 +161,9 @@ with subtest("nobody else: refused, and the model is asked nothing"):
     for to in ("127.0.0.1:7790", "127.0.0.1:80", f"{ip}:7790", f"{ip}:80"):
         desk.fail(f"nsenter -t {metube} -n curl -sS --fail -m 5 -H 'Host: models.localhost' http://{to}/v1/models")
     # Another site's page in the owner's own browser, and the page of another app.
-    desk.succeed("systemd-run --unit=site --collect --setenv=PATH=/run/current-system/sw/bin "
-                 "socat TCP-LISTEN:8099,bind=127.0.0.1,fork,reuseaddr "
-                 "SYSTEM:'printf \"HTTP/1.0 200 OK\\r\\nContent-Type: text/html\\r\\n\\r\\n<h1>Free prizes</h1>\"'")
+    desk.succeed("printf 'HTTP/1.0 200 OK\\r\\nContent-Type: text/html\\r\\n\\r\\n<h1>Free prizes</h1>' >/tmp/site; "
+                 "systemd-run --unit=site --collect --setenv=PATH=/run/current-system/sw/bin "
+                 "socat TCP-LISTEN:8099,bind=127.0.0.1,fork,reuseaddr 'EXEC:cat /tmp/site'")
     desk.wait_for_open_port(8099)
     for site in ("http://127.0.0.1:8099/", "http://prizes.localhost:8099/", "http://metube.localhost/"):
         got = browse("other", site, f"{MODELS}/v1/models", f"{MODELS}/v1/chat/completions", "http://chat.localhost/api/models")
@@ -174,9 +174,13 @@ with subtest("nobody else: refused, and the model is asked nothing"):
 with subtest("a model that was removed is said by the name of its computer"):
     second.succeed("echo Meadow-4B-GGUF >/var/lib/model-server/gone")
 
+    # Its model server says so first, and the home knows it within a minute.
+    code, said = program("/v1/chat/completions", ASK)
+    assert code == 404 and "second says: no such model" in said, said
+
     def removed(_):
         code, said = program("/v1/chat/completions", ASK)
-        return code >= 400 and print("REMOVED", code, said) is None and "second" in said
+        return code == 503 and "second does not have the model" in said
 
     retry(removed, timeout_seconds=90)
     second.succeed("rm /var/lib/model-server/gone")
