@@ -31,6 +31,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::net::Sock;
+use crate::node::asks::{refuse, said};
 use crate::node::front;
 use crate::node::front::http::{chunk, Body, Head, Reader};
 use crate::node::models::{self as there, Said};
@@ -121,6 +122,8 @@ pub struct Outside {
 
 /// The home around the router.
 pub trait World: Send + Sync {
+    /// Every name there is.
+    fn names(&self) -> Vec<String>;
     /// None: no person gave this name to a computer.
     fn look(&self, name: &str) -> Option<Seen>;
     /// Whether one that is answering still may.
@@ -194,6 +197,17 @@ struct Waking {
     called: Instant,
     /// It did not wake up in time, or cannot be.
     failed: Option<(Instant, String)>,
+}
+
+/// Who asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Caller {
+    /// LiteLLM: it shows the key, and the name stands before `/v1`.
+    Gateway,
+    /// One that was proven before it came here: an app (node/asks.rs), or the
+    /// owner (node/front/). The name is in the request, as with every service
+    /// that speaks this way.
+    Known,
 }
 
 pub struct Router {
@@ -305,14 +319,14 @@ impl Router {
     }
 
     /// One connection, in a thread of its own. It carries one request.
-    pub fn serve(self: &Arc<Self>, sock: Sock) {
+    pub fn serve(self: &Arc<Self>, sock: Sock, caller: Caller) {
         let n = self.open.fetch_add(1, Ordering::AcqRel);
         let this = self.clone();
         let spawned = std::thread::Builder::new()
             .name("model".into())
             .spawn(move || {
                 let _ = match n < this.limits.at_once {
-                    true => this.request(sock),
+                    true => this.request(sock, caller),
                     false => refuse(sock, 503, "busy", "Too many requests at once. Ask again."),
                 };
                 this.open.fetch_sub(1, Ordering::AcqRel);
@@ -323,7 +337,7 @@ impl Router {
         }
     }
 
-    fn request(&self, sock: Sock) -> io::Result<()> {
+    fn request(&self, sock: Sock, caller: Caller) -> io::Result<()> {
         sock.set_read_timeout(Some(self.limits.ask))?;
         sock.set_write_timeout(Some(self.limits.ask))?;
         let mut app = Reader::new(sock);
@@ -338,7 +352,7 @@ impl Router {
             word.as_bytes(),
             format!("Bearer {}", self.key).as_bytes(),
         );
-        if !bool::from(known) {
+        if caller == Caller::Gateway && !bool::from(known) {
             return refuse(
                 app.sock,
                 401,
@@ -347,7 +361,13 @@ impl Router {
             );
         }
         let path = head.first[1].split('?').next().unwrap_or_default();
-        let asked = path.strip_prefix('/').and_then(|p| p.split_once("/v1/"));
+        if caller == Caller::Known && head.first[0] == "GET" && path == "/v1/models" {
+            return self.names(app.sock);
+        }
+        let asked = match caller {
+            Caller::Gateway => path.strip_prefix('/').and_then(|p| p.split_once("/v1/")),
+            Caller::Known => path.strip_prefix("/v1/").map(|what| ("", what)),
+        };
         let asked = asked.filter(|(_, what)| head.first[0] == "POST" && ASKS.contains(what));
         let Some((name, what)) = asked else {
             return refuse(
@@ -374,13 +394,32 @@ impl Router {
         if name == HERE {
             return here(app.sock);
         }
+        let kind = head.one("content-type").unwrap_or_default().to_string();
+        let named = match caller {
+            Caller::Gateway => Some(name.to_string()),
+            Caller::Known => body::model(&kind, &held),
+        };
+        let Some(name) = named else {
+            let words = "The request does not say which model.";
+            return refuse(app.sock, 400, "bad_request", words);
+        };
         let ask = Ask {
-            name,
+            name: &name,
             what,
-            kind: head.one("content-type").unwrap_or_default().into(),
+            kind,
             body: held,
         };
         self.watched(app.sock, &ask)
+    }
+
+    /// The models there are, as every service says them.
+    fn names(&self, mut app: Sock) -> io::Result<()> {
+        let one =
+            |id: String| json!({"id": id, "object": "model", "created": 0, "owned_by": "home"});
+        let all: Vec<_> = self.world.names().into_iter().map(one).collect();
+        let body = json!({"object": "list", "data": all}).to_string();
+        let head = first(200, "application/json");
+        app.write_all(format!("{head}Content-Length: {}\r\n\r\n{body}", body.len()).as_bytes())
     }
 
     /// Answers, while a second thread sees whether the app is still there and
@@ -451,7 +490,8 @@ impl Router {
     fn answer(&self, app: &mut Sock, ask: &Ask, under: &Under) -> io::Result<()> {
         let Some(found) = self.find(ask.name, under) else {
             let app = app.try_clone()?;
-            return refuse(app, 404, "not_found", "No computer was given this name.");
+            let words = format!("No computer answers for \"{}\".", ask.name);
+            return refuse(app, 404, "not_found", &words);
         };
         match found {
             Found::Left => Ok(()),
@@ -935,22 +975,6 @@ fn first(number: u16, kind: &str) -> String {
     format!("HTTP/1.1 {number} -\r\n{kind}Connection: close\r\n")
 }
 
-/// The shape every client of these models reads an error in.
-fn said(code: &str, words: &str) -> String {
-    json!({"error": {"message": words, "type": "server_error", "code": code}}).to_string()
-}
-
-/// `x-should-retry`: the gateway's client does not ask again by itself.
-fn refuse(mut app: Sock, number: u16, code: &str, words: &str) -> io::Result<()> {
-    let body = said(code, words);
-    let head = first(number, "application/json");
-    let head = format!(
-        "{head}x-should-retry: false\r\nContent-Length: {}\r\n\r\n{body}",
-        body.len()
-    );
-    app.write_all(head.as_bytes())
-}
-
 /// The gateway asks whether this server answers it.
 fn here(mut app: Sock) -> io::Result<()> {
     let body = json!({"id": "here", "object": "chat.completion", "created": 0, "model": "here",
@@ -974,7 +998,7 @@ pub fn listen(router: Arc<Router>, path: &std::path::Path, peer: u32) -> anyhow:
         .spawn(move || loop {
             match listener.accept() {
                 Ok((sock, _)) if neighbours::peer_uid(&sock) == Some(peer) => {
-                    router.serve(Sock::Unix(sock));
+                    router.serve(Sock::Unix(sock), Caller::Gateway);
                 }
                 Ok(_) => tracing::warn!("models: another program's call was refused"),
                 Err(_) => std::thread::sleep(Duration::from_millis(100)),

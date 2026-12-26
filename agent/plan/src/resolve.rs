@@ -580,11 +580,19 @@ impl Resolver<'_> {
             }
             ("ai-gateway", _) if self.here.models => match gives {
                 "password" => {
-                    let key = self.password(need, Source::Generated);
-                    if let Piece::Secret { secret } = &key {
-                        self.models = Some(secret.clone());
-                    }
-                    Some(vec![key])
+                    // One of its own: what else is made for the app says
+                    // nothing to the home.
+                    self.secrets.insert(
+                        need.into(),
+                        Secret {
+                            source: Source::Generated,
+                            variable: Some(VALUE.into()),
+                            restarts: false,
+                        },
+                    );
+                    self.models = Some(need.into());
+                    let secret = need.into();
+                    Some(vec![Piece::Secret { secret }])
                 }
                 "host" => one("127.0.0.1".into()),
                 "port" => one(MODELS.to_string()),
@@ -638,7 +646,7 @@ impl Resolver<'_> {
         let secret = own.map_or(need, |(name, _)| name).to_string();
         self.secrets.entry(secret.clone()).or_insert(Secret {
             source,
-            variable: (source != Source::Database).then(|| VALUE.into()),
+            variable: (source == Source::Mail).then(|| VALUE.into()),
             restarts: false,
         });
         Piece::Secret { secret }
@@ -1493,6 +1501,28 @@ mod tests {
             s.pointer_mut(parent).unwrap()[field] = value.clone();
         }
         Ok(answer(s)?.apps.remove("ryot").unwrap())
+    }
+
+    /// Where the home answers itself, an app asks at its own door with a word
+    /// of its own; where another app passes requests on, it is no such app.
+    #[test]
+    fn an_app_asks_the_home_s_models_with_a_secret_of_its_own() {
+        let need =
+            json!({"role": "ai-gateway", "version": 1, "missing": "block", "reason": "It talks."});
+        let need = ("/modules/ryot/needs/models", need);
+        let here = ("/home/computers/box/models", json!(true));
+        let url = asked("@need.models.url@/v1", &[need.clone(), here.clone()]).unwrap();
+        let said = serde_json::to_value(&url.runs["ryot"].environment["A"]).unwrap();
+        assert_eq!(said, json!("http://127.0.0.1:7790/v1"));
+
+        let app = asked("@need.models.password@", &[need.clone(), here]).unwrap();
+        assert_eq!(app.asks_models(), Some(("models", vec!["ryot"])));
+        let secret = &app.secrets["models"];
+        assert_eq!(secret.source, Source::Generated);
+        assert_eq!(secret.variable.as_deref(), Some("VALUE"));
+
+        let why = asked("@need.models.password@", &[need]).unwrap_err();
+        assert!(why[0].contains("models"), "{why:?}");
     }
 
     /// Every word of the closed list, and what the plan says for it.

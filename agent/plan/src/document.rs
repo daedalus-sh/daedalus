@@ -511,6 +511,20 @@ pub enum Need<'a> {
 }
 
 impl App {
+    /// The secret it asks the models of the home with, and its parts that do.
+    pub fn asks_models(&self) -> Option<(&str, Vec<&str>)> {
+        let own = self.models.as_deref()?;
+        let says = |f: &Filled| match f {
+            Filled::Text(_) => false,
+            Filled::Pieces(all) => all
+                .iter()
+                .any(|p| matches!(p, Piece::Secret { secret } if secret == own)),
+        };
+        let asks = |r: &Run| r.environment.values().any(says) || r.secrets.iter().any(|s| s == own);
+        let runs = self.runs.iter().filter(|(_, r)| asks(r));
+        Some((own, runs.map(|(name, _)| name.as_str()).collect()))
+    }
+
     /// What it runs without, in a person's words.
     pub fn goes_without(&self) -> Vec<String> {
         let line =

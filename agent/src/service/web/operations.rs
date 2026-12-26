@@ -121,6 +121,7 @@ const HANDLERS: &[(&str, Handler)] = &[
     // The first page of a home without NixOS (card 10.5).
     ("home.own", super::own_home::own_entry),
     ("home.add_app", super::own_home::add_app_entry),
+    ("home.set_models", super::own_home::set_models_entry),
     // What the machine runs, and how it is (card 7.7).
     ("runs.list", super::runs::list_entry),
     ("runs.broke", super::broke::list_entry),

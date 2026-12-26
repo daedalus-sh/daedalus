@@ -57,7 +57,7 @@ use serde::{Deserialize, Serialize};
 use crate::core::allow::Entry;
 use crate::core::shared::Shared;
 use crate::node::checks;
-use crate::node::front;
+use crate::node::{asks, front};
 use crate::os::containers as os;
 use crate::util::{mint_id, write_atomic, Access, LockExt, Shutdown};
 
@@ -606,6 +606,22 @@ fn opens<M: Machine>(r: &Containers<M>, now: Option<&ContainersReport>) -> Vec<f
     apps.filter_map(app).collect()
 }
 
+/// What runs here, to the two that lead to it and from it.
+fn show<M: Machine>(shared: &Shared, r: &Containers<M>, now: Option<&ContainersReport>) {
+    shared.front.here(opens(r, now));
+    let apps = r.state.current.iter().flat_map(|p| &p.apps);
+    let each = apps.filter_map(|(id, a)| Some((id, a, a.asks_models()?)));
+    let asks = each.flat_map(|(id, a, (secret, runs))| {
+        runs.into_iter().map(|run| asks::App {
+            id: id.clone(),
+            name: a.name.clone(),
+            container: render::container(id, run),
+            secret: secret.into(),
+        })
+    });
+    asks::here(asks.collect());
+}
+
 // ── the loop ──────────────────────────────────────────────────────────────
 
 pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
@@ -641,12 +657,12 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
             if on {
                 if was_on != Some(since) {
                     hub.begin(on, "Getting ready");
-                    shared.front.here(opens(&r, None));
+                    show(&shared, &r, None);
                 }
                 problem = up(&mut r).err();
                 was_on = Some(since);
                 let now = report(&mut r, problem.clone());
-                shared.front.here(opens(&r, Some(&now)));
+                show(&shared, &r, Some(&now));
                 if !now.well() {
                     due = Instant::now() + AGAIN;
                 }
@@ -654,6 +670,7 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
             } else if was_on != Some(None) || remove_file().exists() {
                 hub.begin(on, "Removing the apps");
                 shared.front.here(vec![]);
+                asks::here(vec![]);
                 problem = leave(&mut r).err();
                 // Not all gone: tried again.
                 if problem.is_none() {
@@ -849,7 +866,7 @@ fn answer(shared: &Shared, r: &mut Containers<os::Podman>, id: u32, ask: Ask) ->
     }
     let now = report(r, None);
     let settled = now.well() && !r.idle();
-    shared.front.here(opens(r, Some(&now)));
+    show(shared, r, Some(&now));
     hub.publish(now);
     settled
 }

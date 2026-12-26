@@ -323,6 +323,9 @@ impl ControllerDoors {
                 .front
                 .home(daedalus_names::HOME, daedalus_names::PRODUCT, &socket);
             super::web::own_home::provide(shared);
+            if let Some(nodes) = shared.controller.as_ref().and_then(|c| c.nodes.as_ref()) {
+                crate::controller::home::models::start(shared, nodes);
+            }
             crate::controller::home::apps::keep(shared, &shared.stop)?;
         } else if crate::controller::home::no_domain() {
             super::web::own_home::server::keep(cfg.controller.front.clone(), &shared.stop)?;

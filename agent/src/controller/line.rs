@@ -315,6 +315,7 @@ impl HomeLine {
                     talk::VISIT => {
                         this.place.visits.visit(talk, &this, &registry, &peer, &node);
                     }
+                    talk::ASK => this.place.visits.asked(talk, &registry, &peer, &node),
                     talk::SESSIONS => {
                         let address = registry.sessions_for(&peer);
                         if let Err(e) = sessions(talk, address) {

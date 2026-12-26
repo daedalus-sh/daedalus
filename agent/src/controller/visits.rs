@@ -38,6 +38,7 @@ use crate::ipc::door::Allowed;
 use crate::line::talk;
 use crate::link::wire::{NodeKind, NodeState};
 use crate::net::Sock;
+use crate::node::asks;
 use crate::node::front::{one_line, App, Ask, Elsewhere, Front, Said, Ways, Why, SOCKET};
 use crate::util::{write_atomic, Access, LockExt};
 
@@ -258,6 +259,27 @@ impl Visits {
                 let _ = to.set_write_timeout(None);
                 let _ = super::line::both(from, to);
             }
+        }
+    }
+
+    /// `talk::ASK`: an app on one of its computers asks the models of a home
+    /// that is kept here. That computer looked whether it is the app; here it
+    /// is asked whether the app is one of that computer's.
+    pub fn asked(&self, talk: Stream, registry: &Registry, key: &[u8; 32], asker: &str) {
+        let mut from = Sock::Line(talk);
+        if !registry.may_speak(key) {
+            return;
+        }
+        let Some(ask) = Ask::read(&mut from) else {
+            return;
+        };
+        let has = self.all(registry, "");
+        let known = has.iter().any(|a| a.computer == asker && a.id == ask.app);
+        // A server's own gateway answers its apps, and nothing answers here.
+        if !known || !asks::is_home() {
+            Said::Gone.say(&mut from);
+        } else if Said::Go.say(&mut from) {
+            asks::to_home(from);
         }
     }
 

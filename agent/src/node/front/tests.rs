@@ -269,6 +269,7 @@ fn an_address_leads_to_the_app_it_stands_beside() {
         ],
         problem: None,
         home: None,
+        models: None,
     };
     addresses(&all, "desk", &mut report);
     let said: Vec<_> = report

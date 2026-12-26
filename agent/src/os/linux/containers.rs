@@ -30,7 +30,7 @@ use crate::telemetry::parse::linux_sys::{mountinfo, Mount};
 use crate::util::{mint_id, write_atomic, Access, Shutdown};
 
 pub const SUPPORTED: bool = true;
-pub use super::visits::connect;
+pub use super::visits::{connect, Door};
 
 pub const SHOWN: bool = true;
 

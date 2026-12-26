@@ -5,6 +5,8 @@
 //! (santree.rs), the apps it runs in containers (containers/) and its own
 //! updates (update/).
 
+/// An app here asks the models of the home.
+pub mod asks;
 /// Whether this computer can do what it is asked, before anything is changed.
 pub mod checks;
 // Apps from the plan, on a machine with only the agent.

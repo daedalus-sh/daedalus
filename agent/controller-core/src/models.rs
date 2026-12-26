@@ -10,6 +10,7 @@
 //! 2. fewer requests wait there;
 //! 3. it has the model ready;
 //! 4. the person's own order.
+use crate::litellm::{self, permits, Policies, Read, STALE_MS};
 use serde::Serialize;
 
 /// Why a computer cannot answer now.
@@ -110,9 +111,63 @@ pub fn nobody(alias: &str, all: &[Candidate]) -> String {
     std::iter::once(head).chain(each).collect()
 }
 
+/// What the home sees of a computer at this moment.
+#[derive(Clone, Copy, Debug)]
+pub struct Live {
+    pub belongs: bool,
+    pub connected: bool,
+    pub allows: bool,
+}
+
+/// Whether a computer can answer for a name now.
+pub fn able(
+    read: Option<&Read>,
+    policies: Option<&Policies>,
+    c: (&str, &str),
+    live: Live,
+    reported: Option<f64>,
+    now: f64,
+) -> Result<Memory, Not> {
+    let (model, alias) = c;
+    let read = read.filter(|_| live.belongs).ok_or(Not::Left)?;
+    if !live.allows {
+        return Err(Not::Refused);
+    }
+    if !permits(&read.provider, policies, model, alias) {
+        return Err(Not::Off);
+    }
+    if !live.connected {
+        return Err(Not::Asleep);
+    }
+    let has = |m: &&litellm::Model| m.id == model && m.downloaded;
+    let mine = read.reading.models.iter().find(has);
+    if !read.reading.reachable {
+        // It just woke up: its last report is from before, and only asking
+        // tells more. A new report that says its models are down counts.
+        return match reported {
+            Some(at) if now - at <= STALE_MS => Err(Not::Silent),
+            _ => Ok(Memory::Free),
+        };
+    }
+    let mine = mine.ok_or(Not::NoModel)?;
+    let loaded = &read.reading.health.loaded;
+    if loaded.iter().any(|l| l.id == model) {
+        return Ok(Memory::Ready);
+    }
+    // One of another kind stays where it is: only its like makes room.
+    let mode = |id: &str| read.reading.models.iter().find(|m| m.id == id);
+    let alike = |id: &str| mode(id).is_none_or(|m| m.mode == mine.mode);
+    Ok(match loaded.iter().any(|l| alike(&l.id)) {
+        true => Memory::Others,
+        false => Memory::Free,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::litellm::{node_reading, Provider};
+    use serde_json::json;
     use Memory::{Free, Others, Ready};
 
     fn one(name: &str, able: Result<Memory, Not>, waiting: usize) -> Candidate {
@@ -181,5 +236,78 @@ mod tests {
             nobody("chat", &all[1..]),
             "No computer can answer for \"chat\". Attic does not allow it in its own settings."
         );
+    }
+
+    const HERE: Live = Live {
+        belongs: true,
+        connected: true,
+        allows: true,
+    };
+
+    fn read(offered: bool, running: bool, loaded: &[&str]) -> Read {
+        let answer = json!({"connected": true, "providers": [{
+            "kind": "lemonade", "running": running,
+            "models": [
+                {"id": "m", "labels": [], "downloaded": true},
+                {"id": "n", "labels": [], "downloaded": true},
+                {"id": "ears", "labels": ["transcription"], "downloaded": true},
+                {"id": "far", "labels": [], "downloaded": false}],
+            "loaded": loaded.iter().map(|l| json!({"id": l})).collect::<Vec<_>>()}]});
+        Read {
+            provider: Provider {
+                machine: "a".into(),
+                kind: "lemonade".into(),
+                base: "http://studio.lan:13305".into(),
+                offered,
+            },
+            reading: node_reading("lemonade", Ok(&answer), 1e6, Some(1e6)).unwrap(),
+        }
+    }
+
+    #[test]
+    fn what_is_known_decides() {
+        let ask =
+            |r: &Read, live, model| able(Some(r), None, (model, "chat"), live, Some(1e6), 1e6);
+        let up = read(true, true, &[]);
+        assert_eq!(ask(&up, HERE, "m"), Ok(Memory::Free));
+        assert_eq!(ask(&up, HERE, "far"), Err(Not::NoModel));
+        assert_eq!(ask(&up, HERE, "gone"), Err(Not::NoModel));
+        assert_eq!(ask(&read(true, true, &["m"]), HERE, "m"), Ok(Memory::Ready));
+        assert_eq!(
+            ask(&read(true, true, &["n"]), HERE, "m"),
+            Ok(Memory::Others)
+        );
+        // Another kind of model is not in its way.
+        assert_eq!(
+            ask(&read(true, true, &["ears"]), HERE, "m"),
+            Ok(Memory::Free)
+        );
+        assert_eq!(ask(&read(false, true, &[]), HERE, "m"), Err(Not::Off));
+        let left = Live {
+            belongs: false,
+            ..HERE
+        };
+        assert_eq!(ask(&up, left, "m"), Err(Not::Left));
+        assert_eq!(
+            able(None, None, ("m", "chat"), HERE, None, 1e6),
+            Err(Not::Left)
+        );
+        let refuses = Live {
+            allows: false,
+            connected: false,
+            ..HERE
+        };
+        assert_eq!(ask(&up, refuses, "m"), Err(Not::Refused));
+        let away = Live {
+            connected: false,
+            ..HERE
+        };
+        assert_eq!(ask(&up, away, "m"), Err(Not::Asleep));
+        // Its models are down, says a new report; an old one says nothing.
+        let down = read(true, false, &[]);
+        assert_eq!(ask(&down, HERE, "m"), Err(Not::Silent));
+        let old = 1e6 + STALE_MS + 1.0;
+        let woke = able(Some(&down), None, ("m", "chat"), HERE, Some(1e6), old);
+        assert_eq!(woke, Ok(Memory::Free));
     }
 }

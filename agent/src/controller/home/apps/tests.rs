@@ -28,18 +28,32 @@ fn a_pick_is_kept_once_beside_what_was_there() {
     std::fs::remove_dir_all(at).unwrap();
 }
 
+fn manifest(id: &str) -> String {
+    let of = |m: &&&str| m.contains(&format!("\"id\": \"{id}\""));
+    MANIFESTS.iter().find(of).unwrap().to_string()
+}
+
+/// A server has Open WebUI for it, and its page is as it was.
+#[test]
+fn a_server_does_not_offer_the_chat() {
+    assert_eq!(ids(), ["stirling-pdf", "metube", "myspeed"]);
+}
+
 #[test]
 fn each_app_and_all_of_them_have_a_plan() {
     let ids: Vec<_> = starters().iter().map(|(s, _)| s.id.clone()).collect();
-    assert_eq!(ids.len(), 3);
+    assert_eq!(ids.len(), 4);
     let mut sets: Vec<BTreeSet<String>> = ids.iter().map(|i| [i.clone()].into()).collect();
     sets.push(ids.iter().cloned().collect());
     for set in sets {
         let plan = plan("Etc/UTC".into(), &set).unwrap();
         assert_eq!(plan.apps.keys().cloned().collect::<BTreeSet<_>>(), set);
         for (id, app) in &plan.apps {
-            // It works alone: nothing it asks of a server, no secret, no name.
+            // It works alone: nothing it asks of a server, no secret but one
+            // that is made there, no name.
             assert!(app.sign_in.is_none() && app.clients.is_empty(), "{id}");
+            assert_eq!(app.models.is_some(), id == "chat");
+            assert!(daedalus_plan::manifest::parse(id, &manifest(id)).is_ok());
             assert_eq!(app.route.as_ref().unwrap().name, format!("{id}.localhost"));
             for run in app.runs.values() {
                 assert!(run.image.contains("@sha256:"), "{id}: {}", run.image);

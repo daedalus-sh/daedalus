@@ -11,6 +11,36 @@ pub fn for_model(kind: &str, body: &[u8], model: &str) -> Option<Vec<u8>> {
     }
 }
 
+/// The model a request names.
+pub fn model(kind: &str, body: &[u8]) -> Option<String> {
+    let name = match kind.split_once(';') {
+        Some(("multipart/form-data", more)) => named(boundary(more)?, body)?,
+        _ => {
+            #[derive(serde::Deserialize)]
+            struct Names {
+                model: String,
+            }
+            serde_json::from_slice::<Names>(body).ok()?.model
+        }
+    };
+    (!name.is_empty() && name.len() <= 256).then_some(name)
+}
+
+fn named(boundary: &str, body: &[u8]) -> Option<String> {
+    let mark = format!("--{boundary}");
+    let end = format!("\r\n{mark}");
+    let mut rest = &body[find(body, mark.as_bytes())? + mark.len()..];
+    while !rest.starts_with(b"--") {
+        let head = find(rest, b"\r\n\r\n")? + 4;
+        let until = head - 2 + find(&rest[head - 2..], end.as_bytes())?;
+        if names_model(&rest[..head]) {
+            return String::from_utf8(rest[head..until.max(head)].to_vec()).ok();
+        }
+        rest = &rest[until + end.len()..];
+    }
+    None
+}
+
 fn json(body: &[u8], model: &str) -> Option<Vec<u8>> {
     let mut all: BTreeMap<String, Box<RawValue>> = serde_json::from_slice(body).ok()?;
     let name = serde_json::value::to_raw_value(model).ok()?;
@@ -77,6 +107,9 @@ mod tests {
             String::from_utf8_lossy(body).replace("\"chat\"", "\"Big-GGUF\"")
         );
         assert_eq!(for_model("application/json", b"[1]", "m"), None);
+        assert_eq!(model("application/json", body).as_deref(), Some("chat"));
+        assert_eq!(model("application/json", br#"{"model":""}"#), None);
+        assert_eq!(model("application/json", br#"{"model":7}"#), None);
     }
 
     #[test]
@@ -94,6 +127,8 @@ mod tests {
             for_model(kind, &form("stt"), "whisper-1"),
             Some(form("whisper-1"))
         );
+        assert_eq!(model(kind, &form("stt")).as_deref(), Some("stt"));
+        assert_eq!(model(kind, b"--xx\r\nhalf"), None);
         assert_eq!(for_model(kind, b"--xx\r\nhalf", "m"), None);
         assert_eq!(for_model("multipart/form-data", b"", "m"), None);
     }

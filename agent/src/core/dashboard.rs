@@ -141,6 +141,7 @@ pub fn sample() -> Dashboard {
             }],
             problem: None,
             home: None,
+            models: None,
         }),
         runners: Some(crate::node::runners::RunnersReport {
             enabled: true,

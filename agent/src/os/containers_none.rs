@@ -23,6 +23,17 @@ pub fn connect(_: &str) -> std::io::Result<Sock> {
     Err(std::io::ErrorKind::Unsupported.into())
 }
 
+pub struct Door;
+
+impl Door {
+    pub fn open(_: &str, _: u16) -> std::io::Result<Self> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+    pub fn next(&self, _: Duration) -> std::io::Result<Option<Sock>> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+}
+
 pub struct Podman;
 
 impl Podman {

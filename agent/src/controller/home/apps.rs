@@ -31,8 +31,10 @@ use crate::node::containers::Ask;
 use crate::util::{LockExt, Shutdown};
 
 const STARTERS: &str = include_str!("starters.json");
-/// Their own files in the catalog, whole.
-const MANIFESTS: [&str; 3] = [
+/// Their own files in the catalog, whole. The chat's is beside this one: a
+/// server has Open WebUI in its catalog, which asks LiteLLM.
+const MANIFESTS: [&str; 4] = [
+    include_str!("chat.json"),
     include_str!("../../../../nix/modules/stirling-pdf/module.json"),
     include_str!("../../../../nix/modules/metube/module.json"),
     include_str!("../../../../nix/modules/myspeed/module.json"),
@@ -58,6 +60,8 @@ struct Starter {
     memory_mb: u64,
     download: BTreeMap<String, u64>,
     image: Image,
+    /// The app of the catalog a server has for it, and offers itself.
+    on_server: Option<String>,
 }
 #[derive(Deserialize)]
 struct Image {
@@ -80,6 +84,9 @@ pub struct OwnHome {
     /// What it does right now, for the apps that are coming.
     pub doing: Option<String>,
     pub apps: Vec<HomeApp>,
+    /// Which models there are, by computer; none on a server, whose apps ask
+    /// its own gateway.
+    pub models: Option<super::models::Models>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -213,6 +220,7 @@ fn plan(timezone: String, ids: &BTreeSet<String>) -> Result<Plan> {
                     })
                     .collect(),
                 front: true,
+                models: true,
             },
         )]),
         domains: BTreeMap::new(),
@@ -433,9 +441,11 @@ pub fn on_server(of: Server) -> OwnHome {
     })
 }
 
-/// Every app this offers first, by ID.
+/// Every app a server offers first, by ID.
 pub fn ids() -> Vec<&'static str> {
-    starters().iter().map(|(s, _)| s.id.as_str()).collect()
+    let all = starters().iter().map(|(s, _)| s);
+    let its = all.filter(|s| s.on_server.is_none());
+    its.map(|s| s.id.as_str()).collect()
 }
 
 struct Stand<'a> {
@@ -452,7 +462,9 @@ fn page(of: Stand<'_>) -> OwnHome {
     let kept = of.wanted.iter().filter_map(|id| known(id));
     let kept: u64 = kept.map(|s| s.memory_mb * MB).sum();
     let architecture = architecture(&here);
-    let apps = starters().iter().map(|(s, m)| {
+    let all = starters().iter();
+    let all = all.filter(|(s, _)| !of.server || s.on_server.is_none());
+    let apps = all.map(|(s, m)| {
         let name = m["name"].as_str().unwrap_or(&s.id).to_owned();
         let download = s.download.get(architecture).copied().unwrap_or_default();
         let stands = match (of.runs.contains(&s.id), of.wanted.contains(&s.id)) {
@@ -478,6 +490,7 @@ fn page(of: Stand<'_>) -> OwnHome {
     OwnHome {
         apps: apps.collect(),
         doing: of.doing,
+        models: super::models::page().filter(|_| !of.server),
         computer: hostname(),
         mac: cfg!(target_os = "macos"),
         server: of.server,

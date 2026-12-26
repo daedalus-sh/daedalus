@@ -17,8 +17,15 @@ pub const PROTOCOL: u32 = 2;
 /// the same two.
 pub const CALLS: u32 = 1024;
 /// Takes an app's port as two bytes, the high one first, then is a connection
-/// to it.
+/// to it. `document::MODELS` is no app's: a container's name follows, after
+/// its length, and the connection is the next one that this container makes
+/// to that port of its own network. Until then it says `WAITS` each second,
+/// then `COMES`; `NOT` is that the container does not run. An image from
+/// before card 11.11 hangs up, so this alone raises no `PROTOCOL`.
 pub const DOOR: u32 = 1026;
+pub const WAITS: u8 = b'.';
+pub const COMES: u8 = b'V';
+pub const NOT: u8 = b'!';
 /// The longest line either side reads.
 pub const LONGEST: u64 = 32 << 20;
 

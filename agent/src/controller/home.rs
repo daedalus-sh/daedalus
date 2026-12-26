@@ -35,6 +35,7 @@ use crate::core::shared::Shared;
 use crate::util::{write_atomic, Access, Shutdown};
 
 pub mod apps;
+pub mod models;
 mod pages;
 
 /// Who may load what in the pages. As the server's (nix controller.nix), but

@@ -24,6 +24,10 @@ pub struct Placing {
     images: BTreeMap<String, String>,
     #[serde(default)]
     domains: BTreeMap<String, Option<String>>,
+    /// The home itself answers for its models (controller/home/models.rs), so
+    /// an app that asks them runs anywhere. A server's are asked at LiteLLM.
+    #[serde(default)]
+    pub models: bool,
     pub apps: BTreeMap<String, Entry>,
 }
 
@@ -111,7 +115,7 @@ impl Entry {
     }
 
     /// Why it runs on the server alone, in its own files' words.
-    fn only_there(&self, server: &str) -> Vec<String> {
+    fn only_there(&self, server: &str, models: bool) -> Vec<String> {
         let m = &self.manifest;
         let mut why = Vec::new();
         let mut say = |line: String| {
@@ -136,6 +140,7 @@ impl Entry {
             match n["role"].as_str() {
                 // It opens on its own computer, and the gate there is Daedalus.
                 Some("ingress" | "sign-in") => {}
+                Some("ai-gateway") if models => {}
                 Some("database") => say(format!(
                     "It keeps its data in the database of {server}, with other apps."
                 )),
@@ -183,7 +188,7 @@ impl Placing {
             return Err(vec!["The catalog has no such app.".into()]);
         };
         let server = &self.computer;
-        let why = app.only_there(server);
+        let why = app.only_there(server, self.models);
         if !why.is_empty() {
             return Err(why);
         }
@@ -191,6 +196,7 @@ impl Placing {
             timezone: self.timezone.clone(),
             images: self.images.clone(),
             front: c == on,
+            models: self.models,
         };
         let at = |home: &str| Row {
             home: home.into(),
