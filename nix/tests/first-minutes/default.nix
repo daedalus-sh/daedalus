@@ -166,8 +166,12 @@ let
         uid = 1000;
       };
       users.users.bob.isNormalUser = true;
-      # The one port of a home. A plain desktop has no firewall that closes it.
-      networking.firewall.allowedTCPPorts = [ 7788 ];
+      # The one port of a home, for its links and its lines. A plain desktop has no
+      # firewall that closes it.
+      networking.firewall = {
+        allowedTCPPorts = [ 7788 ];
+        allowedUDPPorts = [ 7788 ];
+      };
       systemd.tmpfiles.rules =
         map (t: "L+ /usr/bin/${t} - - - - /run/current-system/sw/bin/${t}") [
           "bash"
