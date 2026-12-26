@@ -151,8 +151,8 @@ let
     export APP_ENV_FILE=${lib.escapeShellArg (appEnvFile name)}
     export DB_HOST=${lib.escapeShellArg cfg.${name}.dbHost}
     export DB_PORT=${lib.escapeShellArg (toString cfg.${name}.dbPort)}
-    export OPERATOR_USER=${lib.escapeShellArg config.fleet.operator.user}
-    export OPERATOR_GROUP=${lib.escapeShellArg config.fleet.operator.group}
+    export OPERATOR_USER=${lib.escapeShellArg config.fleet.appsUser.user}
+    export OPERATOR_GROUP=${lib.escapeShellArg config.fleet.appsUser.group}
 
     ${builtins.readFile ./assets/bootstrap.sh}
   '';
@@ -438,10 +438,10 @@ in
             # state-paths.service also declares this dir, but there is no
             # ordering edge between the two oneshots — create it here so
             # a fresh restore can't race (install -d is idempotent).
-            install -d -m 0700 -o ${config.fleet.operator.user} -g ${config.fleet.operator.group} "${envBase}/cluster"
+            install -d -m 0700 -o ${config.fleet.appsUser.user} -g ${config.fleet.appsUser.group} "${envBase}/cluster"
             if [ ! -e "${clusterEnv}" ]; then
               PASSWORD=$(openssl rand -hex 32)
-              install -m 0600 -o ${config.fleet.operator.user} -g ${config.fleet.operator.group} /dev/stdin "${clusterEnv}" <<EOF
+              install -m 0600 -o ${config.fleet.appsUser.user} -g ${config.fleet.appsUser.group} /dev/stdin "${clusterEnv}" <<EOF
             POSTGRES_PASSWORD=$PASSWORD
             EOF
             fi
@@ -472,8 +472,8 @@ in
             serviceConfig = {
               Type = "oneshot";
               RemainAfterExit = true;
-              User = config.fleet.operator.user;
-              Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+              User = config.fleet.appsUser.user;
+              Environment = "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}";
               Restart = "on-failure";
               RestartSec = "5s";
             };

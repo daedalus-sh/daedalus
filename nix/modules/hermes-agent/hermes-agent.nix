@@ -1083,9 +1083,9 @@ in
         path = [ "/run/wrappers" ]; # newuidmap for `podman unshare`
         serviceConfig = {
           Type = "oneshot";
-          User = config.fleet.operator.user;
-          Group = config.fleet.operator.group;
-          Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+          User = config.fleet.appsUser.user;
+          Group = config.fleet.appsUser.group;
+          Environment = "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}";
           ExecStart = lib.getExe fenceCheck;
         };
       };
@@ -1109,9 +1109,9 @@ in
         path = [ pkgs.coreutils ];
         serviceConfig = {
           Type = "oneshot";
-          User = config.fleet.operator.user;
-          Group = config.fleet.operator.group;
-          Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+          User = config.fleet.appsUser.user;
+          Group = config.fleet.appsUser.group;
+          Environment = "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}";
           ExecStart = lib.getExe gatewayCheck;
         };
       };

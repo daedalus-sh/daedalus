@@ -18,11 +18,7 @@ in
   home = {
     virtualisation.memorySize = 2048;
     networking.firewall.enable = false;
-    users.users.${user} = {
-      isNormalUser = true;
-      inherit uid;
-      linger = true;
-    };
+    users = import ./accounts.nix config;
     environment = {
       systemPackages = [
         pkgs.curl
@@ -39,15 +35,15 @@ in
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
-            User = user;
           };
           # Its line to its computers is on from the first word of a meeting
           # server; this one had it before the test, which has no internet.
           script = ''
-            install -d -m 0700 ${store} ${real.serviceConfig.WorkingDirectory}
+            install -d -m 0700 -o ${user} -g users ${store} ${real.serviceConfig.WorkingDirectory}
             cd ${real.serviceConfig.WorkingDirectory}
             test -e home-line.json ||
               echo "{\"on\":true,\"address_key\":\"$(head -c 32 /dev/urandom | basenc --base64url | tr -d =)\"}" > home-line.json
+            chown ${user}:users home-line.json
           '';
         };
         daedalus-export-publish = {

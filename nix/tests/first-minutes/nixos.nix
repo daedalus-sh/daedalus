@@ -107,6 +107,12 @@ let
 in
 {
   inherit address pages user;
+  apps = {
+    inherit (without.fleet.appsUser) user group home;
+    run = without.fleet.appsUser.runtimeDir;
+  };
+  state = without.fleet.machineState;
+  own = "${without.fleet.stateRoot}/apps/daedalus/controller";
   machine = _: {
     networking.interfaces.eth1.ipv4.addresses = lib.mkForce [
       {
@@ -119,12 +125,7 @@ in
       443
       7788
     ];
-    users.users.${user} = {
-      isNormalUser = true;
-      inherit (without.fleet.operator) uid;
-      linger = true;
-      autoSubUidGidRange = true;
-    };
+    users = import ../accounts.nix without;
     systemd.services.linger-users.serviceConfig.RemainAfterExit = true;
     environment.systemPackages = [
       pkgs.git

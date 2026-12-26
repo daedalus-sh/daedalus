@@ -7,11 +7,11 @@ its own login role; no other role can connect.
 Paths below are written with the options they come from: `<stateRoot>`
 is `fleet.stateRoot`, `<machineState>` is `fleet.machineState`
 (`<stateRoot>/daedalus/state`), `<baseDomain>` is `fleet.baseDomain`,
-`<operator>` is `fleet.operator.user`. Every `podman` command runs as the
-operator, whose rootless store the cluster lives in:
+`<apps>` is `fleet.appsUser.user`. Every `podman` command runs as that
+account, whose rootless store the cluster lives in:
 
 ```bash
-as_operator() { sudo -u <operator> HOME=~<operator> XDG_RUNTIME_DIR=/run/user/<uid> "$@"; }
+as_apps() { sudo -u <apps> HOME=~<apps> XDG_RUNTIME_DIR=/run/user/<uid> "$@"; }
 ```
 
 ## Add a Postgres-backed app
@@ -38,7 +38,7 @@ GRANT  ALL ON DATABASE foo TO foo;
 ```
 
 The per-app password is generated and written to
-`<machineState>/app-db/foo/env` (mode `0600`, the operator's — outside
+`<machineState>/app-db/foo/env` (mode `0600`, `<apps>`'s — outside
 the configuration checkout, inside the snapshotted state tree). The env
 file lands in the consumer container with:
 
@@ -118,7 +118,7 @@ Apply with the cluster superuser via:
 
 ```bash
 PGPASSWORD="$(sudo grep '^POSTGRES_PASSWORD=' <machineState>/app-db/cluster/env | cut -d= -f2-)" \
-  as_operator podman exec -e PGPASSWORD \
+  as_apps podman exec -e PGPASSWORD \
   pg psql -U postgres -d postgres -c "ALTER ROLE foo CONNECTION LIMIT 10;"
 ```
 
@@ -146,20 +146,20 @@ CREATE TABLE uploads (
 **One whole-cluster dump** (covers every app):
 
 ```bash
-as_operator podman exec pg pg_dumpall -U postgres > pg-cluster-$(date +%Y%m%d-%H%M).sql
+as_apps podman exec pg pg_dumpall -U postgres > pg-cluster-$(date +%Y%m%d-%H%M).sql
 ```
 
 **Per-app dump** (clean isolation, smaller):
 
 ```bash
-as_operator podman exec pg pg_dump -U postgres -d foo -Fc > foo-$(date +%Y%m%d-%H%M).dump
+as_apps podman exec pg pg_dump -U postgres -d foo -Fc > foo-$(date +%Y%m%d-%H%M).dump
 ```
 
 Restore the per-app dump into a fresh role + database (you may need
 to recreate them first via the bootstrap):
 
 ```bash
-as_operator podman exec -i pg pg_restore -U postgres -d foo --clean --if-exists < foo-<stamp>.dump
+as_apps podman exec -i pg pg_restore -U postgres -d foo --clean --if-exists < foo-<stamp>.dump
 ```
 
 ZFS snapshots of the state dataset also cover the cluster data dir at
@@ -193,13 +193,13 @@ old dir left as the way back:
 2. Rebuild. The consumer container goes away; the
    `app-db-<name>-bootstrap` unit is no longer generated. For a
    platform app also remove the deploy state
-   (`/var/lib/app-deploy/<name>*`) and its images from the operator's
+   (`/var/lib/app-deploy/<name>*`) and its images from `<apps>`'s
    rootless store.
 3. **Manual cleanup** of postgres-side state:
 
    ```bash
    SUPER_PWD=$(sudo grep '^POSTGRES_PASSWORD=' <machineState>/app-db/cluster/env | cut -d= -f2-)
-   PGPASSWORD="$SUPER_PWD" as_operator podman exec -e PGPASSWORD pg psql -U postgres -d postgres <<SQL
+   PGPASSWORD="$SUPER_PWD" as_apps podman exec -e PGPASSWORD pg psql -U postgres -d postgres <<SQL
      DROP DATABASE IF EXISTS <name>;
      DROP ROLE     IF EXISTS <name>;
    SQL
@@ -210,16 +210,16 @@ old dir left as the way back:
 
 ```bash
 # Cluster alive
-as_operator podman exec pg psql -U postgres -d postgres -c '\l'
+as_apps podman exec pg psql -U postgres -d postgres -c '\l'
 
 # Per-app role + db exist
-as_operator podman exec pg psql -U postgres -d postgres \
+as_apps podman exec pg psql -U postgres -d postgres \
   -c "SELECT datname FROM pg_database WHERE datname='foo';" \
   -c "SELECT rolname FROM pg_roles WHERE rolname='foo';"
 
 # Consumer container has DATABASE_URL (count only — the value carries
 # the password)
-as_operator podman inspect app-foo \
+as_apps podman inspect app-foo \
   --format '{{range .Config.Env}}{{println .}}{{end}}' \
   | grep -c '^DATABASE_URL='
 ```

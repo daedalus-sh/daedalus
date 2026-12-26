@@ -6,7 +6,7 @@
 # a DSN — sourced from an already-decrypted secret. `prep` computes
 # shell vars with standalone assignments; `content` is the heredoc body
 # written to `file`, and only REFERENCES them.
-# The dir is operator-owned 0755 (`dirOwner`) so rootless podman can
+# The dir is owned by the apps' user, 0755 (`dirOwner`) so rootless podman can
 # traverse it at --env-file mount time (pre-userns-remap); the file itself
 # stays `mode` (default 0400).
 #
@@ -26,7 +26,7 @@
 {
   lib,
   pkgs,
-  operator,
+  appsUser,
 }:
 
 {
@@ -36,15 +36,15 @@
   file,
   content,
   mode ? "0400",
-  # Owner of the rendered FILE (the dir stays operator 0755). Set
+  # Owner of the rendered FILE (the dir stays the apps' user's, 0755). Set
   # to a subuid (hostUid N) when the consumer container reads the
   # file as a non-root user after its entrypoint privilege-drop.
-  owner ? operator.user,
-  group ? operator.group,
-  # Owner of the DIR, operator by default (rootless podman traverses it at
+  owner ? appsUser.user,
+  group ? appsUser.group,
+  # Owner of the DIR, the apps' user by default (rootless podman traverses it at
   # --env-file time). A dir another writer shares, root-owned, names root.
-  dirOwner ? operator.user,
-  dirGroup ? operator.group,
+  dirOwner ? appsUser.user,
+  dirGroup ? appsUser.group,
   prep ? "",
   # Variables `content` names that may legitimately render empty.
   optional ? [ ],

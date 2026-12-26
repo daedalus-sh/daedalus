@@ -17,6 +17,7 @@ let
     mkAgent
     operatorVars
     operatorHomeVars
+    appsVars
     workspaceVars
     workspaceRuntimeInputs
     envDir
@@ -56,16 +57,17 @@ let
       pkgs.gnugrep
       pkgs.jq # write_json_atomic validates before publishing
     ];
-    vars = operatorHomeVars // {
-      OUT_DIR = envDir;
-      OPERATOR_RUNTIME_DIR = config.fleet.operator.runtimeDir;
-      # The registry's apps plus daedalus itself — exactly the set with a page
-      # in the UI. Derived from apps.json, so an Apply keeps it current. ALL
-      # registry apps, not just the deployable ones: a frozen app still has a
-      # page, and that page still shows its environment.
-      APPS = lib.concatStringsSep " " (lib.attrNames registryApps);
-      PODMAN = "${pkgs.podman}/bin/podman";
-    };
+    vars =
+      operatorHomeVars
+      // appsVars
+      // {
+        OUT_DIR = envDir;
+        # The registry's apps plus daedalus itself — exactly the set with a page
+        # in the UI. Derived from apps.json, so an Apply keeps it current. ALL
+        # registry apps, not just the deployable ones: a frozen app still has a
+        # page, and that page still shows its environment.
+        APPS = lib.concatStringsSep " " (lib.attrNames registryApps);
+      };
     files = [
       ./host/lib.sh
       ./host/env-snapshot.sh
@@ -85,12 +87,13 @@ let
     # jq's variable, not the shell's. Letting the shell near it is
     # the bug SC2016 is warning about, in reverse.
     excludeShellChecks = [ "SC2016" ];
-    vars = operatorHomeVars // {
-      OUT_DIR = imageDir;
-      OPERATOR_RUNTIME_DIR = config.fleet.operator.runtimeDir;
-      PODMAN = "${pkgs.podman}/bin/podman";
-      JQ = "${pkgs.jq}/bin/jq";
-    };
+    vars =
+      operatorHomeVars
+      // appsVars
+      // {
+        OUT_DIR = imageDir;
+        JQ = "${pkgs.jq}/bin/jq";
+      };
     files = [
       ./host/lib.sh
       ./host/image-snapshot.sh

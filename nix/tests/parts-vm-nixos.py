@@ -4,7 +4,7 @@ ZONE = "Etc/UTC"
 
 
 def podman(words, tool="podman"):
-    return f"su - {USER} -c {shlex.quote(tool + ' ' + words)}"
+    return as_apps(f"{tool} {words}")
 
 
 def switch(to):

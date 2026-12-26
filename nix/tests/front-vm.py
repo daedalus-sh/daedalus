@@ -5,7 +5,7 @@ PORT = 18100
 
 
 def podman(words, tool="podman"):
-    return f"su - {USER} -c {shlex.quote(tool + ' ' + words)}"
+    return as_apps(f"{tool} {words}")
 
 
 def page(at="127.0.0.1"):

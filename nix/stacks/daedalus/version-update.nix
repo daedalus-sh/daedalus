@@ -35,6 +35,7 @@ let
     mkAgent
     mkRootVerb
     operatorHomeVars
+    appsVars
     commitVars
     grafanaVars
     ;
@@ -72,6 +73,7 @@ let
       operatorHomeVars
       // commitVars
       // grafanaVars
+      // appsVars
       // {
         UPDATE_KIND = "version";
         VERBS_DIR = verbsDir;
@@ -80,8 +82,6 @@ let
         PINS = pkgs.writeText "daedalus-version-pins.json" (builtins.toJSON pins);
         LOCKFILE = config.fleet.rebuildLock;
         HOSTNAME = config.networking.hostName;
-        OPERATOR_RUNTIME_DIR = config.fleet.operator.runtimeDir;
-        PODMAN = "${pkgs.podman}/bin/podman";
       };
     files = [
       ./host/lib.sh

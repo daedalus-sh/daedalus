@@ -122,10 +122,10 @@ let
     MIN_CONTAINERS = toString cfg.minContainers;
     # A start job running this long is a hung one (check_start_jobs).
     STUCK_MIN = "5";
-    OPERATOR_USER = config.fleet.operator.user;
-    OPERATOR_GROUP = config.fleet.operator.group;
-    OPERATOR_HOME = config.fleet.operator.home;
-    OPERATOR_RUNTIME_DIR = config.fleet.operator.runtimeDir;
+    OPERATOR_USER = config.fleet.appsUser.user;
+    OPERATOR_GROUP = config.fleet.appsUser.group;
+    OPERATOR_HOME = config.fleet.appsUser.home;
+    OPERATOR_RUNTIME_DIR = config.fleet.appsUser.runtimeDir;
     PODMAN = "${pkgs.podman}/bin/podman";
     SSO_HOST = ssoHost;
     DNS_PROBE = config.fleet.baseDomain;
@@ -239,7 +239,7 @@ in
         Extra preflight checks, by name: a shell function body that prints one
         line and returns 0 (PASS), 1 (FAIL) or 2 (WARN). Contributed by the
         stack that knows how to ask (a game server's player count, say). Runs
-        as root, read-only; `podman_op` runs podman as the operator.
+        as root, read-only; `podman_op` runs podman as the apps' user.
       '';
     };
 

@@ -9,11 +9,11 @@
 
 # ── helpers ────────────────────────────────────────────────────────────────
 
-# podman as the operator, for the rootless containers. Absolute paths: the
+# podman as the apps' account, for the rootless containers. Absolute paths: the
 # privilege-dropped child does not inherit PATH.
 podman_op() {
   setpriv --reuid="$OPERATOR_USER" --regid="$OPERATOR_GROUP" --init-groups \
-    env HOME="$OPERATOR_HOME" XDG_RUNTIME_DIR="$OPERATOR_RUNTIME_DIR" "$PODMAN" "$@"
+    env -C / HOME="$OPERATOR_HOME" XDG_RUNTIME_DIR="$OPERATOR_RUNTIME_DIR" "$PODMAN" "$@"
 }
 
 # The ESP file name systemd-boot's installer gives a kernel or initrd:

@@ -78,9 +78,9 @@ in
       };
       script = ''
         set -eu
-        install -d -m 0700 -o ${config.fleet.operator.user} -g ${config.fleet.operator.group} "${secretsDir}"
+        install -d -m 0700 -o ${config.fleet.appsUser.user} -g ${config.fleet.appsUser.group} "${secretsDir}"
         if [ ! -e "${searxngSecretFile}" ]; then
-          install -m 0600 -o ${config.fleet.operator.user} -g ${config.fleet.operator.group} /dev/stdin "${searxngSecretFile}" <<EOF
+          install -m 0600 -o ${config.fleet.appsUser.user} -g ${config.fleet.appsUser.group} /dev/stdin "${searxngSecretFile}" <<EOF
         SEARXNG_SECRET=$(openssl rand -hex 32)
         EOF
         fi

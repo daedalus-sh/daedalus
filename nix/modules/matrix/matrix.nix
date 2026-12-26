@@ -708,8 +708,8 @@ let
       SYNAPSE_OWNER=${toString (hostUid uids.synapse)}
       BRIDGE_OWNER=${toString (hostUid uids.bridge)}
       LINKEDIN_OWNER=${toString (hostUid uids.linkedin)}
-      OPERATOR_USER=${lib.escapeShellArg operator}
-      OPERATOR_GROUP=${lib.escapeShellArg config.fleet.operator.group}
+      OPERATOR_USER=${lib.escapeShellArg config.fleet.appsUser.user}
+      OPERATOR_GROUP=${lib.escapeShellArg config.fleet.appsUser.group}
 
       ${builtins.readFile ./assets/secrets.sh}
     '';
@@ -855,9 +855,9 @@ let
             path = [ "/run/wrappers" ];
             serviceConfig = {
               Type = "oneshot";
-              User = operator;
-              Group = config.fleet.operator.group;
-              Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+              User = config.fleet.appsUser.user;
+              Group = config.fleet.appsUser.group;
+              Environment = "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}";
               ExecStart = lib.getExe check;
             };
           };
@@ -887,8 +887,8 @@ let
       pkgs.coreutils
     ];
     text = ''
-      OPERATOR=${lib.escapeShellArg operator}
-      RUNTIME_DIR=${lib.escapeShellArg config.fleet.operator.runtimeDir}
+      OPERATOR=${lib.escapeShellArg config.fleet.appsUser.user}
+      RUNTIME_DIR=${lib.escapeShellArg config.fleet.appsUser.runtimeDir}
       CONTAINER=matrix-status
       STATUS_BIN=${lib.getExe statusPkg}
 
@@ -904,8 +904,8 @@ let
       pkgs.coreutils
     ];
     text = ''
-      OPERATOR=${lib.escapeShellArg operator}
-      RUNTIME_DIR=${lib.escapeShellArg config.fleet.operator.runtimeDir}
+      OPERATOR=${lib.escapeShellArg config.fleet.appsUser.user}
+      RUNTIME_DIR=${lib.escapeShellArg config.fleet.appsUser.runtimeDir}
       CONTAINER=matrix-status
       STATUS_BIN=${lib.getExe statusPkg}
 
@@ -1077,8 +1077,8 @@ in
             uid = uids.synapse;
             mode = "0700";
           };
-          # Names the linked phone, so only the operator's group reads it (the
-          # control plane's container runs as the operator): setgid, the status
+          # Names the linked phone, so only the apps' group reads it (the
+          # controller runs as the operator, who is in it): setgid, the status
           # program writes 0640. Never a secret.
           # Synapse makes its socket here; 0755 so the MCP server's uid reaches it.
           ${socketDir} = {

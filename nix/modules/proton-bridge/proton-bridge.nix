@@ -369,8 +369,8 @@ let
     ];
     text = ''
       UNIT=${unit}
-      OPERATOR=${lib.escapeShellArg config.fleet.operator.user}
-      RUNTIME_DIR=${lib.escapeShellArg config.fleet.operator.runtimeDir}
+      OPERATOR=${lib.escapeShellArg config.fleet.appsUser.user}
+      RUNTIME_DIR=${lib.escapeShellArg config.fleet.appsUser.runtimeDir}
       IMAGE=${lib.escapeShellArg image}
       IMAGE_STREAM=${imageStream}
       RUN_ARGS=(${lib.escapeShellArgs cliArgs})
@@ -479,8 +479,8 @@ in
         mode = "0700";
       };
       # The status names subjects and senders, so only the operator reads it
-      # (the controller runs as the operator): group = the
-      # operator's (container gid 0), setgid so the supervisor's files take
+      # (the controller runs as the operator, who is in the apps' group):
+      # group = the apps' (container gid 0), setgid so the supervisor's files take
       # that group, and the supervisor writes them 0640. Never a password.
       ${statusDir} = {
         inherit uid;
@@ -546,9 +546,9 @@ in
       path = [ "/run/wrappers" ]; # newuidmap for `podman unshare`
       serviceConfig = {
         Type = "oneshot";
-        User = config.fleet.operator.user;
-        Group = config.fleet.operator.group;
-        Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+        User = config.fleet.appsUser.user;
+        Group = config.fleet.appsUser.group;
+        Environment = "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}";
         ExecStart = lib.getExe fenceCheck;
       };
     };

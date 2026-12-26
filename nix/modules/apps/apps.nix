@@ -115,7 +115,7 @@ let
 
   # The outer config's identity facts, bound here because the fleet.apps
   # submodule below shadows `config` with its own.
-  inherit (config.fleet) operator;
+  inherit (config.fleet) appsUser;
 
   appSecretsBase = "${config.fleet.machineState}/apps";
   appDbEnvBase = "${config.fleet.machineState}/app-db";
@@ -288,10 +288,10 @@ let
           SETPRIV=${pkgs.util-linux}/bin/setpriv
           ENV_BIN=${pkgs.coreutils}/bin/env
           PODMAN=${pkgs.podman}/bin/podman
-          OPERATOR_USER=${lib.escapeShellArg config.fleet.operator.user}
-          OPERATOR_GROUP=${lib.escapeShellArg config.fleet.operator.group}
-          OPERATOR_HOME=${lib.escapeShellArg config.fleet.operator.home}
-          OPERATOR_RUNTIME_DIR=${lib.escapeShellArg config.fleet.operator.runtimeDir}
+          OPERATOR_USER=${lib.escapeShellArg config.fleet.appsUser.user}
+          OPERATOR_GROUP=${lib.escapeShellArg config.fleet.appsUser.group}
+          OPERATOR_HOME=${lib.escapeShellArg config.fleet.appsUser.home}
+          OPERATOR_RUNTIME_DIR=${lib.escapeShellArg config.fleet.appsUser.runtimeDir}
           # Names the box in the alert subjects.
           HOSTNAME=${lib.escapeShellArg config.networking.hostName}
           # Deploy-failure alert relay (platform/mail's msmtp).
@@ -721,10 +721,10 @@ let
           };
           script = ''
             set -eu
-            install -d -m 0700 -o ${operator.user} -g ${operator.group} "${appSecretsBase}/${name}"
+            install -d -m 0700 -o ${appsUser.user} -g ${appsUser.group} "${appSecretsBase}/${name}"
             if [ ! -e "${appSecretsFile}" ]; then
               AUTH_SECRET=$(openssl rand -hex 32)
-              install -m 0600 -o ${operator.user} -g ${operator.group} /dev/stdin "${appSecretsFile}" <<EOF
+              install -m 0600 -o ${appsUser.user} -g ${appsUser.group} /dev/stdin "${appSecretsFile}" <<EOF
             AUTH_SECRET=$AUTH_SECRET
             EOF
             fi
@@ -819,8 +819,8 @@ let
               # No RemainAfterExit: this runs again on every tick.
               TimeoutStartSec = t.timeoutSec;
               # Rootless podman from a system unit — the nextcloud-cron shape.
-              User = operator.user;
-              Environment = "XDG_RUNTIME_DIR=${operator.runtimeDir}";
+              User = appsUser.user;
+              Environment = "XDG_RUNTIME_DIR=${appsUser.runtimeDir}";
               ExecStart = taskExecStart t;
             };
           };

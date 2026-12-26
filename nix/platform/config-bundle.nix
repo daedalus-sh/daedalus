@@ -25,7 +25,11 @@ let
   dir = "${cfg.stateRoot}/daedalus/config-bundle";
 in
 {
-  fleet.statePaths."${dir}" = { };
+  # The checkout in one file, so nothing for the apps to read.
+  fleet.statePaths."${dir}" = {
+    owner = "operator";
+    mode = if cfg.appsUser.separate then "0700" else "0755";
+  };
 
   systemd.services.config-bundle = {
     description = "Bundle the configuration checkout into the snapshotted state tree";

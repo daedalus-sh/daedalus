@@ -114,8 +114,8 @@ let
     ];
     text = ''
       CA_DIR=${lib.escapeShellArg caDir}
-      OWNER=${lib.escapeShellArg config.fleet.operator.user}
-      GROUP=${lib.escapeShellArg config.fleet.operator.group}
+      OWNER=${lib.escapeShellArg config.fleet.appsUser.user}
+      GROUP=${lib.escapeShellArg config.fleet.appsUser.group}
       CN=${lib.escapeShellArg "${config.networking.hostName} intercept CA"}
       TRUST_DIR=${lib.escapeShellArg trustDir}
       SYSTEM_BUNDLE=${lib.escapeShellArg "${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"}

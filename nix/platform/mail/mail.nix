@@ -5,11 +5,10 @@
 # password is the single sops secret `site/vault/modules/mail/smtp-app-password.sops` (the host's
 # file, handed in), read by
 # root (msmtp, invoked by smartd/ZED/systemd) and — bind-mounted — by the
-# grafana container (which runs --user=0:0 → the operator). A container that
-# runs as an unprivileged mapped uid can't read a file the operator owns, so
+# grafana container (which runs --user=0:0 → the apps' user). A container that
+# runs as an unprivileged mapped uid cannot read it, so
 # it gets the value via a rendered --env-file instead (modules/healthchecks
-# does). owner=<the operator> 0400 satisfies msmtp (root ignores the mode)
-# and grafana.
+# does). It is the operator's, and the apps' user may read it.
 #
 # What emails you, and why:
 #   - smartd            → a failing / pre-failing disk
@@ -139,7 +138,8 @@ in
         sopsFile = config.fleet.site.moduleVault + "/mail/smtp-app-password.sops";
         format = "binary";
         owner = config.fleet.operator.user;
-        mode = "0400";
+        group = lib.mkIf config.fleet.appsUser.separate config.fleet.appsUser.group;
+        mode = if config.fleet.appsUser.separate then "0440" else "0400";
       };
 
       programs.msmtp = {

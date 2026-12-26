@@ -385,8 +385,8 @@ in
             serviceConfig = {
               Type = "oneshot";
               RemainAfterExit = true;
-              User = cfg.operator.user;
-              Group = cfg.operator.group;
+              User = cfg.appsUser.user;
+              Group = cfg.appsUser.group;
               UMask = "0077";
               RuntimeDirectory = baseNameOf proofDir;
               RuntimeDirectoryMode = "0700";

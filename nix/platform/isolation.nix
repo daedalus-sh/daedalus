@@ -156,7 +156,7 @@ let
     text = ''
       PINS=${isoPins}
       LOAD=${lib.getExe isoLoad}
-      LOCK=${lib.escapeShellArg "${cfg.operator.runtimeDir}/fleet-iso-guard.lock"}
+      LOCK=${lib.escapeShellArg "${cfg.appsUser.runtimeDir}/fleet-iso-guard.lock"}
       ${builtins.readFile ./isolation-guard.sh}
     '';
   };

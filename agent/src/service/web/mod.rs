@@ -146,10 +146,13 @@ impl Server {
         let uid = crate::os::own_uid().ok_or_else(|| anyhow::anyhow!("missing uid"))?;
         // The ingress adapter, under a user of its own, reaches the socket
         // through the directory's group, which may only traverse it; the
-        // socket is then open and the peer check is the gate. This uid stays
-        // admitted: the shotter reads the pages on this socket with its token.
+        // socket is then open and the peer check is the gate. The shotter reads
+        // the pages on this socket too, with its token: as this uid, or as the
+        // apps' account where they have one of their own.
         let edge = super::edge::adapter_uid("EDGE")
             .ok_or_else(|| anyhow::anyhow!("invalid DAEDALUS_EDGE_UID"))?;
+        let reader = super::edge::adapter_uid("READER")
+            .ok_or_else(|| anyhow::anyhow!("invalid DAEDALUS_READER_UID"))?;
         let shared = edge != uid;
         let listener = neighbours::bind_private(&path, shared).context("the web socket")?;
         let runtime = tokio::runtime::Builder::new_current_thread()
@@ -172,7 +175,7 @@ impl Server {
                             continue;
                         };
                         let peer = socket.peer_cred().map(|c| c.uid()).ok();
-                        if peer != Some(edge) && peer != Some(uid) {
+                        if peer != Some(edge) && peer != Some(reader) {
                             continue;
                         }
                         let Ok(slot) = slots.clone().try_acquire_owned() else {

@@ -8,9 +8,10 @@
 # what it derives from `user` and `uid`; a host that forgets to set `user`
 # fails evaluation on the missing definition, which is the right failure.
 #
-# One rootless user owns every container (platform/podman.nix), so this is
-# also the identity behind `podman.user`, the owner of decrypted secrets a
-# container reads, and the `user@<uid>.service` every container unit waits on.
+# This is the person: the checkout, commits, Claude Code, sessions, and the
+# control plane that acts for them. Whose the containers and their files are is
+# `fleet.appsUser` (apps-user.nix), the same account only where the host says
+# nothing.
 { config, lib, ... }:
 
 let

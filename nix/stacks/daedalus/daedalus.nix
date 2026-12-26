@@ -193,8 +193,8 @@ in
   config = lib.mkIf config.fleet.modules.daedalus.enable {
     # Two directories the operator's readers share with the controller
     # (daedalus-lib.nix).
-    fleet.statePaths.${workspaceIconsDir} = { };
-    fleet.statePaths.${boardsDir} = { };
+    fleet.statePaths.${workspaceIconsDir}.owner = "operator";
+    fleet.statePaths.${boardsDir}.owner = "operator";
 
     # The control plane's address: the ingress adapter, which relays to the
     # controller's web socket (controller.nix pins the route to the adapter's

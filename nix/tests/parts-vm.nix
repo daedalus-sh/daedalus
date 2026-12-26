@@ -60,7 +60,11 @@ let
     "board-database-ready"
     "podman-network-parts-board-net"
   ];
-  user = good.fleet.operator.user;
+  apps = good.fleet.appsUser;
+  appsAccount = {
+    inherit (apps) user group home;
+    run = apps.runtimeDir;
+  };
   places = map (v: lib.head (lib.splitString ":" v)) (
     lib.concatMap (n: good.virtualisation.oci-containers.containers.${n}.volumes) [
       "board-cache"
@@ -68,21 +72,15 @@ let
     ]
   );
 
-  # Whose containers they are, and their folders.
+  # The person, the account whose containers they are, and their folders.
   hostUser = {
-    users.users.${user} = {
-      isNormalUser = true;
-      inherit (good.fleet.operator) uid;
-      linger = true;
-      autoSubUidGidRange = true;
-    };
+    users = import ./accounts.nix good;
     systemd.services.state-paths = {
       wantedBy = [ "multi-user.target" ];
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        User = user;
-        ExecStart = "${pkgs.coreutils}/bin/mkdir -p ${lib.escapeShellArgs places}";
+        ExecStart = "${pkgs.coreutils}/bin/install -d -o ${apps.user} -g ${apps.group} ${lib.escapeShellArgs places}";
       };
     };
   };
@@ -168,6 +166,7 @@ let
     file: constants:
     "import shlex\n"
     + lib.concatStrings (lib.mapAttrsToList (k: v: "${k} = ${builtins.toJSON v}\n") constants)
+    + lib.optionalString (constants ? ACCOUNT) (builtins.readFile ./as-apps.py)
     + builtins.readFile ./parts-vm.py
     + builtins.readFile file;
 in
@@ -202,7 +201,8 @@ in
         };
       };
     testScript = script ./parts-vm-nixos.py {
-      USER = user;
+      USER = good.fleet.operator.user;
+      ACCOUNT = appsAccount;
       IMAGE = images.plain.reference;
       ROWS = lib.findFirst (lib.hasSuffix "/rows") (throw "no rows") places;
     };
@@ -221,7 +221,8 @@ in
       environment.systemPackages = [ pkgs.curl ];
     };
     testScript = script ./front-vm.py {
-      USER = user;
+      USER = good.fleet.operator.user;
+      ACCOUNT = appsAccount;
       IMAGE = images.plain.reference;
     };
   };

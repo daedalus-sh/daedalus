@@ -400,7 +400,7 @@ let
       ++ map (job: { inherit job; }) viewer.jobs
     );
   # Each adapter container runs as a user of its own (`adapterUids`), never
-  # as container root, which is the operator: what an escape from one
+  # as container root, which is the owner of every app: what an escape from one
   # reaches is its own sockets and files. `uid` is the container's id, `host`
   # the uid the controller's peer checks see and the files are owned by.
   adapter = name: rec {
@@ -866,8 +866,16 @@ in
       "network.outbound.gluetun.loki" = "GLUETUN_BANNER";
       "ai.gateway.searxng.loki" = "SEARXNG_BANNER";
     };
-    fleet.statePaths.${dataDir}.mode = "0700";
-    fleet.statePaths.${storeDir}.mode = "0700";
+    fleet.statePaths.${dataDir} = {
+      owner = "operator";
+      # The log shipper, one of the apps, is given `logs` inside it: their
+      # account passes through, and reads nothing on the way.
+      mode = if config.fleet.appsUser.separate then "0710" else "0700";
+    };
+    fleet.statePaths.${storeDir} = {
+      owner = "operator";
+      mode = "0700";
+    };
 
     # LAN only: never `allowedTCPPorts`, which would open it on every
     # interface. The tunnel's peers arrive through wg-easy's DNAT instead,
@@ -1100,7 +1108,7 @@ in
           cmd = [ "--services-reader" ];
           environment = {
             # The controller, as this container's user namespace sees it.
-            DAEDALUS_SERVICES_PEER_UID = "0";
+            DAEDALUS_SERVICES_PEER_UID = toString config.fleet.appsUser.operatorInside;
           }
           // lib.optionalAttrs (readsService "healthchecks") {
             DAEDALUS_HEALTHCHECKS_HOST = config.fleet.webApps.healthchecks.hostname;
@@ -1126,7 +1134,7 @@ in
           cmd = [ "--cloudflare-reader" ];
           environment = {
             # The controller, as this container's user namespace sees it.
-            DAEDALUS_CLOUDFLARE_PEER_UID = "0";
+            DAEDALUS_CLOUDFLARE_PEER_UID = toString config.fleet.appsUser.operatorInside;
             DAEDALUS_CF_ZONE_ID = cf.zoneId;
           }
           // lib.optionalAttrs (config.fleet.modules.cloudflared.enable or false) {
@@ -1148,7 +1156,7 @@ in
           imageStream = edgeImage;
           cmd = [ "--runner-reader" ];
           # The controller, as this container's user namespace sees it.
-          environment.DAEDALUS_RUNNERS_PEER_UID = "0";
+          environment.DAEDALUS_RUNNERS_PEER_UID = toString config.fleet.appsUser.operatorInside;
           volumes = [
             "${runnersDir}:/run/queries:rw"
             "${runnersBinding}:/run/binding:ro"
@@ -1167,7 +1175,7 @@ in
           environment = {
             WEBHOOK_HOST = hooksHost;
             WEBHOOK_UNCONFIGURED = lib.mkIf (!haveGithubApp) "1";
-            CONTROLLER_UID = "0";
+            CONTROLLER_UID = toString config.fleet.appsUser.operatorInside;
           };
           volumes = [
             "${hookDir}:/run/queries:ro"
@@ -1182,7 +1190,7 @@ in
           image = "localhost/daedalus-edge:${edgeImage.imageTag}";
           imageStream = edgeImage;
           cmd = [ "--deploy-reporter" ];
-          environment.DAEDALUS_DEPLOY_PEER_UID = "0";
+          environment.DAEDALUS_DEPLOY_PEER_UID = toString config.fleet.appsUser.operatorInside;
           volumes = [
             "${reportDir}:/run/queries:rw"
           ]
@@ -1198,7 +1206,7 @@ in
           cmd = [ "--deploy-reader" ];
           environment = {
             # The controller, as this container's user namespace sees it.
-            DAEDALUS_DEPLOY_PEER_UID = "0";
+            DAEDALUS_DEPLOY_PEER_UID = toString config.fleet.appsUser.operatorInside;
           }
           // lib.optionalAttrs (config.fleet.webApps ? registry) {
             DAEDALUS_REGISTRY_URL = "https://${config.fleet.webApps.registry.hostname}";
@@ -1217,7 +1225,7 @@ in
           imageStream = edgeImage;
           cmd = [ "--sources-reader" ];
           # The controller, as this container's user namespace sees it.
-          environment.DAEDALUS_SOURCES_PEER_UID = "0";
+          environment.DAEDALUS_SOURCES_PEER_UID = toString config.fleet.appsUser.operatorInside;
           volumes = [ "${sourcesDir}:/run/queries:rw" ];
           extraOptions = edgeOptions "--check-sources";
         };

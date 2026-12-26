@@ -115,8 +115,8 @@ let
     text = ''
       FILE=${lib.escapeShellArg secretsFile}
       STATE_DIR=${lib.escapeShellArg stateDir}
-      OPERATOR_USER=${lib.escapeShellArg config.fleet.operator.user}
-      OPERATOR_GROUP=${lib.escapeShellArg config.fleet.operator.group}
+      OPERATOR_USER=${lib.escapeShellArg config.fleet.appsUser.user}
+      OPERATOR_GROUP=${lib.escapeShellArg config.fleet.appsUser.group}
       KEYS=${lib.escapeShellArg (lib.concatStringsSep " " (map secretKey (lib.attrNames cfg)))}
 
       ${builtins.readFile ./assets/client-secrets.sh}
@@ -318,8 +318,8 @@ in
             # that a sick IdP must not become an ingress outage, and a
             # hung unit at boot would do exactly that by another route.
             TimeoutStartSec = 120;
-            User = config.fleet.operator.user;
-            Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+            User = config.fleet.appsUser.user;
+            Environment = "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}";
             ExecStart = "${syncScript}/bin/pocket-id-clients-sync";
           };
         };

@@ -104,8 +104,8 @@ let
       ]
     }
     mc() {
-      setpriv --reuid=${config.fleet.operator.user} --regid=${config.fleet.operator.group} --init-groups --inh-caps=-all \
-        env HOME=${config.fleet.operator.home} XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir} podman "$@"
+      setpriv --reuid=${config.fleet.appsUser.user} --regid=${config.fleet.appsUser.group} --init-groups --inh-caps=-all \
+        env HOME=${config.fleet.appsUser.home} XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir} podman "$@"
     }
     down=0
     for _ in $(seq 1 110); do
@@ -407,8 +407,8 @@ in
       script = ''
         set -euo pipefail
         mc() {
-          setpriv --reuid=${config.fleet.operator.user} --regid=${config.fleet.operator.group} --init-groups --inh-caps=-all \
-            env HOME=${config.fleet.operator.home} XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir} podman "$@"
+          setpriv --reuid=${config.fleet.appsUser.user} --regid=${config.fleet.appsUser.group} --init-groups --inh-caps=-all \
+            env HOME=${config.fleet.appsUser.home} XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir} podman "$@"
         }
 
         if [ "$(mc inspect -f '{{.State.Running}}' minecraft 2>/dev/null || echo false)" != "true" ]; then
@@ -493,8 +493,8 @@ in
         archive="${backupDir}/minecraft-$stamp.tar.zst"
 
         mc() {
-          setpriv --reuid=${config.fleet.operator.user} --regid=${config.fleet.operator.group} --init-groups --inh-caps=-all \
-            env HOME=${config.fleet.operator.home} XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir} podman "$@"
+          setpriv --reuid=${config.fleet.appsUser.user} --regid=${config.fleet.appsUser.group} --init-groups --inh-caps=-all \
+            env HOME=${config.fleet.appsUser.home} XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir} podman "$@"
         }
 
         # A stopped server needs no quiescing — its files are already at rest.

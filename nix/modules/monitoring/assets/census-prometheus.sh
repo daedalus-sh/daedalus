@@ -10,7 +10,7 @@
 PATH="$PATH:/run/wrappers/bin"
 
 api() {
-  runuser -u "$USER_NAME" -- env XDG_RUNTIME_DIR="$USER_RUNTIME" \
+  runuser -u "$USER_NAME" -- env -C / XDG_RUNTIME_DIR="$USER_RUNTIME" \
     podman exec "$CONTAINER" wget -qO- "http://localhost:9090$1"
 }
 query() {

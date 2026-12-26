@@ -12,23 +12,13 @@
 # than showing them in a LAN-only UI behind OIDC. On tmpfs they vanish at
 # reboot, exactly like /run/secrets.
 #
-# Runs as the operator (daedalus-snapshots.nix), whose rootless store the
-# containers live in; podman_ below goes through as_operator (host/lib.sh),
-# which runs the command as it is when the unit is not root.
+# Podman is asked as the account the containers belong to (host/lib.sh
+# podman_) and the file is published as the operator. Where the two are one,
+# the unit runs as them; otherwise as root (daedalus-snapshots.nix).
 
 set -euo pipefail
 
 install -d -m 0750 -o "$OPERATOR_USER" -g "$OPERATOR_GROUP" "$OUT_DIR"
-
-# Absolute paths, because the privilege-dropped child does NOT inherit
-# writeShellApplication's PATH — the same trap deploy.sh documents. Getting
-# this wrong fails silently: podman is simply not found and the snapshot
-# directory stays empty with no error.
-podman_() {
-  as_operator \
-    "$ENV_BIN" HOME="$OPERATOR_HOME" XDG_RUNTIME_DIR="$OPERATOR_RUNTIME_DIR" \
-    "$PODMAN" "$@"
-}
 
 # $APPS is injected from nix — the registry's apps plus daedalus itself.
 #
@@ -49,8 +39,8 @@ for app in $APPS; do
 
   # A temp file then a rename: daedalus reads these on every settings render,
   # and `install` writing in place would let it read a half-written file.
-  # 0600 — the file holds secrets and the only reader is daedalus, which runs
-  # as container-root = the operator.
+  # 0600 — the file holds secrets and the only reader is the controller, which
+  # runs as the operator.
   #
   # Through write_json_atomic, which publishes as the operator: $OUT_DIR is
   # theirs, and root's old temp-then-chown-then-chmod was three by-name calls

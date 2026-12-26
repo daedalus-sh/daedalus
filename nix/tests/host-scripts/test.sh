@@ -1016,7 +1016,8 @@ EOF
 mkdir -p "$T/images"
 agent "$T/image-snapshot.sh" 'set -euo pipefail' lib.sh image-snapshot.sh
 PODMAN_CALLS="$T/podman.calls" PODMAN="$T/bin/podman" JQ="$(command -v jq)" OUT_DIR="$T/images" \
-  OPERATOR_RUNTIME_DIR="$T" bash "$T/image-snapshot.sh" >"$T/images.out" 2>&1 || true
+  APPS_USER="$OPERATOR_USER" APPS_GROUP="$OPERATOR_GROUP" APPS_HOME="$HOME" APPS_RUNTIME_DIR="$T" \
+  bash "$T/image-snapshot.sh" >"$T/images.out" 2>&1 || true
 check "every container's image is published, one gone from the store as unknown" \
   'jq -e ".web == {version: \"1.2\", revision: null, source: \"s\", created: null, configVersion: null}
     and .job.configVersion == \"3.13.11\" and .twin == .job and .job.version == null

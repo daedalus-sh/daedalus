@@ -32,9 +32,9 @@
 }:
 let
   cfg = config.fleet.claude;
-  # Names, URLs and where each bearer lives — no secret is in it.
+  # Names, URLs and which variable each bearer is — no secret is in it.
   servers = pkgs.writeText "claude-mcp-servers.json" (
-    builtins.toJSON (lib.mapAttrs (_: s: { inherit (s) url bearerFile bearerVar; }) cfg.mcpServers)
+    builtins.toJSON (lib.mapAttrs (_: s: { inherit (s) url bearerVar; }) cfg.mcpServers)
   );
   writers = lib.unique (lib.concatMap (s: s.after) (lib.attrValues cfg.mcpServers));
   render = pkgs.writeShellApplication {
@@ -76,7 +76,7 @@ in
             bearerFile = lib.mkOption {
               type = lib.types.str;
               example = "/var/lib/gateway/keys.env";
-              description = "A file of `VAR=value` lines holding the bearer, readable by the operator.";
+              description = "A file of `VAR=value` lines holding the bearer. Root hands it to the render, so its owner is whose it is.";
             };
             bearerVar = lib.mkOption {
               type = lib.types.str;
@@ -120,6 +120,9 @@ in
         RuntimeDirectory = "claude-mcp";
         RuntimeDirectoryMode = "0700";
         RuntimeDirectoryPreserve = "yes";
+        # The bearers are other accounts' files: systemd reads them, and hands
+        # each over under its server's name.
+        LoadCredential = lib.mapAttrsToList (name: s: "${name}:${s.bearerFile}") cfg.mcpServers;
         ExecStart = lib.getExe render;
         Restart = "on-failure";
         RestartSec = "10s";

@@ -46,6 +46,7 @@ script under `host/`. Read the option instead:
 | Instead of spelling… | read |
 |---|---|
 | the admin's login, uid, home, runtime dir | `config.fleet.operator.{user,uid,home,runtimeDir,userService,group}` |
+| the account of the containers: podman, their files, env files and secrets, a script that calls podman | `config.fleet.appsUser.{user,uid,group,home,runtimeDir,userService}`; never `operator`, which is another account on a new host. What both read has `appsUser.shared.mode` |
 | an author on a commit the box makes | `config.fleet.operator.{gitName,gitEmail}` |
 | the domain, or a service's URL | `config.fleet.baseDomain`, `config.fleet.webApps.<n>.hostname` |
 | the machine's name | `config.networking.hostName` |
@@ -87,10 +88,11 @@ submodules) — keep this list true when you add one:
 
 Defined directly in the host's configuration:
 
-- `fleet.operator.user` — login of the one non-root admin; owns the rootless containers, the state tree and the checkout.
-- `fleet.operator.uid` — that user's uid; container uid 0 maps to it.
+- `fleet.operator.user` — login of the one non-root admin, the person: owns the checkout and the control plane's own files.
+- `fleet.operator.uid` — that user's uid.
 - `fleet.operator.email` — the OIDC `email` claim apps match their admin on.
 - `fleet.operator.gitName`, `fleet.operator.gitEmail` — author of the weekly lock bump, and of daedalus's own commits while site.json `commits.author` is `operator`.
+- `fleet.appsUser.user` — optional; the account every container runs under and container uid 0 maps to (`platform/apps-user.nix`). Unset, the operator's.
 - `fleet.config.repo` — where the configuration checkout lives on disk (run-time path).
 - `fleet.github.owner` — the GitHub account the app repos live under.
 - `fleet.github.expectedOwnerId` — that account's numeric id; the one copy the control plane cannot rewrite.

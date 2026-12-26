@@ -258,8 +258,8 @@ in
       requires = [ "podman-nextcloud-app.service" ];
       serviceConfig = {
         Type = "oneshot";
-        User = config.fleet.operator.user;
-        Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+        User = config.fleet.appsUser.user;
+        Environment = "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}";
         ExecStart = "${pkgs.podman}/bin/podman exec -u www-data nextcloud-app php -f /var/www/html/cron.php";
       };
     };

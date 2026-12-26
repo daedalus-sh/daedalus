@@ -73,8 +73,8 @@ in
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        User = config.fleet.operator.user;
-        Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+        User = config.fleet.appsUser.user;
+        Environment = "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}";
         Restart = "on-failure";
         RestartSec = "5s";
       };
@@ -99,7 +99,7 @@ in
         GRANT pg_monitor TO monitoring;
         SQL
 
-        install -m 0600 -o ${config.fleet.operator.user} -g ${config.fleet.operator.group} /dev/stdin "${monEnv}" <<EOF
+        install -m 0600 -o ${config.fleet.appsUser.user} -g ${config.fleet.appsUser.group} /dev/stdin "${monEnv}" <<EOF
         POSTGRES_PASSWORD=$MON_PWD
         EOF
       '';

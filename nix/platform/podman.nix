@@ -2,7 +2,7 @@
 #
 # Exposed:
 #   - `_module.args` helpers: mkRootlessContainer (oci-containers
-#     decorator applying per-host defaults: podman.user=<the operator>,
+#     decorator applying per-host defaults: podman.user=<the apps' user>,
 #     autoStart=true, TZ), hostUid, mkDotenvSecret, mkSecretRender,
 #     mkLocalImage, pinnedImage (a catalog module's host-defined image,
 #     fleet.images). ALL _module.args live in this one module — a module
@@ -119,7 +119,7 @@ let
       preStart = lib.mkIf waits (lib.mkBefore (lib.getExe (disksAreHere name onDisk)));
     }
     // {
-      # The operator's user manager (`fleet.operator.userService`) in
+      # The apps' user manager (`fleet.appsUser.userService`) in
       # after/wants: at shutdown systemd stops each container BEFORE that
       # manager and its runtime dir tear down. Without it, `podman stop` finds the rootless runtime gone
       # ("RunRoot not writable" → crun not found), the stop fails, and the
@@ -127,30 +127,30 @@ let
       # boot (app-db pg is stopped last, so it is the most exposed).
       after = bridgeUnits ++ [
         "state-paths.service"
-        cfg.operator.userService
+        cfg.appsUser.userService
       ];
       wants = bridgeUnits ++ [
         "state-paths.service"
-        cfg.operator.userService
+        cfg.appsUser.userService
       ];
     };
 
-  # The operator's subordinate id range, set explicitly below rather than
+  # The apps' subordinate id range, set explicitly below rather than
   # left to NixOS's allocator: every uid this tree writes to disk is derived
   # from its start.
   subIdStart = 100000;
   subIdCount = 65536;
 
-  # Container-UID -> host-UID under the operator's subuid range for uids
+  # Container-UID -> host-UID under the apps' subuid range for uids
   # >= 1: www-data 33 -> 100032, linuxserver abc 911 -> 100910. NOT for
-  # uid 0 (container root is the operator's own uid, outside the subuid
+  # uid 0 (container root is the apps' user itself, outside the subuid
   # range). Exposed via _module.args below.
   hostUid = containerUid: subIdStart - 1 + containerUid;
 
-  # Shared shell for "run rootless podman as the operator at boot" oneshots
+  # Shared shell for "run rootless podman at boot" oneshots
   # (bridge creation, local image builds): ordered after the
   # podman-rootless-ready gate (the userns exists, see below), linger
-  # ordering so the operator's runtime dir exists, /run/wrappers on PATH (newuidmap
+  # ordering so the user's runtime dir exists, /run/wrappers on PATH (newuidmap
   # is a setuid wrapper only there, and the store-only default PATH
   # cannot see it), oneshot + retry. `needsNetwork = false` for work
   # that only writes local state (a network-online edge would delay
@@ -194,9 +194,9 @@ let
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        User = cfg.operator.user;
-        Group = cfg.operator.group;
-        Environment = "XDG_RUNTIME_DIR=${cfg.operator.runtimeDir}";
+        User = cfg.appsUser.user;
+        Group = cfg.appsUser.group;
+        Environment = "XDG_RUNTIME_DIR=${cfg.appsUser.runtimeDir}";
         Restart = "on-failure";
         RestartSec = "1s";
         ExecStart = execStart;
@@ -241,9 +241,9 @@ let
     // {
       # Deep-merged (not `// cleanArgs`-overridable as a whole): a stack
       # passing its own `podman = { ... }` must not silently drop
-      # `user = <the operator>` and turn the container rootful.
+      # `user = <the apps' user>` and turn the container rootful.
       podman = {
-        inherit (cfg.operator) user;
+        inherit (cfg.appsUser) user;
       }
       // (cleanArgs.podman or { });
       environment = {
@@ -414,8 +414,8 @@ in
 
     stateRoot = lib.mkOption {
       type = lib.types.str;
-      default = "${config.fleet.operator.home}/selfhost";
-      defaultText = lib.literalExpression "\"\${config.fleet.operator.home}/selfhost\"";
+      default = if cfg.appsUser.separate then "/var/lib/daedalus" else "${cfg.operator.home}/selfhost";
+      defaultText = lib.literalExpression ''if config.fleet.appsUser.separate then "/var/lib/daedalus" else "''${config.fleet.operator.home}/selfhost"'';
       description = ''
         The one host tree for container state — on this design a dataset of
         its own: small recordsize, frequent+hourly+daily snapshots, mirrored
@@ -469,7 +469,7 @@ in
               default = 0;
               description = ''
                 CONTAINER uid that owns the path (0 = container root =
-                the operator on the host; N >= 1 maps to host 99999+N via
+                `fleet.appsUser` on the host; N >= 1 maps to host 99999+N via
                 the subuid range). Declaring the container-side id keeps
                 the 70-vs-105 postgres class of trap visible: the value
                 here must match what the image actually runs as.
@@ -479,6 +479,18 @@ in
               type = lib.types.nullOr lib.types.int;
               default = null;
               description = "CONTAINER gid (same mapping; 0 = users). Default: same as uid.";
+            };
+            owner = lib.mkOption {
+              type = lib.types.enum [
+                "apps"
+                "operator"
+              ];
+              default = "apps";
+              description = ''
+                Who `uid = 0` is. `operator`: the path is the control plane's
+                or a person's and no container's, so an app that breaks out
+                cannot change it.
+              '';
             };
             mode = lib.mkOption {
               type = lib.types.str;
@@ -607,24 +619,35 @@ in
   };
 
   config = {
-    # The range hostUid maps into. Explicit, so a host whose operator is not
+    # The range hostUid maps into. Explicit, so a host whose apps' user is not
     # the first auto-allocated normal user still gets the same mapping.
-    users.users.${cfg.operator.user} = {
-      subUidRanges = [
-        {
-          startUid = subIdStart;
-          count = subIdCount;
-        }
-      ];
-      subGidRanges = [
-        {
-          startGid = subIdStart;
-          count = subIdCount;
-        }
-      ];
-    };
+    users.users =
+      let
+        range = start: {
+          subUidRanges = [
+            {
+              startUid = start;
+              count = subIdCount;
+            }
+          ];
+          subGidRanges = [
+            {
+              startGid = start;
+              count = subIdCount;
+            }
+          ];
+        };
+      in
+      {
+        ${cfg.appsUser.user} = range subIdStart;
+      }
+      # The next range is the person's, for containers they start by hand.
+      # Named, because NixOS would hand out the first one again.
+      // lib.optionalAttrs cfg.appsUser.separate {
+        ${cfg.operator.user} = range (subIdStart + subIdCount);
+      };
 
-    # Container runtime for the whole fleet: rootless podman as the operator
+    # Container runtime for the whole fleet: rootless podman as fleet.appsUser
     # (subuid 100000:65536). dockerCompat installs a `docker` shim.
     virtualisation.podman = {
       enable = true;
@@ -669,21 +692,21 @@ in
       '');
 
     # Standard encrypted dotenv from site/vault/modules/<id>/, decrypted
-    # to /run/secrets/<name> and owned by the operator so
+    # to /run/secrets/<name> and owned by the apps' user so
     # rootless podman reads it pre-userns-remap.
     #   sops.secrets."foo-env" = mkDotenvSecret (config.fleet.site.moduleVault + "/foo/env.sops");
     _module.args.mkDotenvSecret = sopsFile: {
       inherit sopsFile;
       format = "dotenv";
       key = "";
-      owner = cfg.operator.user;
+      owner = cfg.appsUser.user;
     };
 
     # A oneshot that renders a small file from an already-decrypted secret
     # before its consumers start (lib/secret-render-lib.nix says how).
     _module.args.mkSecretRender = import ./lib/secret-render-lib.nix {
       inherit lib pkgs;
-      inherit (cfg) operator;
+      inherit (cfg) appsUser;
     };
 
     # systemd overrides + bridge units generated from the registry.
@@ -697,7 +720,7 @@ in
       ))
       // {
         # The rootless userns is created ONCE, here, before any other
-        # rootless podman runs. Rootless podman anchors the operator's user
+        # rootless podman runs. Rootless podman anchors its user's user
         # namespace in a "pause" process; the first podman command of a
         # boot creates it and every later one joins it. At boot the user
         # manager comes up and, in the same second, every bridge oneshot,
@@ -732,24 +755,24 @@ in
         # so must any other unit that runs rootless podman at boot
         # (stacks/daedalus does).
         podman-rootless-ready = {
-          description = "Create ${cfg.operator.user}'s rootless podman user namespace before anything joins it";
+          description = "Create ${cfg.appsUser.user}'s rootless podman user namespace before anything joins it";
           wantedBy = [ "multi-user.target" ];
           after = [
             "linger-users.service"
-            cfg.operator.userService
+            cfg.appsUser.userService
           ];
           wants = [
             "linger-users.service"
-            cfg.operator.userService
+            cfg.appsUser.userService
           ];
           before = map (name: "podman-${name}.service") (lib.attrNames memberships);
           path = [ "/run/wrappers" ];
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
-            User = cfg.operator.user;
-            Group = cfg.operator.group;
-            Environment = "XDG_RUNTIME_DIR=${cfg.operator.runtimeDir}";
+            User = cfg.appsUser.user;
+            Group = cfg.appsUser.group;
+            Environment = "XDG_RUNTIME_DIR=${cfg.appsUser.runtimeDir}";
             Restart = "on-failure";
             RestartSec = "2s";
           };
@@ -824,9 +847,8 @@ in
             let
               d = cfg.statePaths.${path};
               mapId = id: name: if id == 0 then name else toString (hostUid id);
-              owner = "${mapId d.uid cfg.operator.user}:${
-                mapId (if d.gid != null then d.gid else d.uid) cfg.operator.group
-              }";
+              root = if d.owner == "operator" then cfg.operator.user else cfg.appsUser.user;
+              owner = "${mapId d.uid root}:${mapId (if d.gid != null then d.gid else d.uid) cfg.appsUser.group}";
               p = lib.escapeShellArg path;
             in
             ''

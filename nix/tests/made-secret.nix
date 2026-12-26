@@ -10,7 +10,7 @@ let
 in
 assert pkgs.lib.hasSuffix "/bin/ryot-admin-is-here" first;
 assert ryot.unitConfig.StartLimitIntervalSec == 0;
-assert ryot.serviceConfig.User == config.fleet.operator.user;
+assert ryot.serviceConfig.User == config.fleet.appsUser.user;
 assert !(config.systemd.services ? ryot-admin);
 assert pkgs.lib.elem "${config.fleet.machineState}/ryot/admin.env"
   config.virtualisation.oci-containers.containers.ryot.environmentFiles;

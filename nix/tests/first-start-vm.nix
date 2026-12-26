@@ -29,11 +29,7 @@ pkgs.testers.runNixOSTest {
   name = "first-start";
   nodes.machine = {
     virtualisation.memorySize = 2048;
-    users.users.${user} = {
-      isNormalUser = true;
-      inherit (config.fleet.operator) uid;
-      linger = true;
-    };
+    users = import ./accounts.nix config;
     environment.systemPackages = [
       pkgs.jq
       pkgs.curl
@@ -48,9 +44,8 @@ pkgs.testers.runNixOSTest {
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        User = user;
       };
-      script = "install -d -m 0700 ${store} ${data}";
+      script = "install -d -m 0700 -o ${user} -g users ${store} ${data}";
     };
     systemd.services.daedalus-controller = {
       wantedBy = [ "multi-user.target" ];

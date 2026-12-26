@@ -66,10 +66,10 @@ let
       pkgs.util-linux
     ];
     text = ''
-      OPERATOR_USER=${lib.escapeShellArg config.fleet.operator.user}
-      OPERATOR_GROUP=${lib.escapeShellArg config.fleet.operator.group}
-      OPERATOR_HOME=${lib.escapeShellArg config.fleet.operator.home}
-      OPERATOR_RUNTIME_DIR=${lib.escapeShellArg config.fleet.operator.runtimeDir}
+      OPERATOR_USER=${lib.escapeShellArg config.fleet.appsUser.user}
+      OPERATOR_GROUP=${lib.escapeShellArg config.fleet.appsUser.group}
+      OPERATOR_HOME=${lib.escapeShellArg config.fleet.appsUser.home}
+      OPERATOR_RUNTIME_DIR=${lib.escapeShellArg config.fleet.appsUser.runtimeDir}
       ${builtins.readFile ./assets/verify-version.sh}
     '';
   };

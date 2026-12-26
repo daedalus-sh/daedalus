@@ -179,6 +179,9 @@ in
           gates = [ "daedalus-controller.service" ];
           dir = "/run/litellm-daedalus";
           file = "/run/litellm-daedalus/env";
+          # The controller alone reads it.
+          owner = config.fleet.operator.user;
+          group = config.fleet.operator.group;
           prep = "KEY=$(grep '^LITELLM_MASTER_KEY=' ${
             config.sops.secrets."litellm-env".path
           } | head -1 | cut -d= -f2-)";
@@ -235,11 +238,11 @@ in
         RemainAfterExit = true;
         Restart = "on-failure";
         RestartSec = "20s";
-        User = config.fleet.operator.user;
-        Group = config.fleet.operator.group;
+        User = config.fleet.appsUser.user;
+        Group = config.fleet.appsUser.group;
         Environment = [
-          "HOME=${config.fleet.operator.home}"
-          "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}"
+          "HOME=${config.fleet.appsUser.home}"
+          "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}"
         ];
         ExecStart = lib.getExe (
           pkgs.writeShellApplication {

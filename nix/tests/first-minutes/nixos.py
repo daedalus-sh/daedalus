@@ -71,6 +71,9 @@ with subtest("the app answers nobody but Daedalus"):
     server.fail(f"setpriv --reuid=nobody --clear-groups curl -s -m 5 http://{port}/")
     other.fail(f"curl -s -m 5 http://{server_ip}:{port.split(':')[1]}/")
 
+with subtest("an app that gets out of its container is not the owner"):
+    not_the_owner(APP)
+
 with subtest("it opens on a phone, and so do the home's pages"):
     its = phone(password="a long enough passphrase", **OVER)
     page = by_phone(its["apps"], f"http://{APP}.localhost/")
