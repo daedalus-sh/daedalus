@@ -39,6 +39,14 @@ struct Export {
 }
 
 async fn placing(ctx: &Context) -> Option<Placing> {
+    if super::own_home::here() {
+        let read = tokio::task::spawn_blocking(crate::controller::home::apps::placing);
+        return read
+            .await
+            .ok()?
+            .map_err(|e| tracing::warn!(error = format!("{e:#}"), "placing: the first apps"))
+            .ok();
+    }
     let path = ctx.export.as_ref()?.join("placing.json");
     let bytes = read_bounded(&path, LIMIT).await?;
     let export: Export = serde_json::from_slice(&bytes)
@@ -404,7 +412,8 @@ pub(super) fn put_entry(ctx: &Context, value: Value) -> Boxed<'_> {
         let Some(placing) = placing(ctx).await else {
             return Err(OpError::Unavailable);
         };
-        let wanted = super::site::wanted(ctx, &asked.app).await?;
+        // A home without NixOS has no change that waits for an Apply.
+        let wanted = !super::own_home::here() && super::site::wanted(ctx, &asked.app).await?;
         let did = work(move |registry, record| {
             let rows = record.all(registry).map_err(|_| OpError::Failed)?;
             let had = rows.into_iter().find(|p| p.app == asked.app);

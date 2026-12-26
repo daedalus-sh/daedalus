@@ -9,6 +9,7 @@ import { useLiveValue } from '../poll'
 import { ERROR_NOTE } from '../settings/shared'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
+import { Elsewhere } from './elsewhere'
 import { opensAt, sizeOf } from './words'
 
 /** While something is on its way, and while nothing is. */
@@ -73,6 +74,12 @@ export function OwnHomePage({ first }: { first: OwnHome }) {
               tried again by itself.
             </p>
           )}
+        </Part>
+      )}
+
+      {HAS_SESSION && !home.server && (
+        <Part title="Your other computers">
+          <Elsewhere home={home} />
         </Part>
       )}
     </Page>
