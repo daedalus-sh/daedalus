@@ -88,8 +88,8 @@ let
       ENV_FILE=${lib.escapeShellArg envFile}
       TOKEN_NAME=garage-ui
       SCOPE=${lib.escapeShellArg (builtins.toJSON scope)}
-      OPERATOR_USER=${lib.escapeShellArg config.fleet.operator.user}
-      OPERATOR_GROUP=${lib.escapeShellArg config.fleet.operator.group}
+      OPERATOR_USER=${lib.escapeShellArg config.fleet.appsUser.user}
+      OPERATOR_GROUP=${lib.escapeShellArg config.fleet.appsUser.group}
 
       ${builtins.readFile ./assets/console-bootstrap.sh}
     '';
@@ -159,8 +159,8 @@ in
           RemainAfterExit = true;
           Restart = "on-failure";
           RestartSec = "5s";
-          User = config.fleet.operator.user;
-          Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+          User = config.fleet.appsUser.user;
+          Environment = "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}";
           ExecStart = lib.getExe bootstrap;
         };
       };

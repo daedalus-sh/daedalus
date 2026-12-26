@@ -112,8 +112,8 @@ let
     text = ''
       FILE=${lib.escapeShellArg secretsFile}
       STATE_DIR=${lib.escapeShellArg stateDir}
-      OPERATOR_USER=${lib.escapeShellArg config.fleet.operator.user}
-      OPERATOR_GROUP=${lib.escapeShellArg config.fleet.operator.group}
+      OPERATOR_USER=${lib.escapeShellArg config.fleet.appsUser.user}
+      OPERATOR_GROUP=${lib.escapeShellArg config.fleet.appsUser.group}
       NAMES=(${lib.concatStringsSep " " (map secretKey (lib.attrNames cfg))})
 
       ${builtins.readFile ./assets/virtual-keys.sh}
@@ -251,11 +251,11 @@ in
               # is one fewer thing to get wrong.
               Restart = "on-failure";
               RestartSec = "20s";
-              User = config.fleet.operator.user;
-              Group = config.fleet.operator.group;
+              User = config.fleet.appsUser.user;
+              Group = config.fleet.appsUser.group;
               Environment = [
-                "HOME=${config.fleet.operator.home}"
-                "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}"
+                "HOME=${config.fleet.appsUser.home}"
+                "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}"
               ];
               ExecStart = lib.getExe syncScript;
             };

@@ -106,8 +106,8 @@ let
   );
 
   operatorUnit = {
-    User = config.fleet.operator.user;
-    Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+    User = config.fleet.appsUser.user;
+    Environment = "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}";
   };
 
   waitReady = pkgs.writeShellApplication {
@@ -127,8 +127,8 @@ let
     ];
     text = ''
       CLUSTER_ENV=${lib.escapeShellArg clusterEnv}
-      OPERATOR_USER=${lib.escapeShellArg config.fleet.operator.user}
-      OPERATOR_GROUP=${lib.escapeShellArg config.fleet.operator.group}
+      OPERATOR_USER=${lib.escapeShellArg config.fleet.appsUser.user}
+      OPERATOR_GROUP=${lib.escapeShellArg config.fleet.appsUser.group}
 
       ${builtins.readFile ./assets/cluster-bootstrap.sh}
     '';
@@ -151,8 +151,8 @@ let
         ENV_FILE=${lib.escapeShellArg buckets.${name}.envFile}
         ENDPOINT=${lib.escapeShellArg buckets.${name}.endpoint}
         REGION=${lib.escapeShellArg region}
-        OPERATOR_USER=${lib.escapeShellArg config.fleet.operator.user}
-        OPERATOR_GROUP=${lib.escapeShellArg config.fleet.operator.group}
+        OPERATOR_USER=${lib.escapeShellArg config.fleet.appsUser.user}
+        OPERATOR_GROUP=${lib.escapeShellArg config.fleet.appsUser.group}
 
         ${builtins.readFile ./assets/bucket-bootstrap.sh}
       '';

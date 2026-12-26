@@ -669,6 +669,6 @@ in
     };
 
     # Required for `--group-add=keep-groups` to grant journal access.
-    users.users.${config.fleet.operator.user}.extraGroups = [ "systemd-journal" ];
+    users.users.${config.fleet.appsUser.user}.extraGroups = [ "systemd-journal" ];
   };
 }

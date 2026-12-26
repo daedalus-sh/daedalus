@@ -369,8 +369,8 @@ let
     ];
     text = ''
       UNIT=${unit}
-      OPERATOR=${lib.escapeShellArg config.fleet.operator.user}
-      RUNTIME_DIR=${lib.escapeShellArg config.fleet.operator.runtimeDir}
+      OPERATOR=${lib.escapeShellArg config.fleet.appsUser.user}
+      RUNTIME_DIR=${lib.escapeShellArg config.fleet.appsUser.runtimeDir}
       IMAGE=${lib.escapeShellArg image}
       IMAGE_STREAM=${imageStream}
       RUN_ARGS=(${lib.escapeShellArgs cliArgs})
@@ -546,9 +546,9 @@ in
       path = [ "/run/wrappers" ]; # newuidmap for `podman unshare`
       serviceConfig = {
         Type = "oneshot";
-        User = config.fleet.operator.user;
-        Group = config.fleet.operator.group;
-        Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+        User = config.fleet.appsUser.user;
+        Group = config.fleet.appsUser.group;
+        Environment = "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}";
         ExecStart = lib.getExe fenceCheck;
       };
     };

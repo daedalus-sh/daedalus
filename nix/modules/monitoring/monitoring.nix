@@ -79,7 +79,7 @@ let
   # from the container id instead of asking podman for it one inspect at a
   # time. `user@1000.service` is the operator's systemd user manager; the inner
   # `user.slice` is podman's own default parent within it.
-  cgroupRoot = "/sys/fs/cgroup/user.slice/user-${toString config.fleet.operator.uid}.slice/${config.fleet.operator.userService}/user.slice";
+  cgroupRoot = "/sys/fs/cgroup/user.slice/user-${toString config.fleet.appsUser.uid}.slice/${config.fleet.appsUser.userService}/user.slice";
 
   # The router, and something past it. Two pings a minute is the whole
   # extent of what this house can learn about its own uplink: the router
@@ -456,8 +456,8 @@ in
             {
               MODE = mode;
               CONTAINER = "prometheus";
-              USER_NAME = config.fleet.operator.user;
-              USER_RUNTIME = config.fleet.operator.runtimeDir;
+              USER_NAME = config.fleet.appsUser.user;
+              USER_RUNTIME = config.fleet.appsUser.runtimeDir;
             }
             ./assets/census-prometheus.sh;
       in
@@ -495,7 +495,7 @@ in
     # it. On /var/lib (persistent), so unlike a /run path it survives every
     # rebuild — the node-exporter bind source is always present, no 125 race.
     systemd.tmpfiles.rules = [
-      "d ${textfileDir} 0755 ${config.fleet.operator.user} ${config.fleet.operator.group} -"
+      "d ${textfileDir} 0755 ${config.fleet.appsUser.user} ${config.fleet.appsUser.group} -"
     ];
 
     fleet.statePaths = {
@@ -512,10 +512,10 @@ in
       wants = [ "systemd-tmpfiles-setup.service" ];
       serviceConfig = {
         Type = "oneshot";
-        User = config.fleet.operator.user;
+        User = config.fleet.appsUser.user;
         Environment = [
-          "HOME=${config.fleet.operator.home}"
-          "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}"
+          "HOME=${config.fleet.appsUser.home}"
+          "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}"
         ];
         ExecStart = livenessScript;
       };

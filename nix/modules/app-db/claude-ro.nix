@@ -75,8 +75,8 @@ in
       serviceConfig = {
         Type = "oneshot";
         RemainAfterExit = true;
-        User = config.fleet.operator.user;
-        Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+        User = config.fleet.appsUser.user;
+        Environment = "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}";
         ExecStart = lib.getExe converge;
         Restart = "on-failure";
         RestartSec = "5s";

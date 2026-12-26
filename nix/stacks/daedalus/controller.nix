@@ -866,8 +866,14 @@ in
       "network.outbound.gluetun.loki" = "GLUETUN_BANNER";
       "ai.gateway.searxng.loki" = "SEARXNG_BANNER";
     };
-    fleet.statePaths.${dataDir}.mode = "0700";
-    fleet.statePaths.${storeDir}.mode = "0700";
+    fleet.statePaths.${dataDir} = {
+      owner = "operator";
+      mode = "0700";
+    };
+    fleet.statePaths.${storeDir} = {
+      owner = "operator";
+      mode = "0700";
+    };
 
     # LAN only: never `allowedTCPPorts`, which would open it on every
     # interface. The tunnel's peers arrive through wg-easy's DNAT instead,

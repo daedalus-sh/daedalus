@@ -178,8 +178,8 @@ in
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;
-            User = config.fleet.operator.user;
-            Environment = "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}";
+            User = config.fleet.appsUser.user;
+            Environment = "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}";
           };
           # PGPASSWORD rides a value-less -e passthrough so the secret never
           # sits in podman argv (/proc/<pid>/cmdline).

@@ -186,14 +186,14 @@ in
   };
   systemd.services = {
     "podman-${name}" = policy.ownerService;
-    # Run as the owner's ExecStartPost runs: the operator's rootless podman.
+    # Run as the owner's ExecStartPost runs: the apps' rootless podman.
     "${name}-fence" = lib.recursiveUpdate policy.fenceService {
       serviceConfig = {
-        User = cfg.operator.user;
-        Group = cfg.operator.group;
+        User = cfg.appsUser.user;
+        Group = cfg.appsUser.group;
         Environment = [
-          "HOME=${cfg.operator.home}"
-          "XDG_RUNTIME_DIR=${cfg.operator.runtimeDir}"
+          "HOME=${cfg.appsUser.home}"
+          "XDG_RUNTIME_DIR=${cfg.appsUser.runtimeDir}"
         ];
       };
     };

@@ -64,8 +64,8 @@ let
       pkgs.util-linux # runuser
     ];
     text = ''
-      OPERATOR=${lib.escapeShellArg config.fleet.operator.user}
-      RUNTIME_DIR=${lib.escapeShellArg config.fleet.operator.runtimeDir}
+      OPERATOR=${lib.escapeShellArg config.fleet.appsUser.user}
+      RUNTIME_DIR=${lib.escapeShellArg config.fleet.appsUser.runtimeDir}
       CONTAINER=qbittorrent
       PORT=${toString (config.fleet.allocations.tcp "qbittorrent")}
       KEYS=${lib.escapeShellArg (toString keys)}

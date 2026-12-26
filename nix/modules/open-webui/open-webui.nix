@@ -207,9 +207,9 @@ in
       };
       script = ''
         set -eu
-        install -d -m 0700 -o ${config.fleet.operator.user} -g ${config.fleet.operator.group} "${secretsDir}"
+        install -d -m 0700 -o ${config.fleet.appsUser.user} -g ${config.fleet.appsUser.group} "${secretsDir}"
         if [ ! -e "${webuiSecretFile}" ]; then
-          install -m 0600 -o ${config.fleet.operator.user} -g ${config.fleet.operator.group} /dev/stdin "${webuiSecretFile}" <<EOF
+          install -m 0600 -o ${config.fleet.appsUser.user} -g ${config.fleet.appsUser.group} /dev/stdin "${webuiSecretFile}" <<EOF
         WEBUI_SECRET_KEY=$(openssl rand -hex 32)
         EOF
         fi

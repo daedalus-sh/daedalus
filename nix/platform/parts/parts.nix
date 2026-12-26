@@ -158,9 +158,9 @@ in
             serviceConfig = {
               Type = "oneshot";
               RemainAfterExit = true;
-              User = cfg.operator.user;
-              Group = cfg.operator.group;
-              Environment = "XDG_RUNTIME_DIR=${cfg.operator.runtimeDir}";
+              User = cfg.appsUser.user;
+              Group = cfg.appsUser.group;
+              Environment = "XDG_RUNTIME_DIR=${cfg.appsUser.runtimeDir}";
               Restart = "on-failure";
               RestartSec = "15s";
               ExecStart = waitFor [ name ];

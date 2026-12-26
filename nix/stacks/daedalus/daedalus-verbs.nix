@@ -79,7 +79,10 @@ in
         # skips /home), it exists before the first Apply on a fresh restore, and
         # owner + 0700 are re-enforced at every boot. site-lib's mkdir is only the
         # fallback for a run that beats state-paths.service.
-        fleet.statePaths.${prevDir}.mode = "0700";
+        fleet.statePaths.${prevDir} = {
+          owner = "operator";
+          mode = "0700";
+        };
 
         # Redeploy: the root helper's `deploy` (root-helper.nix) starts the
         # app's EXISTING `app-<name>-deploy.service` (modules/apps) — the unit

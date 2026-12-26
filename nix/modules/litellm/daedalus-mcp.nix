@@ -69,8 +69,8 @@ let
       ];
       text = ''
         FILE=${lib.escapeShellArg file}
-        OWNER=${lib.escapeShellArg config.fleet.operator.user}
-        GROUP=${lib.escapeShellArg config.fleet.operator.group}
+        OWNER=${lib.escapeShellArg config.fleet.appsUser.user}
+        GROUP=${lib.escapeShellArg config.fleet.appsUser.group}
         VAR=${var}
         PREFIX=dmcp
         ${builtins.readFile ./assets/mcp-token.sh}

@@ -54,7 +54,7 @@ in
   config = lib.mkIf config.fleet.modules.daedalus.enable {
     # Made by the agent too, but the log shipper bind-mounts it, so it must
     # exist before the shipper's container starts.
-    fleet.statePaths.${logDir}.mode = "0755";
+    fleet.statePaths.${logDir}.owner = "operator";
 
     # Claude remote control's output, filtered on the way to Loki.
     fleet.logFiles.claude_rc = {

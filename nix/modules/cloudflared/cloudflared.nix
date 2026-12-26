@@ -141,7 +141,7 @@ in
     sops.secrets."cloudflared-credentials" = {
       sopsFile = config.fleet.site.moduleVault + "/cloudflared/credentials.json.sops";
       format = "binary";
-      owner = cfg.operator.user;
+      owner = cfg.appsUser.user;
     };
 
     fleet.networkRuns.cloudflared.attachments = [ "traefik" ];

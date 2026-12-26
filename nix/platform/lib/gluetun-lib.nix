@@ -51,7 +51,7 @@ rec {
 
   # Netns-tenant decorator: a container that shares a gluetun instance's
   # netns (`--network=container:<owner>`) instead of a bridge. Rootless
-  # podman maps container root -> the host operator, so PUID/PGID=0 means "run
+  # podman maps container root -> the apps' user, so PUID/PGID=0 means "run
   # as the user that owns the data" (non-linuxserver images ignore the
   # vars). Orders after the netns owner. Used by the host's own stacks
   # that ride a tunnel (on the reference host: its downloaders and *arrs).
@@ -179,7 +179,7 @@ rec {
       sops.secrets.${secretName} = {
         sopsFile = wgConfSops;
         format = "binary";
-        owner = config.fleet.operator.user;
+        owner = config.fleet.appsUser.user;
       };
 
       # The exporter is a Go program that handles no signal, and it is process

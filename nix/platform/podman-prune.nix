@@ -3,7 +3,7 @@
 # The fleet pins images and pulls out-of-band (oci-containers' `--pull
 # missing` never re-pulls a tag), so every update, every mkLocalImage
 # rebuild, and every apps-platform redeploy leaves the previous image behind
-# as an unreferenced orphan. Left alone the operator's rootless store grows
+# as an unreferenced orphan. Left alone the apps' rootless store grows
 # unbounded. This prunes it on a schedule.
 #
 # Scope is deliberately narrow: images only — never `system prune`, which
@@ -31,7 +31,7 @@
 }:
 
 let
-  inherit (config.fleet) operator;
+  inherit (config.fleet) appsUser;
   kept = lib.unique (
     lib.mapAttrsToList (_: c: c.image) config.virtualisation.oci-containers.containers
     ++ map (id: config.fleet.images.${id}) config.fleet.imageRetention.alwaysKeep
@@ -86,15 +86,15 @@ in
   config.fleet.monitoredJobs.podman-image-prune = { };
 
   config.systemd.services.podman-image-prune = {
-    description = "Prune unreferenced images from ${operator.user}'s rootless podman store";
+    description = "Prune unreferenced images from ${appsUser.user}'s rootless podman store";
     serviceConfig.Type = "oneshot";
-    # Runs as root and drops to the operator via setpriv (no PAM session,
-    # matching modules/apps + autoupgrade) — the image store lives in
-    # the operator's rootless graphroot, reachable only through their runtime
+    # Runs as root and drops to the apps' user via setpriv (no PAM session,
+    # matching modules/apps) — the image store lives in
+    # its rootless graphroot, reachable only through its runtime
     # session (lingering is on, so the runtime dir exists at boot).
     script = ''
-      ${pkgs.util-linux}/bin/setpriv --reuid ${operator.user} --regid ${operator.group} --init-groups --inh-caps=-all \
-        ${pkgs.coreutils}/bin/env -i HOME=${operator.home} XDG_RUNTIME_DIR=${operator.runtimeDir} ${prune}
+      ${pkgs.util-linux}/bin/setpriv --reuid ${appsUser.user} --regid ${appsUser.group} --init-groups --inh-caps=-all \
+        ${pkgs.coreutils}/bin/env -i HOME=${appsUser.home} XDG_RUNTIME_DIR=${appsUser.runtimeDir} ${prune}
     '';
   };
 

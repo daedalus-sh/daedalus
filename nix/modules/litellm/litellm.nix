@@ -235,11 +235,11 @@ in
         RemainAfterExit = true;
         Restart = "on-failure";
         RestartSec = "20s";
-        User = config.fleet.operator.user;
-        Group = config.fleet.operator.group;
+        User = config.fleet.appsUser.user;
+        Group = config.fleet.appsUser.group;
         Environment = [
-          "HOME=${config.fleet.operator.home}"
-          "XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir}"
+          "HOME=${config.fleet.appsUser.home}"
+          "XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir}"
         ];
         ExecStart = lib.getExe (
           pkgs.writeShellApplication {

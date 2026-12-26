@@ -346,8 +346,8 @@ in
         script = ''
           set -euo pipefail
           runInTunnel() {
-            setpriv --reuid=${config.fleet.operator.user} --regid=${config.fleet.operator.group} --init-groups --inh-caps=-all \
-              env HOME=${config.fleet.operator.home} XDG_RUNTIME_DIR=${config.fleet.operator.runtimeDir} \
+            setpriv --reuid=${config.fleet.appsUser.user} --regid=${config.fleet.appsUser.group} --init-groups --inh-caps=-all \
+              env HOME=${config.fleet.appsUser.home} XDG_RUNTIME_DIR=${config.fleet.appsUser.runtimeDir} \
               podman exec "$@"
           }
           wg() {

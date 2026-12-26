@@ -30,9 +30,22 @@ in
     '';
   };
 
-  # The root and its parent, owned by the operator (container uid 0).
+  # The root and its parent, the operator's: the control plane's own store is
+  # in there too, and who owns a directory can put another in its place.
   config.fleet.statePaths = {
-    "${dirOf cfg.machineState}" = { };
-    "${cfg.machineState}" = { };
+    "${dirOf cfg.machineState}".owner = "operator";
+    "${cfg.machineState}".owner = "operator";
+  }
+  # With an account of their own for the apps, the state is outside a home, so
+  # it is closed here to every other account, and the checkout to the apps.
+  // lib.optionalAttrs cfg.appsUser.separate {
+    "${cfg.stateRoot}" = {
+      owner = "operator";
+      mode = "0750";
+    };
+    "${cfg.config.repo}" = {
+      owner = "operator";
+      mode = "0700";
+    };
   };
 }

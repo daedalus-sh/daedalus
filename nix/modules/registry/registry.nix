@@ -292,7 +292,7 @@ in
                 printf '%s' "$BUILDER_PASSWORD" | ${pkgs.apacheHttpd}/bin/htpasswd -niB ${builder.registryUser}
               fi
             ''}
-          } | install -m 0400 -o ${config.fleet.operator.user} -g ${config.fleet.operator.group} /dev/stdin /run/registry/htpasswd
+          } | install -m 0400 -o ${config.fleet.appsUser.user} -g ${config.fleet.appsUser.group} /dev/stdin /run/registry/htpasswd
         '';
         content = configTemplate;
       })

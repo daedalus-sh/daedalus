@@ -80,6 +80,7 @@
         "mail/mail.nix"
         "nodes.nix"
         "operator.nix"
+        "apps-user.nix"
         "parts/parts.nix"
         "places.nix"
         "placing.nix"
