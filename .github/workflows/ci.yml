@@ -105,7 +105,7 @@ jobs:
   nix:
     name: Nix (format, lint, module shape)
     runs-on: ubuntu-latest
-    # It builds the agent twice, with and without the controller: about 25.
+    # The agent is about 17 of these, evaluating every test host about 12.
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -118,9 +118,17 @@ jobs:
       # (example-host), and that host with every catalog leaf switched on
       # (all-modules), and the host agents' scripts built, so shellcheck runs on
       # each as mkAgent assembles it (agent-scripts).
-      # One build at a time: two compilers on the whole agent are more memory
-      # than the runner has, and it dies without saying so.
-      - run: nix flake check --print-build-logs --max-jobs 1
+      #
+      # The checks that compile the agent and the session host come first, in a
+      # step of their own: evaluating the whole flake holds 13.5 GB until it
+      # ends, and a compiler beside it is more than the runner's 16.
+      - name: The agent and the session host, built
+        run: >-
+          nix build --no-link --print-build-logs
+          .#checks.x86_64-linux.agent-scripts
+          .#checks.x86_64-linux.enrollment
+          .#checks.x86_64-linux.front
+      - run: nix flake check --print-build-logs
 
   # The scripts no nix derivation wraps, so nothing else shellchecks them. The
   # host agents' scripts are the nix job's (agent-scripts): linted one file
