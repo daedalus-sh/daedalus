@@ -51,6 +51,18 @@ async function open(url) {
   await page.goto(url, { timeout: within })
   return page
 }
+async function pictured(page, name) {
+  for (const [size, width, height] of [
+    ['wide', 1280, 900],
+    ['narrow', 390, 844],
+  ])
+    for (const colorScheme of ['light', 'dark']) {
+      await page.setViewportSize({ width, height })
+      await page.emulateMedia({ colorScheme })
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: `${name}-${size}-${colorScheme}.png`, fullPage: true })
+    }
+}
 const row = (page, app) => page.locator(`[data-app="${app}"]`)
 
 const STEPS = {
@@ -154,8 +166,8 @@ const STEPS = {
     await page.keep()
   },
   /** One window that stays open and does what a page of the documentation says, a step a request:
-   * {press, fill, inside, see, opens, within} (page.py). A word is pressed if it is a button, filled
-   * in if it is a field that has a value, and else the title of the part where the next ones are. */
+   * {press, fill, inside, see, opens, pictures, within} (page.py). A word is pressed if it is a button,
+   * filled in if it is a field that has a value, and else the title of the part where the next ones are. */
   async stay(url, port) {
     const page = await open(url)
     const like = (word) => {
@@ -173,7 +185,7 @@ const STEPS = {
         if (Date.now() > end) throw new Error(`nothing says "${what}"`)
       }
     }
-    async function does({ press = [], fill = {}, inside, see = [], opens = false, within: s = 60 }) {
+    async function does({ press = [], fill = {}, inside, see = [], opens = false, pictures, within: s = 60 }) {
       let part = page.locator('body')
       const at = () => (inside ? part.locator(inside) : part)
       let tab = null
@@ -200,6 +212,7 @@ const STEPS = {
       }
       for (const word of see)
         await until(word, s, () => shown((inside ? at() : page).getByText(like(word))))
+      if (pictures) await pictured(page, pictures)
       if (tab) await tab.waitForLoadState('load')
       const status = await tab?.evaluate(() => fetch(location.href).then((r) => r.status))
       return {
@@ -230,17 +243,7 @@ const STEPS = {
   },
   /** The same page in every size and light. */
   async pictures(name, url) {
-    const page = await open(url || START)
-    for (const [size, width, height] of [
-      ['wide', 1280, 900],
-      ['narrow', 390, 844],
-    ])
-      for (const colorScheme of ['light', 'dark']) {
-        await page.setViewportSize({ width, height })
-        await page.emulateMedia({ colorScheme })
-        await page.waitForTimeout(400)
-        await page.screenshot({ path: `${name}-${size}-${colorScheme}.png`, fullPage: true })
-      }
+    await pictured(await open(url || START), name)
   },
 }
 

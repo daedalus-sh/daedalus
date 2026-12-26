@@ -265,16 +265,19 @@ in
 {
   whole = test "first-minutes" ./whole.py { } "";
   stopped = test "first-minutes-stopped" ./stopped.py { } "";
-  page = test "two-computers" ./page.py {
-    second = {
-      imports = [ computer ];
-      virtualisation = {
-        memorySize = 3072;
-        diskSize = 10240;
-        cores = 2;
-      };
-    };
-  } "import json\nPAGE_OF_DOCS = json.load(open(\"${../../../website/src/data/two-computers.json}\"))\n";
+  page =
+    test "two-computers" ./page.py
+      {
+        second = {
+          imports = [ computer ];
+          virtualisation = {
+            memorySize = 3072;
+            diskSize = 10240;
+            cores = 2;
+          };
+        };
+      }
+      "import json\nPAGE_OF_DOCS = json.load(open(\"${../../../website/src/data/two-computers.json}\"))\n";
   nixos =
     test "first-minutes-nixos" ./nixos.py
       {

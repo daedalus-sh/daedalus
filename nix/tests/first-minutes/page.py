@@ -100,6 +100,13 @@ def second_allow(step):
     second.wait_until_succeeds(ana(f"{AGENT} allow") + " | grep -q '^on .*Run apps'", timeout=60)
 
 
+def second_put(step):
+    computer(step, inside=f'[data-other="{SECOND}"]', within=400, pictures="/tmp/home")
+    for size in ("wide", "narrow"):
+        for light in ("light", "dark"):
+            desk.copy_from_machine(f"/tmp/home-{size}-{light}.png")
+
+
 def second_open(step):
     opens_on_phone(SECOND)
     ask = ana(f"curl -sS --fail -m 20 -o /dev/null http://{SECOND}.localhost/")
@@ -126,7 +133,7 @@ STEPS = {
     "second-in": computer,
     "second-finish": second_finish,
     "second-allow": second_allow,
-    "second-put": lambda step: computer(step, inside=f'[data-other="{SECOND}"]', within=400),
+    "second-put": second_put,
     "second-open": second_open,
 }
 assert list(STEPS) == [s["id"] for s in steps], "the page and its test have not the same steps"
