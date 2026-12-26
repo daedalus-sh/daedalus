@@ -20,7 +20,7 @@ const ALL: &str = "
 WITH named(id,key,phone,name) AS (
   SELECT id,lower(json_extract(image,'$.public_key')),
     json_extract(image,'$.os') IN ('ios','ipados'),
-    coalesce(json_extract(image,'$.policy.name'),json_extract(image,'$.hostname'),id)
+    coalesce(nullif(trim(json_extract(image,'$.policy.displayName')),''),json_extract(image,'$.hostname'),id)
   FROM machines WHERE json_extract(image,'$.state')='approved')
 SELECT g.subject,g.purpose='device',
   coalesce(n.name,(SELECT name FROM enrollment_devices WHERE locator=i.locator),'Phone'),
