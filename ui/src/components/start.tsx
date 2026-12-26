@@ -9,7 +9,7 @@ import { follow, getRouter } from '../router'
 import { NothingYet } from './connection'
 import { readTheRest } from './later'
 import { THIS_COMPUTER } from './this-computer/frame'
-import { Join } from './this-computer/join'
+import { First } from './this-computer/home'
 import { readOwn, useOwn } from './this-computer/own'
 
 type Router = ReturnType<typeof getRouter>
@@ -101,7 +101,7 @@ export function Start() {
     }
   }, [router, ready, link.at, link.returns])
 
-  if (computer && own?.joined === false) return <Join />
+  if (client.computer !== null && own?.joined === false) return <First computer={client.computer} />
   if (router === null || (removed && !computer))
     return <NothingYet failure={removed ? null : failure} />
   return <RouterProvider router={router} />

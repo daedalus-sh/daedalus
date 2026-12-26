@@ -4,7 +4,8 @@
 //! running node.
 use super::*;
 use daedalus_core::joining::device_name;
-use daedalus_core::joining::talk::{Next, Send, Talk};
+use daedalus_core::joining::talk::{Joined, Next, Send, Talk};
+use daedalus_core::tunnel::WireguardConfig;
 use rand_core::{OsRng, RngCore};
 use serde::Deserialize;
 
@@ -33,6 +34,20 @@ fn begin(input: &str) -> Option<Value> {
     let data: Begin = serde_json::from_str(input).ok()?;
     let name = device_name(&data.name).unwrap_or_else(|| "Phone".into());
     Some(start(Talk::begin(&data.link, &name, true).ok()?))
+}
+
+/// What the app keeps: `address` is the home's link, inside the tunnel where
+/// there is one.
+pub(super) fn done(joined: &Joined, address: &str, wireguard: Option<&WireguardConfig>) -> Value {
+    json!({
+        "site": joined.site,
+        "pin": joined.pin,
+        "exchange": hex::encode(joined.exchange),
+        "token": joined.token.as_str(),
+        "address": address,
+        "wireguard": wireguard,
+        "identity": identity(&joined.id),
+    })
 }
 
 /// An opaque name for one conversation.
@@ -81,16 +96,8 @@ fn next(handle: &str, input: &str) -> Option<Value> {
         }
         Next::Declined => json!({"declined": true}),
         Next::Done(joined) => {
-            let (address, wireguard) = joined.tunnel?;
-            json!({"done": {
-                "site": joined.site,
-                "pin": joined.pin,
-                "exchange": hex::encode(joined.exchange),
-                "token": joined.token.as_str(),
-                "address": address,
-                "wireguard": wireguard,
-                "identity": identity(&joined.id),
-            }})
+            let (address, wireguard) = joined.tunnel.as_ref()?;
+            json!({"done": done(&joined, &address.to_string(), Some(wireguard))})
         }
     })
 }

@@ -35,6 +35,11 @@ no DNS is reachable. So every tunneled HTTPS request is made **to the LAN addres
 port 443, with the hostname of `app` as both TLS SNI and `Host`**; the
 certificate is a public one for that hostname and is verified normally.
 
+A home without a domain has no such address and no tunnel. There every request
+goes over the link itself, as a visit to an app (`agent/src/node/front/`): `app` is
+`http://<name>.localhost`, and the home answers only a phone it let in. It works
+on the home's own network.
+
 All bodies are JSON, UTF-8. Send `Content-Type: application/json` with a
 body. Every response carries `Cache-Control: no-store`.
 
@@ -78,6 +83,10 @@ each shows the other's name, and both people say it is theirs. The two then
 share a ticket the server never saw, and the join below runs at the home's own
 address with no digits to compare and no second approval. The app's scanner and
 **Paste a pairing link** read this code; the Camera app does not open it.
+
+What the home says of itself there may hold `direct`, `<address>:<port>` of its
+link: the home has no domain, and the join runs over that link, held to the key
+the two met with, instead of HTTPS.
 
 ### The join
 
@@ -173,3 +182,6 @@ Append only. A breaking change is a new `/api/v2`, never an edit to v1.
 - **2026-12-25** A home's code (`meet:1/…`): two people's yes in place of six
   digits and an approval, where a meeting server is on. The join's own steps,
   and `daedalus://pair` v2, are unchanged.
+- **2026-12-25** A home without a domain: `app` is `http://<name>.localhost`, and
+  the join and every request go over the link (`direct` in what the home says at
+  the meeting). With a domain nothing changed.

@@ -15,6 +15,7 @@ pub mod console_code;
 pub mod decisions;
 pub mod enrollment;
 pub mod first_start;
+pub mod home;
 pub mod image_update;
 pub mod line;
 pub mod link;

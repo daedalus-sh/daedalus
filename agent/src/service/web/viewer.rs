@@ -172,8 +172,7 @@ pub(super) async fn handle(web: &Web, parts: Parts, body: Incoming) -> Result<Re
         || h.contains_key(header::AUTHORIZATION)
         || !h.contains_key("x-proxy-proof")
         || !h.contains_key(header::COOKIE)
-        || h.get_all(header::ORIGIN).iter().count() != 1
-        || h.get(header::ORIGIN).and_then(|v| v.to_str().ok()) != Some(web.origin.as_str())
+        || !web.names.origin(h)
         || h.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()) != Some("application/json")
     {
         return Ok(refuse(StatusCode::FORBIDDEN));

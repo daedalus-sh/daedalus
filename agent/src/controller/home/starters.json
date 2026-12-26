@@ -1,0 +1,38 @@
+{
+  "about": "What a new home offers first. Each works alone, is its manifest and nothing more, and does something useful in the first minute. `download` is in MB, by processor; both are measured on the image named here: a new digest is measured again.",
+  "apps": [
+    {
+      "id": "stirling-pdf",
+      "does": "Joins, splits, signs and shrinks PDF files, without sending them to a website.",
+      "memoryMb": 1536,
+      "download": {"amd64": 699, "arm64": 687},
+      "image": {
+        "repository": "docker.io/stirlingtools/stirling-pdf",
+        "tag": "3.6.3",
+        "digest": "sha256:140fb187a1a4d6b3fc2d10713c24c52eced6f0898743ce277a77d14ca57d8667"
+      }
+    },
+    {
+      "id": "metube",
+      "does": "Keeps a video from the web: paste its address, and the file is yours.",
+      "memoryMb": 512,
+      "download": {"amd64": 297, "arm64": 285},
+      "image": {
+        "repository": "ghcr.io/alexta69/metube",
+        "tag": "2026.12.24",
+        "digest": "sha256:fe1db8c44aab65141376a7e4057fee1bc42e5ed3277cada2432cf83992566132"
+      }
+    },
+    {
+      "id": "myspeed",
+      "does": "Measures your internet every hour, so you know when it is slow.",
+      "memoryMb": 256,
+      "download": {"amd64": 62, "arm64": 61},
+      "image": {
+        "repository": "docker.io/germannewsmaker/myspeed",
+        "tag": "1.0.9",
+        "digest": "sha256:3a3e774b3f78d930a5a962d625b99bcb3d71730bfeb4a6b93e04fd38cfe7d9a9"
+      }
+    }
+  ]
+}

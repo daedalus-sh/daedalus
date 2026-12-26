@@ -764,9 +764,10 @@ impl<M: Machine> Containers<M> {
         for (image, name) in &images {
             if self.podman(&["image", "exists", image]).is_err() {
                 let layers = self.m.layers(image, architecture).map_err(|e| {
+                    let from = image.split('/').next().unwrap_or(image);
                     nothing_started(&match e == checks::NO_BUILD {
                         true => format!("{}.", tested::no_build(name, architecture)),
-                        false => format!("How much {name} downloads could not be read: {e}."),
+                        false => format!("{name} could not be downloaded from {from}: {e}."),
                     })
                 })?;
                 bring.extend(layers);

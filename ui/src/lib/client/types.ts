@@ -16,10 +16,10 @@ export type Question = {
 
 /**
  * Why there is no answer: no network here; a network the way home does not
- * work from; the way works and the server is silent; or this device was
+ * work from; a home that answers on its own Wi-Fi alone; the way works and the server is silent; or this device was
  * removed. An app's own side finds out which (ios/, Core/Trouble.swift).
  */
-export type Trouble = 'offline' | 'tunnel' | 'server' | 'removed'
+export type Trouble = 'offline' | 'tunnel' | 'wifi' | 'server' | 'removed'
 
 /**
  * `body` is the JSON that came, undefined when it was something else.

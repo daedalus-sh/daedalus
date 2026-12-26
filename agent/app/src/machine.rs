@@ -2,6 +2,7 @@
 //! the fixed list of what the page may ask here.
 use daedalus_agent::core::allow::Entry;
 use daedalus_agent::core::dashboard::DashboardParams;
+use daedalus_agent::core::home::HomeDoor;
 use daedalus_agent::core::logring;
 use daedalus_agent::core::status::StatusDocument;
 use daedalus_agent::ipc::local::{
@@ -134,6 +135,10 @@ pub enum Asked {
     OpenLoginItems,
     /// "Reach the box away from home."
     Tunnel,
+    /// This computer keeps a home of its own from now on.
+    StartHome,
+    /// That home's page, in the browser.
+    OpenHome,
     /// The machine leaves the box.
     LogOut,
     /// Daedalus leaves this computer: its page showed what goes and asked twice.
@@ -210,6 +215,15 @@ pub fn ask(handle: &tauri::AppHandle, app: &App, a: Asked) -> Result<Option<Stri
                 call_within(&LocalRequest::LinkTunnel, DEADLINE),
                 "No tunnel",
             )
+        }
+        Asked::StartHome => {
+            return call_within::<Value>(&LocalRequest::HomeStart, DEADLINE)
+                .map(|_| None)
+                .map_err(|e| format!("Not started: {e}"))
+        }
+        Asked::OpenHome => {
+            let door: HomeDoor = call(&LocalRequest::HomeDoor).map_err(|e| e.to_string())?;
+            os::open_home(&door.url);
         }
         Asked::LogOut => {
             return said(
@@ -387,6 +401,10 @@ mod tests {
             Ok(Asked::FinishJoin)
         ));
         assert!(matches!(read(r#"{"do":"end_meet"}"#), Ok(Asked::EndMeet)));
+        assert!(matches!(
+            read(r#"{"do":"start_home"}"#),
+            Ok(Asked::StartHome)
+        ));
         assert!(read(r#"{"do":"allow","entry":"everything","on":true}"#).is_err());
         assert!(read(r#"{"do":"run","path":"/bin/sh"}"#).is_err());
         assert!(read(r#"{"do":"open_box","path":"/","url":"x"}"#).is_err());

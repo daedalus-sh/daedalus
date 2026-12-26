@@ -1,6 +1,7 @@
-//! The witness's directory on Linux: its owner and modes checked, never
+//! The witness's directory on Linux and macOS: its owner and modes checked, never
 //! through a link, locked while it is used.
 use anyhow::{ensure, Result};
+use rustix::fs::OFlags;
 use std::{
     collections::HashMap,
     fs::{self, File, OpenOptions},
@@ -10,6 +11,10 @@ use std::{
     sync::Mutex,
     time::{Duration, Instant},
 };
+
+fn flags(f: OFlags) -> i32 {
+    f.bits() as i32
+}
 
 /// Writers of this process waiting for a witness, by its directory's device
 /// and inode. The kernel's lock has no queue: readers that overlap would
@@ -52,13 +57,13 @@ impl<'a> Locked<'a> {
     pub(super) fn open(path: &'a Path, shared: bool) -> Result<Self> {
         let directory = OpenOptions::new()
             .read(true)
-            .custom_flags(0o400000 | 0o200000)
+            .custom_flags(flags(OFlags::NOFOLLOW | OFlags::DIRECTORY))
             .open(path)?;
         let m = directory.metadata()?;
         ensure!(
             m.is_dir()
                 && m.mode() & 0o7777 == 0o700
-                && m.uid() == fs::metadata("/proc/self")?.uid(),
+                && m.uid() == rustix::process::geteuid().as_raw(),
             "untrusted witness directory"
         );
         // Wait out the other side for a moment. A read waits longer than a
@@ -98,7 +103,7 @@ impl<'a> Locked<'a> {
         );
         let mut file = OpenOptions::new()
             .read(true)
-            .custom_flags(0o400000 | 0o4000)
+            .custom_flags(flags(OFlags::NOFOLLOW | OFlags::NONBLOCK))
             .open(self.path.join("current"))?;
         let m = file.metadata()?;
         ensure!(
@@ -123,7 +128,7 @@ impl<'a> Locked<'a> {
         let mut pending = how
             .write(true)
             .mode(0o600)
-            .custom_flags(0o400000)
+            .custom_flags(flags(OFlags::NOFOLLOW))
             .open(self.path.join("pending"))?;
         pending.set_permissions(fs::Permissions::from_mode(0o600))?;
         pending.write_all(&stamp)?;

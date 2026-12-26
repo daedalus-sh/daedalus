@@ -43,6 +43,10 @@ type Session = {
   allowed: ReadonlySet<string>
   /** Everything this server has, said to an app: its screens may be newer. */
   offers: ReadonlySet<string> | null
+  /** One computer keeps this home by itself: it has one page (routes/start.tsx). */
+  ownHome: boolean
+  /** A server without a domain: whether its first page is the one to begin with. Else null. */
+  begins: boolean | null
   /** What all of it was read from, to tell a change. */
   said: string
 }
@@ -81,9 +85,22 @@ function toSession(info: unknown): Session {
   const allowed = names(field(info, 'allowed'))
   if (typeof revision !== 'string' || !revision || !allowed) throw new ControllerError('invalid')
   const offers = names(field(info, 'offers'))
-  const said = JSON.stringify([revision, [...allowed], offers && [...offers], field(info, 'as')])
-  return { revision, allowed, offers, said }
+  const begun = field(info, 'begins')
+  const begins = typeof begun === 'boolean' ? begun : null
+  const said = JSON.stringify([
+    revision,
+    [...allowed],
+    offers && [...offers],
+    field(info, 'as'),
+    begins,
+  ])
+  return { revision, allowed, offers, ownHome: field(info, 'ownHome') === true, begins, said }
 }
+
+export const isOwnHome = (): boolean => session?.ownHome === true
+/** Whether this home has the page of its first apps, and whether to begin there. */
+export const hasStart = (): boolean => isOwnHome() || (session?.begins ?? null) !== null
+export const beginsAtStart = (): boolean => session?.begins === true
 
 /** Ask who may do what, and begin anew with the answer. */
 export async function bootstrap(within = timeout) {

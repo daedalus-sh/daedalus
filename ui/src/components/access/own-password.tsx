@@ -1,10 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { post } from '../../lib/browser-sign-in'
+import { waysIn } from '../../lib/passkey'
 import { SettingRow, TextField } from '../settings/parts'
 import { ERROR_NOTE } from '../settings/shared'
 import { AskDialog, DialogCancel, DialogFoot } from '../settings/side-panel'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
+import { proven, useProof } from './proof'
 
 // A person's own password, changed with the one they have: a session left open on a shared screen
 // must not be enough. Their other sessions end; this one stays.
@@ -13,30 +15,37 @@ import { useAction } from '../use-action'
 export const PASSWORD_MIN = 12
 export const PASSWORD_HINT = `${PASSWORD_MIN} characters or more`
 
-export function OwnPassword() {
+export function OwnPassword({ ownHome = false }: { ownHome?: boolean }) {
   const [open, setOpen] = useState(false)
   const [done, setDone] = useState(false)
+  // Who began with a passkey has none until they set one.
+  const [has, setHas] = useState(true)
+  useEffect(() => {
+    waysIn()
+      .then((ways) => setHas(ways.password))
+      .catch(() => undefined)
+  }, [])
+  const says = () => {
+    if (done) return 'Changed. Everywhere else you were signed in, you are signed out.'
+    if (!has) return 'You have none. One lets you in where a passkey does not work.'
+    if (ownHome) return 'Lets you in where a passkey does not work.'
+    return 'Opens Daedalus without Pocket ID.'
+  }
   return (
     <>
-      <SettingRow
-        name="Password"
-        place="settings#Password"
-        note={
-          done
-            ? 'Changed. Everywhere else you were signed in, you are signed out.'
-            : 'Opens Daedalus without Pocket ID.'
-        }
-      >
+      <SettingRow name="Password" place="settings#Password" note={says()}>
         <Button variant="outline" onClick={() => setOpen(true)}>
-          Change it
+          {has ? 'Change it' : 'Set one'}
         </Button>
       </SettingRow>
       {open && (
         <PasswordForm
+          has={has}
           onClose={() => setOpen(false)}
           onDone={() => {
             setOpen(false)
             setDone(true)
+            setHas(true)
           }}
         />
       )}
@@ -44,13 +53,21 @@ export function OwnPassword() {
   )
 }
 
-function PasswordForm({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
-  const [password, setPassword] = useState('')
+function PasswordForm({
+  has,
+  onClose,
+  onDone,
+}: {
+  has: boolean
+  onClose: () => void
+  onDone: () => void
+}) {
+  const proof = useProof({ className: 'w-full' })
   const [newPassword, setNewPassword] = useState('')
   const { run, busy, error } = useAction()
   return (
     <AskDialog
-      title="Change your password"
+      title={has ? 'Change your password' : 'Set a password'}
       detail="You stay signed in here, and nowhere else."
       onClose={onClose}
     >
@@ -58,16 +75,13 @@ function PasswordForm({ onClose, onDone }: { onClose: () => void; onDone: () => 
         className="flex flex-col gap-4"
         onSubmit={(e) => {
           e.preventDefault()
-          run(() => post('password', { password, newPassword }), { invalidate: false, onDone })
+          run(() => proven(proof, (password) => post('password', { password, newPassword })), {
+            invalidate: false,
+            onDone,
+          })
         }}
       >
-        <TextField
-          label="Password now"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onValue={setPassword}
-        />
+        {proof.field}
         <TextField
           label="New password"
           type="password"
@@ -83,8 +97,8 @@ function PasswordForm({ onClose, onDone }: { onClose: () => void; onDone: () => 
         )}
         <DialogFoot>
           <DialogCancel />
-          <Button type="submit" disabled={busy || password === '' || newPassword === ''}>
-            {busy ? 'Changing it' : 'Change it'}
+          <Button type="submit" disabled={busy || !proof.ready || newPassword === ''}>
+            {busy ? 'One moment' : has ? 'Change it' : 'Set it'}
           </Button>
         </DialogFoot>
       </form>

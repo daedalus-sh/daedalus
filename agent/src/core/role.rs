@@ -6,6 +6,7 @@
 //! |------------------------------------------|------------------------------------------|
 //! | the local socket (ipc/local/), telemetry | always                                   |
 //! | link to the settings (node/link.rs)      | unless the settings live here            |
+//! | apps, their front, model servers, runners | unless the settings live here and nix moves this agent |
 //! | listener for the other computers' links  | where the settings live, on `listen`     |
 //! | metrics page (`/healthz`, `/nodes/metrics`) | where the settings live, on `metrics_listen`; any other computer listens on nothing |
 //! | self-update, `install` and `uninstall`, updating Claude Code | unless nix moves this agent |
@@ -32,6 +33,9 @@ pub struct Role {
     pub settings: bool,
     /// Keep the link to the computer that keeps them (node/link.rs).
     pub link: bool,
+    /// What a computer of a home does: its apps, their front, the model
+    /// servers, the runners. A server nix built has those from nix.
+    pub works: bool,
     /// Look for, and (per `updates`) install, newer releases.
     pub self_update: bool,
     /// Hold the machine awake while the box's policy says so.
@@ -60,6 +64,7 @@ impl Role {
         Self {
             settings,
             link: !settings,
+            works: !settings || own,
             self_update: own,
             keep_awake: own,
             installer: own,
@@ -121,5 +126,6 @@ mod tests {
         assert_eq!(builds, node);
         let alone = Role::of(&Job::ALL, UpdateMode::SelfInstall);
         assert!(alone.settings && alone.self_update && alone.tray && !alone.link);
+        assert!(alone.works && node.works && !c.works);
     }
 }

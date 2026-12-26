@@ -96,6 +96,13 @@ nonisolated struct CorePageDoorTests {
         #expect(PageDoor.boxURL("/access?tab=keys", app: app) == (try u("https://box.example.org/access?tab=keys")))
         #expect(PageDoor.boxURL("/@x.example/", app: app)?.host() == "box.example.org")
         #expect(PageDoor.boxURL("/", app: try u("http://box.example.org")) == nil)
+        // A home without a domain: its own name, over the link, and never in Safari.
+        let own = try u("http://daedalus.localhost")
+        #expect(PageDoor.boxURL("/operations/a", app: own) == (try u("http://daedalus.localhost/operations/a")))
+        #expect(PageDoor.way(try u("daedalus-app://localhost/access"), app: own) == .nowhere)
+        for no in ["http://daedalus.localhost:81", "http://localhost", "http://daedalus.localhost.evil.example"] {
+            #expect(PageDoor.boxURL("/", app: try u(no)) == nil)
+        }
         #expect(throws: PageDoor.Refusal.self) { try PageDoor.bootstrap(app: u("http://box"), token: "t") }
     }
 

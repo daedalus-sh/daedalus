@@ -261,6 +261,24 @@ impl Dialer {
     }
 }
 
+/// Which of `addresses` take a connection now, in the order given: a home on
+/// two networks is met on one of them. Who answers is for the pinned key to say.
+pub fn answering(addresses: &[String]) -> Vec<String> {
+    const WITHIN: Duration = Duration::from_secs(2);
+    std::thread::scope(|s| {
+        let tries: Vec<_> = addresses
+            .iter()
+            .map(|at| s.spawn(move || connect_tcp(at, WITHIN).is_ok()))
+            .collect();
+        let answered = tries.into_iter().map(|t| t.join().unwrap_or(false));
+        let pairs = addresses.iter().zip(answered);
+        pairs
+            .filter(|(_, yes)| *yes)
+            .map(|(at, _)| at.clone())
+            .collect()
+    })
+}
+
 /// TCP to `address`: each address it resolves to in turn, all within one
 /// deadline.
 fn connect_tcp(address: &str, within: Duration) -> Result<TcpStream, String> {

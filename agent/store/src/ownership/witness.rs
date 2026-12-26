@@ -7,7 +7,7 @@ pub mod repair;
 use lock::Locked;
 use std::fs::OpenOptions;
 
-#[cfg_attr(not(target_os = "linux"), path = "witness/no_lock.rs")]
+#[cfg_attr(not(unix), path = "witness/no_lock.rs")]
 mod lock;
 
 /// The store's half of the witness, holding `stamp`.

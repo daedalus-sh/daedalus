@@ -327,3 +327,99 @@ fn a_visit_from_the_line_is_checked_here_too() {
     assert_eq!(visit(evil), 403);
     unasked(&photos);
 }
+
+/// The pages of a home its computer keeps: at the home's name, for its person
+/// and its phones; for a phone on its way in, the join and nothing else.
+#[cfg(unix)]
+#[test]
+fn the_home_s_pages_open_for_its_person_and_a_phone_that_joins_only_joins() {
+    let photos = app("photos");
+    let pages = app("the home");
+    // The pages answer on a socket, as the controller's do.
+    let at = std::env::temp_dir().join(format!("front-home-{}", std::process::id()));
+    let _ = std::fs::remove_file(&at);
+    let door = std::os::unix::net::UnixListener::bind(&at).unwrap();
+    let to = pages.at;
+    std::thread::spawn(move || {
+        for from in door.incoming().flatten() {
+            let to = TcpStream::connect(to).unwrap();
+            std::thread::spawn(move || {
+                let (mut a, mut b) = (from.try_clone().unwrap(), to.try_clone().unwrap());
+                std::thread::spawn(move || io::copy(&mut a, &mut b));
+                let (mut from, mut to) = (from, to);
+                let _ = io::copy(&mut to, &mut from);
+                let _ = from.shutdown(Shutdown::Both);
+            });
+        }
+    });
+    let whose = |caller: Option<Peer>| {
+        let f = Front::new(Ways {
+            caller: Box::new(move |_, _| caller.clone()),
+            allowed: Box::new(|| Allowed { peers: vec![ME] }),
+            app: Box::new(|at| match at.strip_prefix(SOCKET) {
+                Some(path) => std::os::unix::net::UnixStream::connect(path).map(Sock::Unix),
+                None => to_app(at),
+            }),
+            away: Box::new(|a| Err(Why::NoHome(a.name.clone()))),
+            computer: "desk".into(),
+        });
+        f.here(vec![installed("photos", &photos)]);
+        f.home("daedalus", "Your home", &at);
+        Arc::new(f)
+    };
+
+    let mine = whose(Some(ME));
+    let (_doors, port) = listening(&mine);
+    assert_eq!(get(port, "daedalus", "/", "").body, "the home");
+    let report = mine.report();
+    assert_eq!(
+        report.home,
+        Some(format!("http://daedalus.localhost:{port}"))
+    );
+    assert!(report.apps.iter().all(|a| a.id == "photos"));
+
+    // Another account of this computer, and one nobody can name.
+    for caller in [Some(Peer::Uid(1001)), None] {
+        let theirs = whose(caller);
+        let (_doors, port) = listening(&theirs);
+        assert_eq!(get(port, "daedalus", "/", "").number, 403);
+        assert_eq!(get(port, "daedalus", "/access/setup", "").number, 403);
+    }
+
+    let _ = (
+        pages.asked.try_iter().count(),
+        photos.asked.try_iter().count(),
+    );
+    let ask = |joins: bool, host: &str, path: &str| {
+        let (visitor, there) = pair();
+        let f = mine.clone();
+        let serving = std::thread::spawn(move || match joins {
+            true => f.joining(Sock::Tcp(there)),
+            false => f.phone(Sock::Tcp(there), &[], &|a| Err(Why::NoApp(a.id.clone()))),
+        });
+        let head = format!("GET {path} HTTP/1.1\r\nHost: {host}.localhost\r\n\r\n");
+        (&visitor).write_all(head.as_bytes()).unwrap();
+        let got = read(visitor);
+        serving.join().unwrap();
+        got.number
+    };
+    assert_eq!(ask(true, "daedalus", "/api/device/pair/claim"), 200);
+    let _ = pages.asked.try_iter().count();
+    for (host, path) in [
+        ("daedalus", "/"),
+        ("daedalus", "/api/session"),
+        ("daedalus", "/access/setup"),
+        ("daedalus", "/api/device/pair"),
+        ("daedalus", "//api/device/pair/claim"),
+        ("photos", "/"),
+        ("photos", "/api/device/pair/claim"),
+    ] {
+        assert_eq!(ask(true, host, path), 404, "{host}{path}");
+    }
+    unasked(&pages);
+    unasked(&photos);
+    // Once it is in, all of it.
+    assert_eq!(ask(false, "daedalus", "/"), 200);
+    assert_eq!(ask(false, "photos", "/"), 200);
+    let _ = std::fs::remove_file(&at);
+}

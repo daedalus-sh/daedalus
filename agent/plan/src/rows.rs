@@ -30,6 +30,10 @@ pub struct Computer {
     /// Image references with their digest, by pin.
     #[serde(default)]
     pub images: BTreeMap<String, String>,
+    /// The agent's own front is the only way in here, and it asks each visit
+    /// itself: an app that wants a sign-in before it needs no other.
+    #[serde(default)]
+    pub front: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

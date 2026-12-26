@@ -163,6 +163,7 @@ pub(super) fn handle(
             Ok(Value::Null)
         }
         R::LinkTunnel | R::LinkLeave => enroll(shared, peer, req),
+        R::HomeStart | R::HomeDoor => home(shared, peer, &req),
     }
 }
 
@@ -189,7 +190,7 @@ pub(super) fn allow_set(
     p: AllowParams,
     config: &Path,
 ) -> Result<Value, ApiError> {
-    if !shared.role.link {
+    if !shared.role.works {
         return Err(ApiError::new(
             ErrorCode::Unsupported,
             "this computer keeps the home itself",
@@ -254,6 +255,30 @@ fn join(shared: &Shared, peer: Option<&Peer>, req: LocalRequest) -> Result<Value
     done.map(|()| Value::Null).map_err(|e| bad(e.to_string()))
 }
 
+/// `home.start` and `home.door` (controller/home.rs): the operator's, who gave
+/// the administrator's word when Daedalus was installed.
+fn home(shared: &Shared, peer: Option<&Peer>, req: &LocalRequest) -> Result<Value, ApiError> {
+    changes(peer)?;
+    #[cfg(feature = "controller")]
+    {
+        use crate::controller::home;
+        let refused = |e: anyhow::Error| ApiError::new(ErrorCode::Refused, format!("{e:#}"));
+        if matches!(req, LocalRequest::HomeDoor) {
+            return value(&home::door(shared).map_err(refused)?);
+        }
+        home::start(shared, &crate::core::paths::config_path()).map_err(refused)?;
+        Ok(Value::Null)
+    }
+    #[cfg(not(feature = "controller"))]
+    {
+        let _ = (shared, req);
+        Err(ApiError::new(
+            ErrorCode::Unsupported,
+            "this agent cannot keep a home",
+        ))
+    }
+}
+
 /// `code`: the home answers for itself, any other computer asks it.
 fn code(
     shared: &Shared,
@@ -315,7 +340,7 @@ fn changes(peer: Option<&Peer>) -> Result<(), ApiError> {
 /// How this machine is updated is its operator's to say; the controller is
 /// updated with its system.
 fn node_updates(shared: &Shared, peer: Option<&Peer>) -> Result<(), ApiError> {
-    if !shared.role.link {
+    if !shared.role.self_update {
         return Err(ApiError::new(
             ErrorCode::Unsupported,
             "your home is updated with its system",
@@ -326,7 +351,7 @@ fn node_updates(shared: &Shared, peer: Option<&Peer>) -> Result<(), ApiError> {
 
 /// Apps run in containers on a node whose OS the agent runs them on.
 fn containers_here(shared: &Shared) -> Result<(), ApiError> {
-    let why = if !shared.role.link {
+    let why = if !shared.role.works {
         "your home runs its apps with its system"
     } else if !crate::os::containers::SUPPORTED {
         "this agent runs apps on Linux and on a Mac"

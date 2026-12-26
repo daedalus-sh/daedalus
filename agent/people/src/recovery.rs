@@ -166,7 +166,11 @@ pub use daedalus_store::people::recovery::Status as RecoveryStatus;
 impl People {
     /// Whether this is still their password: asked again before an act that
     /// a borrowed open browser must not do.
-    pub fn verify_own_password(&self, actor: &Principal, password: &str) -> Result<bool> {
+    /// A passkey's word does as well (passkey.rs).
+    pub fn verify_own_password(&self, actor: &Principal, password: &str, now: i64) -> Result<bool> {
+        if self.passkeys.stands(actor.person.id, password, now) {
+            return Ok(true);
+        }
         if password.len() > PASSWORD_MAX {
             return Ok(false);
         }
@@ -183,11 +187,12 @@ impl People {
         actor: &Principal,
         password: &str,
         key: &str,
+        now: i64,
     ) -> Result<Result<TypedKey, RecoveryRefusal>> {
         if actor.person.role != Role::Owner {
             return Ok(Err(RecoveryRefusal::Forbidden));
         }
-        if !self.verify_own_password(actor, password)? {
+        if !self.verify_own_password(actor, password, now)? {
             return Ok(Err(RecoveryRefusal::Password));
         }
         let live = self.recovery_key_of(actor.person.id)?;
@@ -213,7 +218,7 @@ impl People {
         if actor.person.role != Role::Owner {
             return Ok(Err(RecoveryRefusal::Forbidden));
         }
-        if !self.verify_own_password(actor, password)? {
+        if !self.verify_own_password(actor, password, now)? {
             return Ok(Err(RecoveryRefusal::Password));
         }
         let key = recovery_key();
@@ -240,7 +245,7 @@ impl People {
         if actor.person.role != Role::Owner {
             return Ok(Err(RecoveryRefusal::Forbidden));
         }
-        if !self.verify_own_password(actor, password)? {
+        if !self.verify_own_password(actor, password, now)? {
             return Ok(Err(RecoveryRefusal::Password));
         }
         let username = actor.person.username.clone();

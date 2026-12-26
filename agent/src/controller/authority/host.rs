@@ -1,4 +1,4 @@
-//! The record on Linux: root's file in root's directory under /var/lib, none
+//! The record on Linux and macOS: root's file in root's directory, none
 //! of them reached through a link, the directory locked while it is used.
 use anyhow::{ensure, Result};
 use std::{

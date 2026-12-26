@@ -212,7 +212,8 @@ impl Resolver<'_> {
         let web = &m["services"]["web"];
         let who = self.who(web);
         let sso = self.issuer().is_some();
-        let gate = web["signIn"] == "box" && who != Who::Everyone;
+        let front = self.here.front && who == Who::Devices;
+        let gate = web["signIn"] == "box" && who != Who::Everyone && !front;
         if gate && !self.home.homes.contains_key(rows::SIGN_IN) {
             self.refuse::<()>(format!(
                 "{} opens behind the home's sign-in, and this home has none. Set sign-in up first",
@@ -1408,9 +1409,12 @@ mod tests {
             .is_empty());
         remove(&mut s, "/home/homes", "sign-in");
         assert_eq!(
-            answer(s).unwrap_err(),
+            answer(s.clone()).unwrap_err(),
             ["stirling-pdf: Stirling-PDF opens behind the home's sign-in, and this home has none. Set sign-in up first"]
         );
+        // Where the agent's front is the only way in, that is the sign-in.
+        s["home"]["computers"]["box"]["front"] = json!(true);
+        assert!(answer(s).unwrap().apps["stirling-pdf"].sign_in.is_none());
     }
 
     #[test]

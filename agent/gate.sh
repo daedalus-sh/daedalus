@@ -186,7 +186,7 @@ podman run --rm -v "$here":/w/agent -v "$here/../nix":/w/nix -v "$here/../sessio
     if [ "$what" = musl ] || [ "$what" = all ]; then
       echo "--- static service (x86_64-unknown-linux-musl)"
       if cargo build --release --locked --target x86_64-unknown-linux-musl \
-          --bin daedalus-agent > /tmp/musl.log 2>&1; then
+          --bin daedalus-agent --features controller > /tmp/musl.log 2>&1; then
         bin=/tmp/agent-target/x86_64-unknown-linux-musl/release/daedalus-agent
         file "$bin"
         ldd "$bin" 2>&1 | head -2

@@ -22,6 +22,8 @@ use crate::homes::Homes;
 
 /// Rooms at once. With the two below, 64 MB of messages at the very most.
 const ROOMS: usize = 1024;
+/// Of those, for homes that are on no list, so that they never crowd out one that is.
+const OF_OTHERS: usize = ROOMS / 2;
 /// Messages one side may say; a talk has three.
 const MESSAGES: usize = 4;
 /// Rooms of one home at once, and how many it may open in ten minutes.
@@ -94,6 +96,7 @@ impl State {
 pub struct Rooms {
     name: String,
     homes: Arc<Homes>,
+    for_all: bool,
     state: Mutex<State>,
     opened: AtomicU64,
     met: AtomicU64,
@@ -113,10 +116,11 @@ fn counted(from: IpAddr) -> IpAddr {
 }
 
 impl Rooms {
-    pub fn new(name: String, homes: Arc<Homes>) -> Self {
+    pub fn new(name: String, homes: Arc<Homes>, for_all: bool) -> Self {
         Self {
             name,
             homes,
+            for_all,
             state: Mutex::default(),
             opened: AtomicU64::new(0),
             met: AtomicU64::new(0),
@@ -156,9 +160,13 @@ impl Rooms {
         let unix = unix.map_or(0, |d| d.as_secs() as i64);
         let pass = Pass::open(ask.pass.as_deref().unwrap_or(""), &self.name, unix)
             .ok()
-            .filter(|p| p.used_for == For::Room && self.homes.serves(&p.home.0))
+            .filter(|p| p.used_for == For::Room)
             .ok_or(No::NotServed)?;
         let home = pass.home.0;
+        let listed = self.homes.serves(&home);
+        if !listed && !self.for_all {
+            return Err(No::NotServed);
+        }
         // Asked twice, because the first answer was lost.
         let same = |r: &Room| r.home == home && r.seats[0].token == ask.seat;
         if let Some((name, _)) = state.rooms.iter().find(|(_, r)| same(r)) {
@@ -169,7 +177,7 @@ impl Rooms {
         if state.rooms.values().filter(|r| r.home == home).count() >= OF_A_HOME {
             return Err(No::TooMany);
         }
-        if state.rooms.len() >= ROOMS {
+        if state.rooms.len() >= if listed { ROOMS } else { OF_OTHERS } {
             return Err(No::Full);
         }
         // A thousand of a million are taken at the most.

@@ -94,6 +94,12 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
         update::on_start()
     };
     let cfg = config::load_or_default().context("reading config")?;
+    #[cfg(feature = "controller")]
+    let own_home = crate::controller::home::here(&cfg);
+    #[cfg(feature = "controller")]
+    if own_home {
+        crate::controller::home::settle();
+    }
     let log = logging::init_logging(&cfg, foreground)?;
     let role = cfg.role();
     tracing::info!(
@@ -142,7 +148,7 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
         cfg.settings_key.is_some() && paths::last_policy().is_some(),
         crate::node::containers::switched_on(),
     );
-    if role.link {
+    if role.works {
         crate::node::permit::apps_follow(&allow);
     }
     base.settings.set_allow(allow.clone());
@@ -154,9 +160,21 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
     // the session host: built before the shared state is, so every reader
     // sees them from the first request.
     #[cfg(feature = "controller")]
+    let mut later = None;
+    #[cfg(feature = "controller")]
     let (base, listen) = if role.node_listener {
-        let c = start_controller(&cfg, &base, &stop)?;
-        (base.with_controller(c.parts), c.listen)
+        let ready = match own_home {
+            true => crate::controller::home::prepare(),
+            false => Ok(()),
+        };
+        match ready.and_then(|()| start_controller(&cfg, &base, &stop)) {
+            Ok(c) => (base.with_controller(c.parts), c.listen),
+            Err(why) if own_home => {
+                later = Some(why);
+                (base, None)
+            }
+            Err(why) => return Err(why),
+        }
     } else {
         (base, None)
     };
@@ -212,9 +230,24 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
             });
     }
 
+    // A home of this computer's own that cannot run yet leaves the rest up.
+    #[cfg(feature = "controller")]
+    let controller = match later {
+        None => ControllerDoors::open(&cfg, &shared, listen, &mut workers),
+        Some(why) => Err(why),
+    };
+    #[cfg(feature = "controller")]
+    let controller = match controller {
+        Ok(doors) => Some(doors),
+        Err(why) if own_home => {
+            crate::controller::home::later(&shared, &stop, &why)?;
+            None
+        }
+        Err(why) => return Err(why),
+    };
     let doors = Doors {
         #[cfg(feature = "controller")]
-        _controller: ControllerDoors::open(&cfg, &shared, listen, &mut workers)?,
+        _controller: controller,
         // A node's way to the box: the link and santree's door.
         _node: start_node(&cfg, &shared, identity, &facts, &mut workers)?,
         local: local_door,
@@ -230,30 +263,30 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
             })
             .context("spawning the sampler")?;
     }
-    // The providers' reader (providers/), wherever there is a link to push
-    // what it finds up: on every node, whatever the telemetry level.
+    // The providers' reader (providers/), on every computer of a home but
+    // a server nix built, whatever the telemetry level.
     // It reads nothing while `allow` refuses model hosting (core/allow.rs).
-    if role.link {
+    if role.works {
         workers
             .spawn("providers", crate::node::providers::run_loop)
             .context("spawning the providers' reader")?;
     }
     // GitHub's runners (runners/), on a node whose OS the agent runs them
     // on.
-    if role.link && crate::os::runner::SUPPORTED {
+    if role.works && crate::os::runner::SUPPORTED {
         workers
             .spawn("runners", crate::node::runners::run_loop)
             .context("spawning the runners' loop")?;
     }
     // The apps in containers (node/containers/), where the agent can; its own
     // switch says whether anything is done.
-    if role.link && crate::os::containers::SUPPORTED {
+    if role.works && crate::os::containers::SUPPORTED {
         workers
             .spawn("containers", crate::node::containers::run_loop)
             .context("spawning the containers' loop")?;
     }
     // The apps' own front (node/front/): it opens nothing while there is no app.
-    if role.link {
+    if role.works {
         workers
             .spawn("front", crate::node::front::run_loop)
             .context("spawning the front")?;
@@ -261,7 +294,7 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
     // The integrations (integrations/), on a node with a link, unless the
     // machine reports nothing at all; each reads once `allow` names it and the
     // policy asks.
-    if role.link && cfg.telemetry != config::TelemetryLevel::Off {
+    if role.works && cfg.telemetry != config::TelemetryLevel::Off {
         for i in crate::integrations::machine::startable() {
             workers
                 .spawn(i.id, move |shared, stop| {
@@ -328,7 +361,7 @@ pub fn agent_main(stop: Shutdown, foreground: bool) -> Result<()> {
 /// controller's doors, santree's, the local socket.
 struct Doors {
     #[cfg(feature = "controller")]
-    _controller: ControllerDoors,
+    _controller: Option<ControllerDoors>,
     _node: NodeDoor,
     local: local::Door,
 }

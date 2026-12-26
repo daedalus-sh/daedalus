@@ -132,6 +132,32 @@ fn a_first_start_cut_off_after_any_step_is_finished() -> Result<()> {
     Ok(())
 }
 
+/// A computer's own home takes the same steps in its service, and goes on from
+/// wherever the last run was cut off.
+#[test]
+fn a_computer_s_own_home_goes_on_from_any_step() -> Result<()> {
+    if !root() {
+        return Ok(());
+    }
+    for step in 0..=4 {
+        let (_d, s) = new(&format!("own-{step}"));
+        start(&s, step)?;
+        finish(&s)?;
+        assert_eq!(s.state()?, State::Ready, "step {step}");
+        assert!(!s.marker().exists());
+        let record = fs::read(s.authority.join("record"))?;
+        finish(&s)?;
+        assert_eq!(fs::read(s.authority.join("record"))?, record);
+    }
+    // A store without its record is somebody's old one: no new home over it.
+    let (_d, s) = new("own-old");
+    finish(&s)?;
+    fs::remove_file(s.authority.join("record"))?;
+    assert!(finish(&s).is_err());
+    assert!(!s.authority.join("record").exists());
+    Ok(())
+}
+
 #[test]
 fn a_missing_part_is_named_and_never_made() -> Result<()> {
     if !root() {

@@ -10,8 +10,8 @@
 //! | endpoint                         | what                                               |
 //! |----------------------------------|----------------------------------------------------|
 //! | `GET  /access/api/session`       | who this session is; whether the site has an owner  |
-//! | `POST /access/api/sign-in`       | `{username, password}` → session cookie             |
-//! | `POST /access/api/setup`         | `{code, username, password}` → first owner + cookie |
+//! | `POST /access/api/sign-in`       | `{username, password}` or `{passkey}` → session cookie |
+//! | `POST /access/api/setup`         | `{code, username, password}`, or `passkey` in its place → first owner + cookie |
 //! | `POST /access/api/sign-out`      | ends this session, clears the cookie                |
 //! | `GET  /access/api/people`        | owner: everyone, their role and open sessions       |
 //! | `POST /access/api/people/add`    | owner: `{username, password, role}`                 |
@@ -24,7 +24,8 @@
 //! | `POST /access/api/people/pocket-id` | owner: `{username, subject}`, links a Pocket ID account |
 //! | `POST /access/api/people/pocket-id/unlink` | owner, or the person: `{username}` |
 //!
-//! The phones have theirs beside these (access/phones.rs), and so have the
+//! The passkeys (access/passkeys.rs) and the phones (access/phones.rs) have
+//! theirs beside these, and so have the
 //! codes a computer or a phone joins by (access/meeting.rs).
 //! The recovery key and the console code have their own endpoints beside
 //! these (recovery.rs, wave 6.4.4).
@@ -81,7 +82,7 @@ fn now() -> i64 {
 }
 
 /// `https` unless `DAEDALUS_WEB_SCHEME=http`, which only a loopback host
-/// may use: a site with no domain, reached on the machine itself.
+/// may use, or a name under `.localhost`: a home with no domain.
 pub(super) fn scheme(host: &str, requested: Option<&str>) -> Result<&'static str> {
     match requested.unwrap_or("https") {
         "https" => Ok("https"),
@@ -91,12 +92,122 @@ pub(super) fn scheme(host: &str, requested: Option<&str>) -> Result<&'static str
                 .filter(|(_, port)| port.bytes().all(|b| b.is_ascii_digit()) && !port.is_empty())
                 .map_or(host, |(name, _)| name);
             anyhow::ensure!(
-                matches!(name, "localhost" | "127.0.0.1" | "[::1]"),
+                matches!(name, "localhost" | "127.0.0.1" | "[::1]") || local(name).is_some(),
                 "plain HTTP is for a loopback host only"
             );
             Ok("http")
         }
         other => anyhow::bail!("DAEDALUS_WEB_SCHEME: unknown scheme {other}"),
+    }
+}
+
+/// `<name>` of `<name>.localhost`.
+fn local(host: &str) -> Option<&str> {
+    host.strip_suffix(".localhost")
+        .filter(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-'))
+}
+
+/// What a browser may call this home: every same-origin check asks here.
+#[derive(Clone, Debug)]
+pub(super) enum Names {
+    /// One name, and the whole of its origin.
+    One { host: String, origin: String },
+    /// `<name>.localhost`, as an app of the front (node/front/): its port is
+    /// the one the front got on the computer the visit came in at, and on
+    /// another computer of the home it may be `<name>--<computer>`. The front
+    /// checked both; every such name is this computer to a browser.
+    Local(String),
+    /// A server without a domain has both: a name of its own behind its proxy,
+    /// which only a computer that was told of it finds, and the one that every
+    /// computer and phone of the home has.
+    Both(Box<Names>, String),
+}
+/// How a request came.
+enum Way<'a> {
+    /// By the one name: its whole origin.
+    Named(&'a str),
+    /// By the front.
+    Front,
+}
+fn asked(headers: &HeaderMap) -> Option<&str> {
+    headers.get(header::HOST).and_then(|h| h.to_str().ok())
+}
+/// Whether the Host `asked` is `<own>.localhost` or `<own>--<computer>.localhost`.
+fn is_local(own: &str, asked: &str) -> bool {
+    let (name, port) = asked.split_once(':').unwrap_or((asked, "80"));
+    port.parse::<u16>().is_ok()
+        && local(name).is_some_and(|name| {
+            let rest = name.strip_prefix(own);
+            rest.is_some_and(|r| r.is_empty() || r.starts_with("--"))
+        })
+}
+impl Names {
+    pub(super) fn new(scheme: &str, host: &str) -> Self {
+        match local(host).filter(|_| scheme == "http") {
+            Some(name) => Self::Local(name.into()),
+            None => Self::One {
+                host: host.into(),
+                origin: format!("{scheme}://{host}"),
+            },
+        }
+    }
+    /// With the name that every computer of the home has for it as well.
+    pub(super) fn and_local(self, own: &str) -> Self {
+        Self::Both(Box::new(self), own.into())
+    }
+    pub(super) fn host(&self, asked: Option<&HeaderValue>) -> bool {
+        let said = asked.and_then(|h| h.to_str().ok());
+        said.is_some_and(|said| match self {
+            Self::One { host, .. } => host == said,
+            Self::Local(own) => is_local(own, said),
+            Self::Both(one, own) => is_local(own, said) || one.host(asked),
+        })
+    }
+    fn way(&self, headers: &HeaderMap) -> Way<'_> {
+        match self {
+            Self::One { origin, .. } => Way::Named(origin),
+            Self::Local(_) => Way::Front,
+            Self::Both(_, own) if asked(headers).is_some_and(|h| is_local(own, h)) => Way::Front,
+            Self::Both(one, _) => one.way(headers),
+        }
+    }
+    /// Whether the request says, once, that a page of this home sent it.
+    pub(super) fn origin(&self, headers: &HeaderMap) -> bool {
+        headers.get_all(header::ORIGIN).iter().count() == 1
+            && headers
+                .get(header::ORIGIN)
+                .and_then(|h| h.to_str().ok())
+                .is_some_and(|said| said == self.of(headers))
+    }
+    /// The origin of the page behind this request, whose Host was checked.
+    pub(super) fn of(&self, headers: &HeaderMap) -> String {
+        match self.way(headers) {
+            Way::Named(origin) => origin.into(),
+            Way::Front => format!("http://{}", asked(headers).unwrap_or_default()),
+        }
+    }
+    /// Where a phone finds the pages, for one that joins from the page behind
+    /// this request.
+    pub(super) fn for_phones(&self, headers: &HeaderMap) -> String {
+        match self {
+            Self::Both(_, own) => format!("http://{own}.localhost"),
+            _ => self.of(headers),
+        }
+    }
+    /// Whether a phone finds the pages by their address alone.
+    fn found(&self) -> bool {
+        matches!(self, Self::One { origin, .. } if origin.starts_with("https://"))
+    }
+    fn secure(&self, headers: &HeaderMap) -> bool {
+        matches!(self.way(headers), Way::Named(origin) if origin.starts_with("https://"))
+    }
+}
+/// As a test says it: the whole origin.
+#[cfg(test)]
+impl From<&str> for Names {
+    fn from(origin: &str) -> Self {
+        let (scheme, host) = origin.split_once("://").unwrap();
+        Self::new(scheme, host)
     }
 }
 
@@ -106,8 +217,7 @@ pub(super) struct Gate {
     /// tries again, and answers 503 until it does.
     people: OnceCell<Arc<People>>,
     file: PathBuf,
-    secure: bool,
-    origin: String,
+    names: Names,
     /// argon2 is memory-hard on purpose: two at a time.
     hashing: Semaphore,
     failures: Mutex<HashMap<String, (u32, i64)>>,
@@ -152,13 +262,13 @@ fn fail(status: StatusCode, error: &str, message: &str) -> Response<Body> {
 }
 fn refused(r: &Refusal) -> Response<Body> {
     let status = match r {
-        Refusal::Credentials => StatusCode::UNAUTHORIZED,
+        Refusal::Credentials | Refusal::Passkey => StatusCode::UNAUTHORIZED,
         Refusal::Code | Refusal::Forbidden => StatusCode::FORBIDDEN,
         Refusal::OwnerExists | Refusal::UsernameTaken | Refusal::LastOwner => StatusCode::CONFLICT,
         Refusal::InvalidUsername | Refusal::WeakPassword | Refusal::InvalidSubject => {
             StatusCode::BAD_REQUEST
         }
-        Refusal::SubjectTaken => StatusCode::CONFLICT,
+        Refusal::SubjectTaken | Refusal::LastWayIn => StatusCode::CONFLICT,
         Refusal::NotFound => StatusCode::NOT_FOUND,
     };
     fail(status, r.code(), r.sentence())
@@ -196,7 +306,7 @@ fn signed_out() -> Response<Body> {
 impl Gate {
     /// The gate over the controller's store. One that will not open at start
     /// is tried again by each request that needs it ([`Self::people`]).
-    pub(super) fn configured(origin: &str) -> Result<Arc<Self>> {
+    pub(super) fn configured(names: Names) -> Result<Arc<Self>> {
         let file = std::env::var_os("DAEDALUS_CONTROLLER_STORE")
             .map(PathBuf::from)
             .ok_or_else(|| anyhow::anyhow!("no DAEDALUS_CONTROLLER_STORE"))?;
@@ -213,7 +323,7 @@ impl Gate {
         };
         let gate = Self {
             file,
-            ..Self::new(people, origin)
+            ..Self::new(people, names)
         };
         let gate = Self {
             enrollment: enrollment::Enrollment::configured().unwrap_or_else(|_| {
@@ -224,21 +334,21 @@ impl Gate {
         };
         Ok(Arc::new(gate))
     }
-    pub(super) fn new(people: Option<Arc<People>>, origin: &str) -> Self {
+    pub(super) fn new(people: Option<Arc<People>>, names: impl Into<Names>) -> Self {
+        let names = names.into();
         Self {
             people: OnceCell::new_with(people),
             file: PathBuf::new(),
             enrollment: None,
-            secure: origin.starts_with("https://"),
-            origin: origin.into(),
+            names,
             hashing: Semaphore::new(2),
             failures: Mutex::default(),
             #[cfg(test)]
             registry: None,
         }
     }
-    fn cookie_name(&self) -> &'static str {
-        if self.secure {
+    fn cookie_name(&self, headers: &HeaderMap) -> &'static str {
+        if self.names.secure(headers) {
             COOKIE_SECURE
         } else {
             COOKIE_PLAIN
@@ -248,7 +358,7 @@ impl Gate {
     /// This request's token: exactly one cookie of our name, of our shape.
     /// Two (a cookie tossed in beside ours) is none.
     fn token(&self, headers: &HeaderMap) -> Option<Token> {
-        let name = self.cookie_name();
+        let name = self.cookie_name(headers);
         let mut found = None;
         for value in headers.get_all(header::COOKIE) {
             for pair in value.to_str().ok()?.split(';') {
@@ -381,7 +491,10 @@ impl Gate {
             let Some(enrollment) = self.enrollment.as_ref() else {
                 return Ok(super::refuse(StatusCode::NOT_FOUND));
             };
-            if !self.secure || self.people().await.is_err() {
+            // Without https only what came by the front, which let nobody else in.
+            let headers = &parts.headers;
+            let front = matches!(self.names.way(headers), Way::Front);
+            if !(self.names.secure(headers) || front) || self.people().await.is_err() {
                 return Ok(unavailable());
             }
             return Ok(enrollment.handle(parts, body).await);
@@ -400,10 +513,12 @@ impl Gate {
         match (path, get, post) {
             ("session", true, _) => {
                 let me = self.principal(&parts.headers).await?;
-                Ok(reply(
-                    StatusCode::OK,
-                    &session(me.as_ref(), owner_exists().await?),
-                ))
+                let mut said = session(me.as_ref(), owner_exists().await?);
+                // Whether the page that signs in offers a passkey first.
+                said["passkeys"] = blocking(move || people.passkeys_any()).await?.into();
+                // Its own pages are few, and no other sign-in stands beside this one.
+                said["ownHome"] = super::own_home::here().into();
+                Ok(reply(StatusCode::OK, &said))
             }
             ("people", true, _) => {
                 let Some(me) = self.principal(&parts.headers).await? else {
@@ -445,13 +560,22 @@ impl Gate {
                     Ok(f) => f,
                     Err(res) => return Ok(res),
                 };
+                if let Some(answer) = form.get("passkey").cloned() {
+                    let page = self.page(&parts.headers);
+                    let done = blocking(move || people.sign_in_with_passkey(&answer, &page, now()))
+                        .await?;
+                    return match done {
+                        Ok((token, me)) => self.signed_in(&parts.headers, &token, &me),
+                        Err(refusal) => Ok(refused(&refusal)),
+                    };
+                }
                 let (user, pass) = (field(&form, "username"), field(&form, "password"));
                 let name = user.clone();
                 let outcome = self
                     .guess(&user, |_| true, move || people.sign_in(&name, &pass, now()))
                     .await?;
                 match outcome {
-                    Ok(Ok((token, me))) => self.signed_in(&token, &me),
+                    Ok(Ok((token, me))) => self.signed_in(&parts.headers, &token, &me),
                     Ok(Err(refusal)) => Ok(refused(&refusal)),
                     Err(res) => Ok(res),
                 }
@@ -467,16 +591,19 @@ impl Gate {
                     return Ok(unavailable());
                 };
                 let outcome = blocking({
-                    let (code, user, pass) = (
-                        field(&form, "code"),
-                        field(&form, "username"),
-                        field(&form, "password"),
-                    );
-                    move || people.setup(&code, &user, &pass, now())
+                    let page = self.page(&parts.headers);
+                    let (code, user) = (field(&form, "code"), field(&form, "username"));
+                    let (pass, passkey) = (field(&form, "password"), form.get("passkey").cloned());
+                    move || match passkey {
+                        Some(answer) => {
+                            people.setup_with_passkey(&code, &user, &answer, &page, now())
+                        }
+                        None => people.setup(&code, &user, &pass, now()),
+                    }
                 })
                 .await?;
                 match outcome {
-                    Ok((token, me)) => self.signed_in(&token, &me),
+                    Ok((token, me)) => self.signed_in(&parts.headers, &token, &me),
                     Err(refusal) => Ok(refused(&refusal)),
                 }
             }
@@ -489,7 +616,7 @@ impl Gate {
                 }
                 let mut res = reply(StatusCode::OK, &session(None, true));
                 res.headers_mut()
-                    .insert(header::SET_COOKIE, self.cookie(None)?);
+                    .insert(header::SET_COOKIE, self.cookie(&parts.headers, None)?);
                 Ok(res)
             }
             ("people/pocket-id" | "people/pocket-id/unlink", _, true) => {
@@ -607,6 +734,9 @@ impl Gate {
                     .await
             }
             (p, _, _) if meeting::owns(p) => self.meeting(&parts, p, get, post, body, people).await,
+            (p, _, _) if passkeys::owns(p) => {
+                self.passkeys(&parts, p, get, post, body, people).await
+            }
             (p, _, _) if phones::owns(p) => self.phones(&parts, p, get, post, body, people).await,
             // The recovery key and the console code (recovery.rs, wave 6.4.4).
             (p, _, _) if recovery::owns(p) => {
@@ -626,8 +756,7 @@ impl Gate {
         headers: &HeaderMap,
         body: Incoming,
     ) -> Result<HashMap<String, String>, Response<Body>> {
-        if headers.get_all(header::ORIGIN).iter().count() != 1
-            || headers.get(header::ORIGIN).and_then(|h| h.to_str().ok()) != Some(&self.origin)
+        if !self.names.origin(headers)
             || headers
                 .get("sec-fetch-site")
                 .is_some_and(|v| v != "same-origin")
@@ -728,7 +857,7 @@ impl Gate {
                 |_| true,
                 move || {
                     Ok(people
-                        .verify_own_password(&me, &password)?
+                        .verify_own_password(&me, &password, now())?
                         .then_some(())
                         .ok_or(daedalus_people::RecoveryRefusal::Password))
                 },
@@ -749,15 +878,19 @@ impl Gate {
         *entry = (entry.0.saturating_add(1), now());
     }
 
-    fn cookie(&self, token: Option<&Token>) -> Result<HeaderValue> {
+    fn cookie(&self, headers: &HeaderMap, token: Option<&Token>) -> Result<HeaderValue> {
         let (value, age) = match token {
             Some(t) => (t.as_str(), TIMING.max),
             None => ("", 0),
         };
-        let secure = if self.secure { "; Secure" } else { "" };
+        let secure = if self.names.secure(headers) {
+            "; Secure"
+        } else {
+            ""
+        };
         Ok(HeaderValue::from_str(&format!(
             "{}={value}; Path=/; Max-Age={age}; HttpOnly{secure}; SameSite=Strict",
-            self.cookie_name()
+            self.cookie_name(headers)
         ))?)
     }
     /// The panel's "Sign out" (its rail menu, Profile and the palette link
@@ -777,13 +910,18 @@ impl Gate {
             .header(header::CACHE_CONTROL, "no-store")
             .body(full(""))?;
         res.headers_mut()
-            .insert(header::SET_COOKIE, self.cookie(None)?);
+            .insert(header::SET_COOKIE, self.cookie(headers, None)?);
         Ok(res)
     }
-    fn signed_in(&self, token: &Token, me: &Principal) -> Result<Response<Body>> {
+    fn signed_in(
+        &self,
+        headers: &HeaderMap,
+        token: &Token,
+        me: &Principal,
+    ) -> Result<Response<Body>> {
         let mut res = reply(StatusCode::OK, &session(Some(me), true));
         res.headers_mut()
-            .insert(header::SET_COOKIE, self.cookie(Some(token))?);
+            .insert(header::SET_COOKIE, self.cookie(headers, Some(token))?);
         Ok(res)
     }
 }
@@ -849,6 +987,7 @@ fn field(form: &HashMap<String, String>, name: &str) -> String {
 mod enrollment;
 mod machine;
 mod meeting;
+mod passkeys;
 mod phones;
 mod recovery;
 mod who;

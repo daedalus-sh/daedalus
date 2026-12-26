@@ -15,6 +15,7 @@ import { known } from '../lib/known'
 import { drawnBy } from '../lib/modules/drawn'
 import { composeModules } from '../lib/modules/faces'
 import { MODULES } from '../lib/modules/registry'
+import { beginsAtStart, isOwnHome } from '../lib/operation'
 import { useResolvedScheme } from '../lib/scheme'
 import { UNBOUND_SITE } from '../lib/site'
 import { SiteProvider } from '../lib/site-context'
@@ -48,11 +49,17 @@ export const Route = createRootRoute({
   beforeLoad: ({ location }) => {
     const instead = insteadOf(location.pathname)
     if (instead !== undefined) throw redirect({ ...instead, replace: true })
-    if (client.computer === null || ownNow()?.letIn !== false) return
-    if (location.pathname !== THIS_COMPUTER) throw redirect({ to: THIS_COMPUTER })
+    if (isOwnHome() && location.pathname !== '/start' && !isAccessPage(location.pathname))
+      throw redirect({ to: '/start', replace: true })
+    if (client.computer !== null && ownNow()?.letIn === false) {
+      if (location.pathname !== THIS_COMPUTER) throw redirect({ to: THIS_COMPUTER })
+      return
+    }
+    if (location.pathname === '/' && beginsAtStart() && client.phone === null)
+      throw redirect({ to: '/start', replace: true })
   },
   loader: async ({ location }) => {
-    if (isAccessPage(location.pathname))
+    if (isAccessPage(location.pathname) || isOwnHome())
       return {
         theme: { ...DEFAULT_THEME, scheme: 'system' as const },
         site: UNBOUND_SITE,

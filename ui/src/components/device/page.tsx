@@ -13,11 +13,12 @@ import { PageHead } from '../page'
 import { Inside, WayUp } from '../place-head'
 import type { At } from '../shell/open'
 import { Bar } from '../skeleton'
+import { OwnHomeHere } from '../this-computer/home'
 import { JoinForm } from '../this-computer/join'
 import { LogTab } from '../this-computer/log'
 import { Said } from '../this-computer/said'
 import { type Here, useComputer } from '../this-computer/use-computer'
-import { linkWords, phoneWords } from '../this-computer/words'
+import { keepsHome, linkWords, phoneWords } from '../this-computer/words'
 import { Button } from '../ui/button'
 import { Dot } from '../viz'
 import { Nothing } from './kit'
@@ -215,16 +216,23 @@ function Computers({ here, name, os, server, claude, ...shown }: OwnProps & { he
   const { tab } = shown
   const at = { kind: 'device' as const, id: null, name, os, tab }
   const link = linkWords(c)
-  const letIn = c.device === null && !c.controller && tab === 'overview' && (
-    <section className="mb-10 max-w-[34rem] rounded-2xl bg-raised p-5" data-place="device/let in">
-      <h2 className="m-0 mb-1 text-detail">See your home here</h2>
-      <p className="m-0 mb-4 text-ui text-muted-foreground">
-        Until you sign in, this app shows only this computer. Sign in once, in the browser, and
-        Home, Apps and your other phones and computers open here too.
-      </p>
-      <JoinForm here={here} />
-    </section>
-  )
+  const letIn = keepsHome(c)
+    ? tab === 'overview' && <OwnHomeHere here={here} />
+    : c.device === null &&
+      !c.controller &&
+      tab === 'overview' && (
+        <section
+          className="mb-10 max-w-[34rem] rounded-2xl bg-raised p-5"
+          data-place="device/let in"
+        >
+          <h2 className="m-0 mb-1 text-detail">See your home here</h2>
+          <p className="m-0 mb-4 text-ui text-muted-foreground">
+            Until you sign in, this app shows only this computer. Sign in once, in the browser, and
+            Home, Apps and your other phones and computers open here too.
+          </p>
+          <JoinForm here={here} />
+        </section>
+      )
   if (d === null)
     return (
       <Frame

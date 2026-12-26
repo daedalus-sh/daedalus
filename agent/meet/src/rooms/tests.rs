@@ -13,7 +13,7 @@ fn rig() -> Rig {
     let home = Identity::generate();
     let homes = Arc::new(Homes::new(HashSet::from([home.public_key().to_bytes()])));
     Rig {
-        rooms: Rooms::new(NAME.into(), homes),
+        rooms: Rooms::new(NAME.into(), homes, false),
         home,
         now: Instant::now(),
     }
@@ -91,13 +91,41 @@ fn only_a_known_homes_pass_opens_a_room() {
         };
         assert_eq!(r.rooms.open(ask, at(1), r.now), Err(No::NotServed));
     }
-    let nobody = Rooms::new(NAME.into(), Arc::default());
+    let nobody = Rooms::new(NAME.into(), Arc::default(), false);
     let ask = Ask {
         seat: seat(1),
         pass: r.pass(&r.home),
         ..Ask::default()
     };
     assert_eq!(nobody.open(ask, at(1), r.now), Err(No::NotServed));
+}
+
+#[test]
+fn a_new_home_opens_rooms_where_anyone_may_and_never_the_last_ones() {
+    let mut r = rig();
+    r.rooms.for_all = true;
+    let others = |n: usize| {
+        let ask = Ask {
+            seat: seat(n),
+            pass: r.pass(&Identity::generate()),
+            ..Ask::default()
+        };
+        r.rooms
+            .open(ask, [10, 0, (n / 250) as u8, (n % 250) as u8].into(), r.now)
+    };
+    for n in 0..OF_OTHERS {
+        others(n).unwrap();
+    }
+    assert_eq!(others(OF_OTHERS), Err(No::Full));
+    r.open(9000, 9).unwrap();
+    // A pass for something else still opens nothing.
+    let line = Pass::sign(&Identity::generate(), NAME, For::Line("x".into()), 1).unwrap();
+    let ask = Ask {
+        seat: seat(1),
+        pass: Some(line),
+        ..Ask::default()
+    };
+    assert_eq!(r.rooms.open(ask, at(1), r.now), Err(No::NotServed));
 }
 
 #[test]

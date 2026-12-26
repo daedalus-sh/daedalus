@@ -4,10 +4,10 @@ import { copyText } from '../../../lib/copy-text'
 import { isRecord } from '../../../lib/is-record'
 import { type Joining, LEVEL_OPTIONS, type Level } from '../../../lib/phones'
 import { FIELD } from '../../access/frame'
+import { proven, useProof } from '../../access/proof'
 import { Until } from '../../ago'
 import { ASIDE, Band, CONTROL_H, ERROR_NOTE, FIELD_LABEL, NOTE_SHOWN } from '../../settings/shared'
 import { Button } from '../../ui/button'
-import { Input } from '../../ui/input'
 import { Picker } from '../../ui/picker'
 import { useAction } from '../../use-action'
 import { Qr } from './qr'
@@ -267,8 +267,7 @@ function Approve({
   phone: { key: string; name: string; digits: string }
   onChanged: () => Promise<void>
 }) {
-  const id = useId()
-  const [password, setPassword] = useState('')
+  const proof = useProof({ className: `${CONTROL_H} w-64` })
   const { run, busy, error, what } = useAction()
   const act = joining.level === 'act'
   return (
@@ -277,10 +276,13 @@ function Approve({
         className={BODY}
         onSubmit={(e) => {
           e.preventDefault()
-          run(() => post('phones/approve', { id: joining.id, key: phone.key, password }), {
-            invalidate: false,
-            onDone: onChanged,
-          })
+          run(
+            () =>
+              proven(proof, (password) =>
+                post('phones/approve', { id: joining.id, key: phone.key, password }),
+              ),
+            { invalidate: false, onDone: onChanged },
+          )
         }}
       >
         <p className={NOTE_SHOWN}>
@@ -295,21 +297,9 @@ function Approve({
           Approve only if the phone or computer in front of you shows these digits. If it shows
           others, or an error, someone else used the code: decline.
         </p>
-        <div className={FIELD}>
-          <label className={FIELD_LABEL} htmlFor={id}>
-            Your password
-          </label>
-          <Input
-            id={id}
-            type="password"
-            value={password}
-            autoComplete="current-password"
-            className={`${CONTROL_H} w-64`}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
+        {proof.field}
         <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" size="sm" disabled={busy || password === ''}>
+          <Button type="submit" size="sm" disabled={busy || !proof.ready}>
             {busy && what === null ? 'Approving' : 'The digits match, approve'}
           </Button>
           <Button

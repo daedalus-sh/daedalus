@@ -132,7 +132,10 @@ pub fn site(answers: &Answers, modules: &[&str]) -> Result<Files, String> {
         .collect();
     let written = [
         ("site.json", render::site(&document)),
-        ("apps.json", render::registry::render(&none)),
+        (
+            "apps.json",
+            render::registry::managed_document(BTreeMap::new()),
+        ),
         ("nodes.json", render::nodes::render(&none)),
         ("README.md", render::readme(&document)),
         ("modules.json", managed(json!({"modules": modules}))),

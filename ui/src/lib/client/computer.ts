@@ -70,6 +70,8 @@ export type Ask =
   /** Which file a tool is on this computer; none forgets the one picked. */
   | { do: 'pick_tool'; tool: string; file?: string }
   | { do: 'open_url'; url: string }
+  /** This computer keeps a home of its own from now on; its page, in the browser. */
+  | { do: 'start_home' | 'open_home' }
   /** The server's page that lets this app in, in the browser, which sends its link back. */
   | { do: 'let_in'; tunnel: boolean }
   /** Whether the home its code led to is theirs. */

@@ -23,6 +23,9 @@ fleet.modules.meeting = {
   Its key is in the control plane's log at every start ("meeting: this home's
   key"). A home that gets a new key says so itself, signed by the old one or by
   the recovery key, so the old one may stay here.
+- **New homes.** `roomsForAll = true` lets any home show a code here. A home made
+  a minute ago is on no list, and its first phone needs one. Such homes share
+  half of the rooms and never the relay.
 - **Who was away.** A pass runs a week. An ended one still opens the relay for a
   minute, for half a year, so a computer can ask its home for a new one.
 - **What it learns.** Network addresses, which home, when, how much. Never what

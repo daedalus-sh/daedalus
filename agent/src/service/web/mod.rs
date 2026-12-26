@@ -26,6 +26,7 @@ mod mcp;
 mod module_page;
 pub(super) mod nodes;
 mod operations;
+pub(super) mod own_home;
 mod parts;
 mod phone;
 pub(crate) mod placing;
@@ -106,11 +107,9 @@ struct Web {
     handlers: operations::Context,
     assets: PathBuf,
     metrics: daily::Inputs,
-    host: String,
+    names: access::Names,
     revision: String,
     csp: String,
-    /// The scheme and host the browser uses: every same-origin check.
-    origin: String,
     /// The browser sign-in (access.rs): the only one there is.
     access: Arc<access::Gate>,
 }
@@ -123,6 +122,7 @@ impl Server {
             return Ok(None);
         };
         let assets = PathBuf::from(env::var("DAEDALUS_WEB_ASSETS")?);
+        let assets = assets.canonicalize().unwrap_or(assets);
         ensure!(
             assets.join("index.html").is_file(),
             "missing controller build"
@@ -130,15 +130,17 @@ impl Server {
         let host = env::var("DAEDALUS_WEB_HOST")?;
         let csp = env::var("DAEDALUS_WEB_CSP")?;
         let scheme = access::scheme(&host, env::var("DAEDALUS_WEB_SCHEME").ok().as_deref())?;
-        let origin = format!("{scheme}://{host}");
+        let mut names = access::Names::new(scheme, &host);
+        if crate::controller::home::no_domain() {
+            names = names.and_local(daedalus_names::HOME);
+        }
         let web = Arc::new(Web {
-            access: access::Gate::configured(&origin)?,
-            origin,
+            access: access::Gate::configured(names.clone())?,
+            names,
             handlers: operations::Context::configured(),
             revision: assets.file_name().unwrap().to_string_lossy().into_owned(),
             assets,
             metrics: daily::Inputs::configured(),
-            host,
             csp,
         });
         let uid = crate::os::own_uid().ok_or_else(|| anyhow::anyhow!("missing uid"))?;
@@ -259,7 +261,7 @@ impl Web {
         let path = parts.uri.path();
         if parts.uri.authority().is_some()
             || headers.get_all(header::HOST).iter().count() != 1
-            || headers.get(header::HOST).and_then(|h| h.to_str().ok()) != Some(&self.host)
+            || !self.names.host(headers.get(header::HOST))
         {
             return Ok(refuse(StatusCode::MISDIRECTED_REQUEST));
         }
@@ -317,9 +319,7 @@ impl Web {
             Route::Operation(action) => {
                 // A page's request says where it came from; a device's is sent
                 // by no page.
-                let ours = headers.get_all(header::ORIGIN).iter().count() == 1
-                    && headers.get(header::ORIGIN).and_then(|h| h.to_str().ok())
-                        == Some(&self.origin)
+                let ours = self.names.origin(headers)
                     && headers
                         .get("sec-fetch-site")
                         .is_none_or(|v| v == "same-origin");

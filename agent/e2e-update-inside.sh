@@ -27,10 +27,11 @@ swap /w/new/agent/names/names.json 's/("release": )"[^"]*"/\1"0.6"/'
 say "Building $FROM and this tree"
 # One toolchain for both, installed before they would race for it.
 (cd /w/new/agent && rustup toolchain install --no-self-update >/dev/null 2>&1)
-build() { (cd "/w/$1/agent" && CARGO_TARGET_DIR="/t/$1" cargo build --quiet --locked --bin daedalus-agent); }
+build() { (cd "/w/$1/agent" && CARGO_TARGET_DIR="/t/$1" cargo build --quiet --locked --bin daedalus-agent "${@:2}"); }
 build old &
 old=$!
-build new
+# As it ships: able to keep a home.
+build new --features controller
 wait "$old"
 next="$(/t/new/debug/daedalus-agent version | cut -d' ' -f2)"
 [ "$next" != "$FROM" ] || { echo "this tree is still $FROM" >&2; exit 1; }

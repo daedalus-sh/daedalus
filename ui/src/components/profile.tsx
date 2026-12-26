@@ -12,6 +12,7 @@ import { mailAddressError } from '../lib/site-fields'
 import { resetProfilePictureFn, saveProfileFn, uploadProfilePictureFn } from '../server/profile'
 import { SignIn, useSession } from './access/frame'
 import { OwnPassword } from './access/own-password'
+import { Passkeys } from './access/passkeys'
 import { RecoveryRows } from './access/recovery'
 import { SessionNote } from './access/session-note'
 import { leaveField } from './focus-back'
@@ -59,16 +60,16 @@ export function ProfilePage({
 
       <Section title="How you sign in" place="settings#Sign-in">
         <div>
-          <SettingRow name="Passkeys" note="Pocket ID keeps them. They open every app at home.">
-            {account !== null && account.accountUrl !== '' && (
+          {account !== null && account.accountUrl !== '' && (
+            <SettingRow name="Pocket ID" note="Its passkeys open every app at home.">
               <Button asChild variant="outline">
                 <a href={account.accountUrl} target="_blank" rel="noreferrer">
                   Manage
                   <ArrowUpRightIcon />
                 </a>
               </Button>
-            )}
-          </SettingRow>
+            </SettingRow>
+          )}
           {!HAS_SESSION ? (
             <SettingRow
               name="Password and recovery key"
@@ -81,6 +82,7 @@ export function ProfilePage({
             </SettingRow>
           ) : me?.state === 'signed-in' ? (
             <>
+              <Passkeys username={me.username} />
               <OwnPassword />
               {me.role === 'owner' && <RecoveryRows />}
               <SettingRow name="This browser" note={<SessionNote me={me} />} />

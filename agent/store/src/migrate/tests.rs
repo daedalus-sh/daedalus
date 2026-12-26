@@ -146,6 +146,7 @@ fn who_was_let_in_stays_and_who_was_revoked_stays_out() -> Result<()> {
     let witness = d.witness();
     let mut s = Store::open(&file)?;
     assert_eq!(s.schema_version()?, 2);
+    s.people_upgrade()?;
     assert!(s
         .with_current_sessions(&witness, "another", |_| Ok(()))
         .is_err());
@@ -325,6 +326,7 @@ fn a_migrated_store_and_a_new_one_have_the_same_tables() -> Result<()> {
     let d = Dir::new("schema");
     let mut old = Store::open(&d.v1(""))?;
     old.devices_upgrade()?;
+    old.people_upgrade()?;
     let witness = d.0.join("witness");
     fs::DirBuilder::new().mode(0o700).create(&witness)?;
     let mut new = Store::open(&d.0.join("new"))?;

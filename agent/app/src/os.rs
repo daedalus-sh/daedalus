@@ -34,17 +34,26 @@ pub fn open_web(url: &str) {
     }
 }
 
+/// The home this computer keeps, at the page its own service named.
+pub fn open_home(url: &str) {
+    if tauri::Url::parse(url).is_ok_and(|u| is_local(&u)) {
+        open(url);
+    }
+}
+
 /// `http://photos.localhost`, its first page only.
 fn is_app(url: &str) -> bool {
-    let Ok(url) = tauri::Url::parse(url) else {
-        return false;
-    };
+    tauri::Url::parse(url)
+        .is_ok_and(|u| is_local(&u) && (u.path(), u.query(), u.fragment()) == ("/", None, None))
+}
+
+/// A page of this computer's own front.
+fn is_local(url: &tauri::Url) -> bool {
     let app = url.host_str().and_then(|h| h.strip_suffix(".localhost"));
     url.scheme() == "http"
         && app.is_some_and(|a| !a.contains('.') && a != "tauri")
         && url.username().is_empty()
         && url.password().is_none()
-        && (url.path(), url.query(), url.fragment()) == ("/", None, None)
 }
 
 /// Why the app could not run, where a program without a terminal is read.

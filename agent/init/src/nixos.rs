@@ -1,6 +1,7 @@
 //! What a NixOS machine needs beside `site/`: the flake that builds it, the
 //! owner's folders and who can open its secrets.
 use crate::{Answers, Files};
+use serde_json::{json, Value};
 
 /// Where the engine is published.
 pub const ENGINE: &str = concat!("github:", daedalus_names::repo!());
@@ -29,6 +30,19 @@ pub const SECRETS: [(&str, &[&str]); 3] = [
     ("registry/env.sops", &["REGISTRY_PROM_PASSWORD"]),
     ("traefik/env.sops", &["POCKET_OIDC_COOKIE_SECRET"]),
 ];
+
+/// The images of those modules, and of the apps a new home offers first: what
+/// `site/images.lock.json` begins with.
+fn images() -> Option<String> {
+    let first: Value = serde_json::from_str(include_str!("images.json")).ok()?;
+    let starters = include_str!("../../src/controller/home/starters.json");
+    let starters: Value = serde_json::from_str(starters).ok()?;
+    let mut images = first["images"].as_object()?.clone();
+    for app in starters["apps"].as_array()? {
+        images.insert(app["id"].as_str()?.into(), app["image"].clone());
+    }
+    String::from_utf8(crate::managed(json!({ "images": images }))?).ok()
+}
 
 /// What the machine itself settles.
 pub struct Machine {
@@ -69,6 +83,8 @@ pub fn files(answers: &Answers, machine: &Machine) -> Result<Files, String> {
         return Err("The network interface is not known.".into());
     }
     let mut files = crate::site(answers, &MODULES)?;
+    let images = images().ok_or("The list of images could not be written.")?;
+    files.insert("site/images.lock.json".into(), images);
     let mut add = |path: &str, text: String| files.insert(path.into(), text);
     let keys = |rule: &str| {
         format!(

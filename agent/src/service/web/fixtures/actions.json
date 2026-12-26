@@ -39,6 +39,8 @@
   "errors.summary": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"device":[],"level":"reads","who":"owner"},
   "health": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"device":[],"level":"reads","who":"owner"},
   "health.storage": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"device":[],"level":"reads","who":"owner"},
+  "home.add_app": {"browser":["owner"],"device":["owner, act"],"level":"changes","who":"owner"},
+  "home.own": {"browser":["owner","reader"],"device":["owner, look","owner, act"],"level":"reads","who":"owner"},
   "host.request_reboot": {"browser":["owner"],"device":["owner, act"],"level":"asks first","who":"owner"},
   "image.update": {"ai":[{"endpoint":"/mcp","tokens":["write"]}],"browser":["owner"],"device":["owner, act"],"level":"changes","who":"owner"},
   "images.freshness": {"ai":[{"endpoint":"/mcp","tokens":["read","write"]}],"device":[],"level":"reads","who":"owner"},

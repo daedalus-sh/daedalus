@@ -739,6 +739,32 @@ pub fn set_allow_at(path: &Path, list: &[String]) -> Result<()> {
         .with_context(|| format!("writing {}", path.display()))
 }
 
+/// This computer keeps its home from now on (controller/home.rs): every job of
+/// one, the others' links on `listen`, and apps on itself; every
+/// other line of the config.toml at `path` as it was.
+#[cfg(feature = "controller")]
+pub fn keep_home_at(path: &Path, listen: &str) -> Result<()> {
+    use crate::core::allow::Entry;
+    let text =
+        std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+    let mut doc: toml_edit::DocumentMut = text.parse().context("the file is not TOML")?;
+    let jobs = Job::ALL.iter().map(serde_json::to_value);
+    let jobs: Vec<_> = jobs.collect::<Result<_, _>>()?;
+    let jobs = jobs.iter().filter_map(|j| j.as_str());
+    doc["holds"] = toml_edit::value(jobs.collect::<toml_edit::Array>());
+    if !doc.contains_key("controller") {
+        doc["controller"] = toml_edit::table();
+    }
+    doc["controller"]["listen"] = toml_edit::value(listen);
+    // What a home is for. The rest its person switches on in the window.
+    let given = [Entry::State, Entry::Updates, Entry::Apps].map(|e| e.name().to_string());
+    let edited = with_allow(&doc.to_string(), &given)?;
+    toml::from_str::<Config>(&edited)
+        .with_context(|| format!("{} would not parse with a home", path.display()))?;
+    crate::util::write_atomic(path, edited.as_bytes(), crate::os::CONFIG_ACCESS)
+        .with_context(|| format!("writing {}", path.display()))
+}
+
 /// Set `settings_key` in the config.toml at `path` to `fingerprint`,
 /// every other line as it was: what a signed controller key rotation does
 /// where config.toml held the pin (node/link.rs). Refused, and nothing

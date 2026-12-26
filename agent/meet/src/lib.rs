@@ -51,6 +51,10 @@ pub struct Config {
     /// The homes it serves: their public keys, in hex. None, nobody. A home
     /// that got a new key says so itself (`homes`).
     pub homes: Vec<String>,
+    /// Any other home may meet its newcomers here too: a new one is on nobody's
+    /// list. The relay stays for the listed.
+    #[serde(default)]
+    pub rooms_for_all: bool,
     /// Behind a proxy that writes the caller's address in a header: its name.
     /// Without a proxy it must stay unset, or any caller writes its own.
     #[serde(default)]
@@ -132,7 +136,7 @@ pub async fn start(config: Config) -> Result<Running> {
     let server = Arc::new(Server {
         homes: homes.clone(),
         saying: Semaphore::new(SAYING),
-        rooms: Rooms::new(name.clone(), homes.clone()),
+        rooms: Rooms::new(name.clone(), homes.clone(), config.rooms_for_all),
         relay: relay::Relay::new(&config.url, name, homes, config.line_bytes_per_second)?,
         address_header: address_header.transpose()?,
         proof: config.proof.clone(),

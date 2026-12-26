@@ -4,9 +4,9 @@ import { post, session } from '../../../lib/browser-sign-in'
 import { isRecord } from '../../../lib/is-record'
 import { type Joining, LEVEL_OPTIONS, type Level } from '../../../lib/phones'
 import { FIELD } from '../../access/frame'
+import { proven, useProof } from '../../access/proof'
 import { ERROR_NOTE, FIELD_LABEL } from '../../settings/shared'
 import { Button } from '../../ui/button'
-import { Input } from '../../ui/input'
 import { Picker } from '../../ui/picker'
 import { useAction } from '../../use-action'
 
@@ -31,10 +31,10 @@ export function LetAppIn({
   /** The link did not open the app: the ordinary way, with a code. */
   onByHand: () => void
 }) {
-  const ids = { level: useId(), password: useId() }
+  const levelId = useId()
   const navigate = useNavigate()
   const [level, setLevel] = useState<Level>('act')
-  const [password, setPassword] = useState('')
+  const proof = useProof({ autoFocus: true })
   const [offer, setOffer] = useState<string | null>(null)
   const [step, setStep] = useState<Step>('ask')
   const [slow, setSlow] = useState(false)
@@ -43,10 +43,9 @@ export function LetAppIn({
   const mine = joining !== null && joining.id === offer ? joining : null
 
   const approve = (j: Joining, key: string) =>
-    run(() => post('phones/approve', { id: j.id, key, password }), {
+    run(() => proven(proof, (password) => post('phones/approve', { id: j.id, key, password })), {
       invalidate: false,
       onDone: () => {
-        setPassword('')
         setStep('in')
         return onChanged()
       },
@@ -158,34 +157,21 @@ export function LetAppIn({
         >
           <div className="flex flex-wrap gap-4">
             <div className={FIELD}>
-              <label className={FIELD_LABEL} htmlFor={ids.level}>
+              <label className={FIELD_LABEL} htmlFor={levelId}>
                 What it can do
               </label>
               <Picker
-                id={ids.level}
+                id={levelId}
                 value={level}
                 options={LEVEL_OPTIONS}
                 onChange={(v) => setLevel(v as Level)}
                 className="h-9 w-48"
               />
             </div>
-            <div className={FIELD}>
-              <label className={FIELD_LABEL} htmlFor={ids.password}>
-                Your password
-              </label>
-              <Input
-                id={ids.password}
-                type="password"
-                value={password}
-                autoComplete="current-password"
-                autoFocus
-                className="h-9 w-64"
-                onChange={(e) => setPassword(e.target.value)}
-              />
-            </div>
+            {proof.field}
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" disabled={busy || password === ''}>
+            <Button type="submit" disabled={busy || !proof.ready}>
               {busy ? 'Signing in' : 'Sign in'}
             </Button>
             <Button type="button" variant="ghost" disabled={busy} onClick={leave}>

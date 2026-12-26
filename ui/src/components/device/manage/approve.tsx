@@ -1,13 +1,12 @@
-import { useId, useState } from 'react'
+import { useState } from 'react'
 
 import type { NodeSummary } from '../../../host/controller/generated'
 import { post } from '../../../lib/browser-sign-in'
-import { FIELD } from '../../access/frame'
+import { proven, useProof } from '../../access/proof'
 import { escOut } from '../../esc'
 import { HAS_SESSION, InBrowser } from '../../in-browser'
-import { ERROR_NOTE, FIELD_LABEL, INSET, NOTE_SHOWN } from '../../settings/shared'
+import { ERROR_NOTE, INSET, NOTE_SHOWN } from '../../settings/shared'
 import { Button } from '../../ui/button'
-import { Input } from '../../ui/input'
 import { useAction } from '../../use-action'
 import { spaced } from './digits'
 
@@ -16,22 +15,16 @@ import { spaced } from './digits'
 // opened, never whatever waits under its name by the time it is sent.
 
 export function Approve({ p }: { p: NodeSummary }) {
-  const field = useId()
   const [key, setKey] = useState<string | null>(null)
-  const [password, setPassword] = useState('')
+  const proof = useProof({ autoFocus: true, className: 'max-w-xs' })
   const { run, busy, error, clear } = useAction()
   const close = () => {
     setKey(null)
-    setPassword('')
     clear()
   }
 
   if (!HAS_SESSION)
-    return (
-      <InBrowser path="/computers/manage">
-        Approving a computer takes your password, in a browser.
-      </InBrowser>
-    )
+    return <InBrowser path="/computers/manage">A computer is approved in a browser.</InBrowser>
   if (key === null) {
     return (
       <div className="flex flex-col gap-2">
@@ -57,32 +50,21 @@ export function Approve({ p }: { p: NodeSummary }) {
       onSubmit={(e) => {
         e.preventDefault()
         // The question stays, working, until the list is read again: then the computer is in it.
-        run(() => post('machine/approve', { id: p.id, publicKey: key, password }), {
-          onDone: () => setPassword(''),
-        })
+        run(() =>
+          proven(proof, (password) =>
+            post('machine/approve', { id: p.id, publicKey: key, password }),
+          ),
+        )
       }}
     >
       <p className={NOTE_SHOWN}>
         {p.pairing_code !== null
-          ? `Does ${p.hostname ?? 'the computer'} show ${spaced(p.pairing_code)} now? Then approve it with your Daedalus password.`
-          : 'Are both keys the ones it shows? Then approve it with your Daedalus password.'}
+          ? `Does ${p.hostname ?? 'the computer'} show ${spaced(p.pairing_code)} now? Then approve it.`
+          : 'Are both keys the ones it shows? Then approve it.'}
       </p>
-      <div className={FIELD}>
-        <label className={FIELD_LABEL} htmlFor={field}>
-          Your password
-        </label>
-        <Input
-          id={field}
-          type="password"
-          value={password}
-          autoComplete="current-password"
-          autoFocus
-          className="max-w-xs"
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </div>
+      {proof.field}
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" size="sm" disabled={busy || password === ''}>
+        <Button type="submit" size="sm" disabled={busy || !proof.ready}>
           {busy ? 'Approving' : 'Approve'}
         </Button>
         <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={close}>

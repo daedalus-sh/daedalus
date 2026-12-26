@@ -130,7 +130,7 @@ extension PageShell: WKScriptMessageHandlerWithReply {
         case .device:
             return try JSONSerialization.jsonObject(with: JSONEncoder().encode(await door.device()))
         case .openBox(let path):
-            guard let app = door.appURL, let url = PageDoor.boxURL(path, app: app) else {
+            guard let app = door.appURL, !PageDoor.overTheLink(app), let url = PageDoor.boxURL(path, app: app) else {
                 throw PageDoor.Refusal("Your home has no such page.")
             }
             open(url)

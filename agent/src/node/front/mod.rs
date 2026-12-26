@@ -84,6 +84,10 @@ const HEAD: Duration = Duration::from_secs(10);
 const VISITS: usize = 256;
 const EACH: usize = 64;
 const REFUSED: usize = 16;
+/// Where a phone joins, below the home's name (daedalus_core::joining).
+const JOIN: &str = "/api/device/pair/";
+/// What comes before a path in `App::at`, for one that answers on a socket.
+pub const SOCKET: &str = "unix:";
 /// The ports of apps on the home network.
 const NETWORK: std::ops::Range<u16> = 8501..8600;
 
@@ -137,6 +141,10 @@ pub struct FrontReport {
     pub apps: Vec<Opens>,
     /// Why addresses have a port in them, or none open at all.
     pub problem: Option<String>,
+    /// Where the pages of the home open, on the computer that keeps it itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub home: Option<String>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -177,6 +185,9 @@ pub struct Ways {
 #[derive(Default)]
 struct Now {
     here: Vec<App>,
+    /// The pages of the home this computer keeps. No app of its person's:
+    /// it is in no list, and never open on the home network.
+    home: Option<App>,
     kept: Kept,
     /// The port that is open on this computer, once one is.
     port: Option<u16>,
@@ -212,6 +223,9 @@ enum Came<'a> {
     /// From a phone of the home, whose key was proved: the other computers' apps, and
     /// the way to them.
     Phone(&'a [Elsewhere], Away<'a>),
+    /// From a phone on its way in, whose key was proved and whose owner said
+    /// yes: to the home's pages, for the join and nothing else.
+    Joining,
     /// To the port this app has on the home network.
     Network(IpAddr, String),
 }
@@ -251,7 +265,11 @@ impl Front {
         Self::new(Ways {
             caller: Box::new(crate::os::caller),
             allowed: Box::new(crate::os::operator_allowed),
-            app: Box::new(crate::os::containers::connect),
+            app: Box::new(|at| match at.strip_prefix(SOCKET) {
+                #[cfg(any(target_os = "macos", target_os = "linux"))]
+                Some(path) => std::os::unix::net::UnixStream::connect(path).map(Sock::Unix),
+                _ => crate::os::containers::connect(at),
+            }),
             away: Box::new(move |app| away::open(&link.line, app)),
             computer: crate::core::facts::hostname(),
         })
@@ -278,6 +296,26 @@ impl Front {
     /// The apps of this computer, as they are now.
     pub fn here(&self, apps: Vec<App>) {
         self.now.lock_ok().here = apps;
+    }
+
+    /// The home's pages are here, on this socket.
+    pub fn home(&self, id: &str, name: &str, socket: &std::path::Path) {
+        let at = format!("{SOCKET}{}", socket.display());
+        self.now.lock_ok().home = Some(App {
+            id: id.into(),
+            name: name.into(),
+            who: Who::Devices,
+            network: false,
+            at,
+            not: None,
+        });
+    }
+
+    /// What a visitor from elsewhere can open here, by ID and name.
+    pub fn offers(&self) -> Vec<(String, String)> {
+        let now = self.now.lock_ok();
+        let all = now.home.iter().chain(&now.here);
+        all.map(|a| (a.id.clone(), a.name.clone())).collect()
     }
 
     /// The other computers' apps, as the home says.
@@ -346,6 +384,7 @@ impl Front {
         FrontReport {
             apps,
             problem: now.problem.clone(),
+            home: (now.home.as_ref().zip(now.port)).map(|(h, port)| address(&h.id, port)),
         }
     }
 
@@ -359,13 +398,18 @@ impl Front {
         self.serve(sock, Came::Phone(there, away));
     }
 
+    /// The same before it is in.
+    pub fn joining(&self, sock: Sock) {
+        self.serve(sock, Came::Joining);
+    }
+
     /// One connection, to its end.
     fn serve(&self, sock: Sock, came: Came) {
         // A stranger's connections are counted apart: many of them keep
         // nobody else out. What refuses them is `decide`.
         let known = match &came {
             Came::Here { caller, .. } => peer_allowed(caller.as_ref(), &(self.ways.allowed)()),
-            Came::Line(_) | Came::Phone(..) | Came::Network(..) => true,
+            Came::Line(_) | Came::Phone(..) | Came::Joining | Came::Network(..) => true,
         };
         let slot = match known {
             true => Slot::take(&self.open, VISITS),
@@ -413,12 +457,19 @@ impl Front {
         let (found, network) = {
             let now = self.now.lock_ok();
             let own = |id: &str| {
-                let app = now.here.iter().find(|a| a.id == id);
+                let app = now.home.iter().chain(&now.here).find(|a| a.id == id);
                 app.map_or(Found::Nothing, |a| Found::Here(a.clone()))
             };
+            let home = now.home.iter().find(|h| h.id == label);
             let found = match came {
+                // What it asks for is looked at here, before any app is.
+                Came::Joining if !head.first[1].starts_with(JOIN) => Found::Nothing,
+                Came::Here { .. } | Came::Phone(..) | Came::Joining if home.is_some() => {
+                    home.map_or(Found::Nothing, |h| Found::Here(h.clone()))
+                }
                 Came::Here { .. } => names::find(&label, &now.here, &now.kept.there),
                 Came::Phone(there, _) => names::find(&label, &now.here, there),
+                Came::Joining => Found::Nothing,
                 Came::Line(app) | Came::Network(_, app) => own(app),
             };
             let on = match &found {
@@ -442,7 +493,7 @@ impl Front {
                     port: *port,
                 },
             ),
-            Came::Phone(..) => (
+            Came::Phone(..) | Came::Joining => (
                 From::Line,
                 Named::App {
                     label: &label,

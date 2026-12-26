@@ -23,7 +23,9 @@
 //! }
 //! ```
 //!
-//! `wireguard` is the wg-easy client config, the shared crate's
+//! `wireguard` is null for a home without a tunnel, whose `node` is reached at
+//! its own address on its network; there is then a node, always.
+//! It is the wg-easy client config, the shared crate's
 //! `WireguardConfig` (`preshared_key` optional), checked as an agent checks
 //! its own. `proxy_port` is the one TCP port at the box the proxy dials.
 //! `node` is null — or absent — before the device is paired: the tunnel and
@@ -46,7 +48,8 @@ use daedalus_core::util::valid_host_port;
 /// dropped (`WireguardConfig`, `NodeConfig`), and it is never printed.
 #[derive(Deserialize)]
 pub struct Config {
-    pub wireguard: WireguardConfig,
+    #[serde(default)]
+    pub wireguard: Option<WireguardConfig>,
     /// The one TCP port at the box the proxy dials; not 0.
     pub proxy_port: u16,
     #[serde(default)]
@@ -95,7 +98,8 @@ pub struct HelloConfig {
 
 /// A config that checked.
 pub struct Checked {
-    pub settings: Settings,
+    /// None: the home is reached where `node` says.
+    pub settings: Option<Settings>,
     pub proxy_port: u16,
     pub node: Option<CheckedNode>,
 }
@@ -133,14 +137,18 @@ impl Config {
     /// seed 32 bytes of hex, the pin a fingerprint, the controller's address
     /// the tunnel's own target, the hello within the link's bounds.
     pub fn checked(&self) -> Result<Checked, String> {
-        let settings = self.wireguard.checked()?;
+        let settings = self.wireguard.as_ref().map(|w| w.checked());
+        let settings = settings.transpose()?;
         if self.proxy_port == 0 {
             return Err("proxy_port is 0".into());
         }
         let node = match &self.node {
             None => None,
-            Some(n) => Some(n.checked(&settings)?),
+            Some(n) => Some(n.checked(settings.as_ref())?),
         };
+        if settings.is_none() && node.is_none() {
+            return Err("neither a tunnel nor a home to reach".into());
+        }
         Ok(Checked {
             settings,
             proxy_port: self.proxy_port,
@@ -159,7 +167,7 @@ pub fn identity_of(seed_hex: &str) -> Result<Identity, String> {
 }
 
 impl NodeConfig {
-    fn checked(&self, tunnel: &Settings) -> Result<CheckedNode, String> {
+    fn checked(&self, tunnel: Option<&Settings>) -> Result<CheckedNode, String> {
         let identity = identity_of(&self.seed)?;
         let pin =
             parse_fingerprint(&self.controller.pin).map_err(|e| format!("controller.pin: {e}"))?;
@@ -171,10 +179,10 @@ impl NodeConfig {
         // host says (net.rs); an address that names another machine is a
         // pairing gone wrong, said here rather than hidden there.
         let host = address.rsplit_once(':').map_or(address, |(h, _)| h);
-        if host.parse::<std::net::Ipv4Addr>() != Ok(tunnel.target) {
+        if let Some(t) = tunnel.filter(|t| host.parse() != Ok(t.target)) {
             return Err(format!(
                 "controller.address {address:?} is not the tunnel's ({})",
-                tunnel.target
+                t.target
             ));
         }
         let h = &self.hello;
@@ -244,7 +252,8 @@ pub(crate) mod tests {
     #[test]
     fn the_tunnel_alone_or_with_a_node() {
         let c = checked(&json("null")).unwrap();
-        assert_eq!(c.settings.target, std::net::Ipv4Addr::new(192, 168, 0, 2));
+        let target = c.settings.unwrap().target;
+        assert_eq!(target, std::net::Ipv4Addr::new(192, 168, 0, 2));
         assert_eq!(c.proxy_port, 443);
         assert!(c.node.is_none());
         // `node` absent is `node` null.
@@ -268,6 +277,12 @@ pub(crate) mod tests {
         assert_eq!(n.hello.facts.os_version, "27.0");
         assert_eq!(n.hello.capabilities, [Capability::TelemetryMinimal]);
         assert!(checked(&good("ipados")).is_ok());
+
+        // A home without a tunnel: the node, at an address of its own.
+        let bare = |node: &str| format!(r#"{{"proxy_port":80,"node":{node}}}"#);
+        let n = checked(&bare(&node(&seed, &ctl, "10.0.0.7:7788", "ios"))).unwrap();
+        assert!(n.settings.is_none() && n.node.unwrap().address == "10.0.0.7:7788");
+        assert!(checked(&bare("null")).is_err());
     }
 
     #[test]

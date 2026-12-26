@@ -234,6 +234,8 @@ struct Switch {
     why: Option<String>,
     containers: Vec<String>,
     web: Vec<Web>,
+    /// Where it opens instead, for one that has no hostname of its own.
+    opens: Option<String>,
 }
 impl Switch {
     fn j(&self) -> J {
@@ -275,6 +277,9 @@ impl Switch {
                     .collect(),
             ),
         ));
+        if let Some(opens) = &self.opens {
+            fields.push(("opens", jstr(opens)));
+        }
         jobj(fields)
     }
 }
@@ -347,6 +352,7 @@ fn switches(
                 why: ex.why.get(id).cloned(),
                 containers,
                 web,
+                opens: crate::service::web::own_home::server::opens(id),
             }
         })
         .collect()
@@ -630,6 +636,30 @@ mod tests {
         }
     }
 
+    /// A server's first apps: a pick waits until an Apply wrote it, and one
+    /// that carries somebody's other change is told apart.
+    #[test]
+    fn a_picked_app_waits_and_other_changes_are_seen() {
+        let ex = exports();
+        let ids = ["immich", "pihole"];
+        let look = |desired: Value, modules: Value, others: bool| {
+            let moved = (modules, json!({}));
+            let all = switches(&ex, &json!({ "modules": desired }), &moved, "example.test");
+            stand(all, &moved.0, others, &ids)
+        };
+        let set = |ids: &[&str]| ids.iter().map(|i| i.to_string()).collect::<BTreeSet<_>>();
+        let on = |on: &str| json!({"enabled": {on: true}, "web": {}});
+        let picked = look(on("immich"), json!({}), false);
+        assert!(picked.waiting.contains("immich") && !picked.others);
+        let wrote = json!({"modules": {"immich": {"enabled": true}}});
+        let written = look(json!({"enabled": {}, "web": {}}), wrote, false);
+        assert!(!written.waiting.contains("immich") && written.wanted.contains("immich"));
+        assert_eq!(written.runs, set(&ids));
+        let other = json!({"enabled": {"immich": true, "traefik": false}, "web": {}});
+        assert!(look(other, json!({}), false).others);
+        assert!(look(on("immich"), json!({}), true).others);
+    }
+
     #[test]
     fn the_switches_read_as_the_app_answers_them() {
         let ex = exports();
@@ -686,4 +716,51 @@ mod tests {
         );
         assert_eq!(js_trim("\u{feff} Pics \n"), "Pics");
     }
+}
+
+/// Some modules, as the first page of a server without a domain needs them.
+#[derive(Default)]
+pub(in crate::service::web) struct FirstApps {
+    /// On in what runs.
+    pub runs: BTreeSet<String>,
+    /// Switched on, whether that is applied or not.
+    pub wanted: BTreeSet<String>,
+    /// Of those, the ones no Apply has written yet.
+    pub waiting: BTreeSet<String>,
+    /// Whether an Apply would carry anything else.
+    pub others: bool,
+}
+pub(in crate::service::web) async fn first_apps(
+    ctx: &Context,
+    ids: &[&str],
+) -> Result<FirstApps, OpError> {
+    let r = read(ctx).await?;
+    // The switches are looked at one by one below: a pick is one of them.
+    let others = r.edit.changes.iter().any(|f| *f != "modules.enabled");
+    Ok(stand(r.all(), &r.moved.0, others, ids))
+}
+fn stand(all: Vec<Switch>, modules: &Value, others: bool, ids: &[&str]) -> FirstApps {
+    let written = |id: &str| modules["modules"][id]["enabled"] == true;
+    let mut found = FirstApps {
+        others,
+        ..FirstApps::default()
+    };
+    for m in all {
+        if !ids.contains(&m.id.as_str()) {
+            // One that no Apply wrote yet stands as it runs.
+            let stands = modules["modules"][&m.id]["enabled"].as_bool();
+            found.others |= m.switched && m.desired != stands.unwrap_or(m.running);
+            continue;
+        }
+        if m.running {
+            found.runs.insert(m.id.clone());
+        }
+        if m.desired && !written(&m.id) {
+            found.waiting.insert(m.id.clone());
+        }
+        if m.desired || written(&m.id) {
+            found.wanted.insert(m.id);
+        }
+    }
+    found
 }

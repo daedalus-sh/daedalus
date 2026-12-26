@@ -4,6 +4,7 @@ import type { Trouble } from './types.ts'
 export const TROUBLE: Record<Trouble, string> = {
   offline: 'You are offline.',
   tunnel: 'Your home cannot be reached from here.',
+  wifi: 'Your home answers on its own Wi-Fi alone.',
   server: 'Your home does not answer.',
   removed: 'This phone or computer was removed from your home.',
 }

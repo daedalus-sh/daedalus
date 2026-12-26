@@ -39,7 +39,7 @@ async fn meets() -> Result<Option<Meets>> {
         keys,
         name: "The House".into(),
         origin: ORIGIN.into(),
-        at: "box.example.org:7788".into(),
+        at: Box::new(|| vec!["box.example.org:7788".into()]),
         number: f._dir.0.join("number"),
     };
     let registry = Registry::new(Arc::new(Events::default()), Limits::default())

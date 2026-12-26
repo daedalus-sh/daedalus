@@ -14,6 +14,7 @@ mod staging;
 #[cfg(any(test, feature = "testing"))]
 pub use staging::Snapshot;
 
+#[cfg(any(test, feature = "testing"))]
 fn digest(s: &str) -> bool {
     s.len() == 64 && s.bytes().all(|b| matches!(b,b'0'..=b'9'|b'a'..=b'f'))
 }

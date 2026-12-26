@@ -7,6 +7,7 @@ pub mod allow;
 pub mod config;
 pub mod dashboard;
 pub mod facts;
+pub mod home;
 pub mod logging;
 pub mod logring;
 pub mod paths;

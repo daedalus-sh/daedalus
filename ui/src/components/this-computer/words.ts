@@ -31,6 +31,11 @@ export function linkWords(c: ThisComputer): Said {
       sub: c.error ?? 'It may be starting, updating or stopped.',
     }
   if (c.controller) return { tone: 'ok', title: 'This computer is your home', sub: '' }
+  const { home } = c.dashboard
+  if (home?.on === true)
+    return home.problem === null
+      ? { tone: 'ok', title: 'Your home is here', sub: '' }
+      : { tone: 'bad', title: 'Your home does not run', sub: home.problem }
   const l = c.dashboard.status.controller
   if (l === null || l.state === 'unpaired')
     return { tone: 'muted', title: 'Not joined', sub: 'This computer belongs to no home yet.' }
@@ -73,15 +78,24 @@ function joined(l: LinkStatus): Said {
   }
 }
 
-/** Whether this computer has a server to belong to, as far as it can tell. */
+/** Whether this computer belongs to a home, another's or its own, as far as it can tell. */
 export const isJoined = (c: ThisComputer): boolean => {
   const l = c.dashboard?.status.controller
-  return c.controller || (l != null && l.state !== null && l.state !== 'unpaired')
+  return c.controller || keepsHome(c) || (l != null && l.state !== null && l.state !== 'unpaired')
 }
+
+/** It keeps a home of its own, and somebody owns that. */
+export const keepsHome = (c: ThisComputer): boolean =>
+  c.dashboard?.home?.on === true && c.dashboard.home.owned
 
 /** Its app can ask for the server's pages in the browser: nothing to copy. */
 export const canSignIn = (c: ThisComputer): boolean =>
-  isJoined(c) && !c.controller && c.device === null && c.platform === 'macos' && c.boxUrl !== null
+  isJoined(c) &&
+  !keepsHome(c) &&
+  !c.controller &&
+  c.device === null &&
+  c.platform === 'macos' &&
+  c.boxUrl !== null
 
 /** WireGuard gives a session up after this long without a handshake. */
 const STALE_SECS = 180

@@ -1,51 +1,13 @@
 import { ArrowUpRightIcon } from 'lucide-react'
 import { useId, useState } from 'react'
-import { client } from '../../lib/client'
-import type { Computer } from '../../lib/client/computer'
 import { ERROR_NOTE } from '../settings/shared'
 import { INPUT_MONO } from '../tokens'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
 import { Switch } from '../ui/switch'
-import { OwnTheme } from './frame'
 import { Meet } from './meet'
-import { Said } from './said'
-import { type Here, useComputer } from './use-computer'
+import type { Here } from './use-computer'
 import { canSignIn, isJoined, linkWords } from './words'
-
-/** A computer that belongs to no server: joining is all there is to do on it. */
-export function Join() {
-  return client.computer === null ? null : <JoinPage computer={client.computer} />
-}
-
-function JoinPage({ computer }: { computer: Computer }) {
-  const { here, said } = useComputer(computer)
-  const meeting = here !== null && here.c.meet !== null && here.c.meet.stage !== 'ended'
-  return (
-    <main
-      className="grid min-h-dvh place-items-center bg-background px-6 py-10 text-foreground"
-      data-place="device/join"
-    >
-      <OwnTheme scheme={here?.c.prefs.theme ?? 'system'} />
-      {here !== null && (
-        <div className="grid w-full max-w-[30rem] gap-6">
-          <img src="/icon.svg" alt="" className="size-14" />
-          {!meeting && (
-            <div>
-              <h1 className="m-0 text-sub">Join your home</h1>
-              <p className="m-0 mt-2 text-body text-muted-foreground">
-                Where your home is open, go to Computers › Add and manage, and enter here the code
-                it shows.
-              </p>
-            </div>
-          )}
-          <JoinForm here={here} />
-        </div>
-      )}
-      <Said said={said} />
-    </main>
-  )
-}
 
 /**
  * One field for both texts the server gives: the line that joins this computer, and the link that

@@ -108,12 +108,17 @@ impl Gate {
         };
         let id = field(&form, "id");
         match path {
+            "phones/add" if !self.names.found() => Ok(fail(
+                StatusCode::CONFLICT,
+                "code",
+                "Scan your home's code with the phone.",
+            )),
             "phones/add" => {
                 let Some(level) = level else {
                     return Ok(choose());
                 };
                 let user = field(&form, "username");
-                let origin = self.origin.clone();
+                let origin = self.names.of(&parts.headers);
                 blocking(move || {
                     let Ok(everyone) = people.list(&asker.me, now())? else {
                         return Ok(refused(&Refusal::Forbidden));

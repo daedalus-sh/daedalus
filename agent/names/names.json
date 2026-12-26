@@ -1,6 +1,8 @@
 {
   "release": "0.5.3",
+  "product": "Daedalus",
   "app": "Daedalus Agent",
+  "home": "daedalus",
   "service": "daedalus-agent",
   "tray": "daedalus-agent-tray",
   "controller": "daedalus-controller",

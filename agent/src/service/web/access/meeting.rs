@@ -116,7 +116,8 @@ impl Gate {
                     if let Some(res) = self.password_again(&people, &asker.me, password).await? {
                         return Ok(res);
                     }
-                    match self.yes(&registry, &meetings, &asker, &form) {
+                    let origin = self.names.for_phones(&parts.headers);
+                    match self.yes(&registry, &meetings, &asker, &form, origin) {
                         Ok(yes) => Some(yes),
                         Err(res) => return Ok(res),
                     }
@@ -147,6 +148,7 @@ impl Gate {
         meetings: &Meetings,
         asker: &Asker,
         form: &HashMap<String, String>,
+        origin: String,
     ) -> Result<Yes, Response<Body>> {
         let (session, user) = (*asker.session, asker.me.person.username.clone());
         let phone = meetings
@@ -188,13 +190,15 @@ impl Gate {
             role: asker.me.person.role,
             level,
         };
-        let (origin, first) = (self.origin.clone(), enrollment.clone());
+        let (origin, first) = (origin, enrollment.clone());
+        let (theirs, over) = (registry.clone(), registry.clone());
         let ticket = Arc::new(Mutex::new(None));
         let made = ticket.clone();
         Ok(Yes {
             before: Box::new(move |card, secret| {
                 let id = first.expect_met(&origin, session, whom, card.key.0, secret)?;
                 *made.lock().unwrap() = Some(id);
+                theirs.expect_phone(card.key.0, true);
                 Ok(())
             }),
             after: Box::new(move |card, heard| {
@@ -202,6 +206,7 @@ impl Gate {
                     tracing::warn!(name = %card.name, person = %user, "a phone joined by a code");
                 } else if let Some(id) = ticket.lock().unwrap().take() {
                     enrollment.decline(&session, &id);
+                    over.expect_phone(card.key.0, false);
                 }
                 Ok(())
             }),

@@ -575,11 +575,17 @@ impl Machine for Podman {
                 Some(file)
             }
         };
+        let pulls = args.first().is_some_and(|a| a == "pull");
         let mut command = vec![podman.display().to_string(), "--log-level=error".into()];
         command.extend(args);
         let ran = self.in_a_unit(&format!("daedalus-podman-{id}"), &command, limit);
         if let Some(file) = handed {
             let _ = std::fs::remove_file(file);
+        }
+        if pulls && ran.is_ok() {
+            // Podman takes an image for whole that a power cut left with empty files.
+            // SAFETY: it takes nothing and cannot fail.
+            unsafe { libc::sync() };
         }
         ran
     }

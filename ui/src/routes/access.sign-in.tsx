@@ -13,6 +13,7 @@ import { TextField } from '../components/settings/parts'
 import { Button } from '../components/ui/button'
 import { useAction } from '../components/use-action'
 import { homeOf, post } from '../lib/browser-sign-in'
+import { askPasskey, TAKES_PASSKEYS } from '../lib/passkey'
 
 // Signing in: a user name and a password the controller checks itself, with no identity provider in
 // the way. Leaving is a full page load, since these pages have no router of the app's behind them.
@@ -38,7 +39,8 @@ function SignInPage() {
         <Off reason={me.reason} />
       ) : (
         <>
-          <SignInForm />
+          {TAKES_PASSKEYS && me.passkeys && <WithPasskey />}
+          <SignInForm second={TAKES_PASSKEYS && me.passkeys} />
           <GateLinks>
             <a href="/access/recover">I lost my password or every phone and computer</a>
           </GateLinks>
@@ -48,7 +50,33 @@ function SignInPage() {
   )
 }
 
-function SignInForm() {
+function WithPasskey() {
+  const { run, busy, error } = useAction()
+  return (
+    <>
+      <Button
+        size="lg"
+        className="w-full"
+        disabled={busy}
+        onClick={() =>
+          run(
+            async () => {
+              const passkey = await askPasskey()
+              return typeof passkey === 'string' ? post('sign-in', { passkey }) : passkey
+            },
+            { invalidate: false, onDone: (v) => window.location.assign(homeOf(v)) },
+          )
+        }
+      >
+        {busy ? 'Signing in' : 'Use a passkey'}
+      </Button>
+      <GateError>{error}</GateError>
+      <p className="m-0 mt-2 text-note text-muted-foreground">or with a password</p>
+    </>
+  )
+}
+
+function SignInForm({ second }: { second: boolean }) {
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const { run, busy, error } = useAction()
@@ -84,6 +112,7 @@ function SignInForm() {
       <Button
         type="submit"
         size="lg"
+        variant={second ? 'outline' : 'default'}
         className="mt-2 w-full"
         disabled={busy || username === '' || password === ''}
       >

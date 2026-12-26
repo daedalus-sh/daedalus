@@ -71,12 +71,18 @@ pub(super) fn refused(r: &RecoveryRefusal) -> Response<Body> {
 }
 
 impl Gate {
-    fn recovered(&self, token: &Token, me: &Principal, next: &str) -> Result<Response<Body>> {
+    fn recovered(
+        &self,
+        headers: &HeaderMap,
+        token: &Token,
+        me: &Principal,
+        next: &str,
+    ) -> Result<Response<Body>> {
         let mut answer = session(Some(me), true);
         answer["recoveryKey"] = next.into();
         let mut res = reply(StatusCode::OK, &answer);
         res.headers_mut()
-            .insert(header::SET_COOKIE, self.cookie(Some(token))?);
+            .insert(header::SET_COOKIE, self.cookie(headers, Some(token))?);
         Ok(res)
     }
 
@@ -172,7 +178,7 @@ impl Gate {
                             by = if by_key { "recovery key" } else { "console code" },
                             "owner recovered: every earlier session of theirs ended"
                         );
-                        self.recovered(&token, &principal, &next_key)
+                        self.recovered(&parts.headers, &token, &principal, &next_key)
                     }
                     Err(r) => Ok(refused(&r)),
                 }
@@ -239,10 +245,11 @@ impl Gate {
                             return Ok(unavailable());
                         };
                         self.guess(&user, wrong_password, move || {
-                            let key = match people.own_recovery_key(&me, &password, &typed)? {
-                                Ok(key) => key,
-                                Err(r) => return Ok(Err(r)),
-                            };
+                            let key =
+                                match people.own_recovery_key(&me, &password, &typed, now())? {
+                                    Ok(key) => key,
+                                    Err(r) => return Ok(Err(r)),
+                                };
                             b.name(&people, &me, &key)?;
                             Ok(Ok(json!({ "ok": true })))
                         })
@@ -256,7 +263,7 @@ impl Gate {
                             return Ok(refused(&RecoveryRefusal::Forbidden));
                         }
                         self.guess(&user, wrong_password, move || {
-                            if !people.verify_own_password(&me, &password)? {
+                            if !people.verify_own_password(&me, &password, now())? {
                                 return Ok(Err(RecoveryRefusal::Password));
                             }
                             Ok(b.hold(&me, &typed)?.map(|()| json!({ "ok": true })))

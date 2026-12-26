@@ -55,7 +55,8 @@ nonisolated struct CoreStatus: Decodable, Hashable, Sendable {
 
 /// What the core needs to run: the tunnel, the one port its proxy dials, and (once paired) the node.
 nonisolated struct CoreConfig: Encodable, Sendable {
-    var wireguard: WireguardConfig
+    /// Nil for a home without a tunnel: the core goes to it on its own network.
+    var wireguard: WireguardConfig?
     var proxyPort: Int
     var node: Node?
 
@@ -172,12 +173,14 @@ nonisolated struct JoinStep: Decodable, Sendable {
         var pin: String
         var token: String
         var address: String
-        var wireguard: WireguardConfig
+        var wireguard: WireguardConfig?
         var identity: NodeIdentity
     }
 
     var handle: String?
     var app: String?
+    /// What the home is called, when its address does not say.
+    var home: String?
     var send: Send?
     /// Six digits for the owner to compare, once the box has this device's key.
     var digits: String?

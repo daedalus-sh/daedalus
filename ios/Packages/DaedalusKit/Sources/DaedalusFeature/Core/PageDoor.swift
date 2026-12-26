@@ -200,12 +200,18 @@ nonisolated enum PageDoor {
         }
     }
 
+    /// A home without a domain: its pages have the name `daedalus.localhost`, which leads to them through
+    /// the core's proxy alone, over the link and by the home's key.
+    static func overTheLink(_ app: URL) -> Bool {
+        app.scheme == "http" && app.port == nil && app.host()?.hasSuffix(".\(host)") == true
+    }
+
     /// A path of the box, as an address at the box and nowhere else.
     static func boxURL(_ path: String, app: URL) -> URL? {
-        guard app.scheme == "https", let home = app.host(), path.hasPrefix("/"), !path.hasPrefix("//"),
+        guard app.scheme == "https" || overTheLink(app), let home = app.host(), path.hasPrefix("/"), !path.hasPrefix("//"),
               path.unicodeScalars.allSatisfy({ $0.value > 0x20 && $0.value != 0x7F && $0 != "\\" }),
               let url = URL(string: path, relativeTo: app)?.absoluteURL,
-              url.scheme == "https", url.host() == home, url.port == app.port, url.user() == nil
+              url.scheme == app.scheme, url.host() == home, url.port == app.port, url.user() == nil
         else { return nil }
         return url
     }
@@ -273,7 +279,8 @@ nonisolated enum PageDoor {
     }
 
     private static func box(_ path: String, app: URL?) -> Way {
-        app.flatMap { boxURL(path, app: $0) }.map(Way.out) ?? .nowhere
+        // Safari does not find a home that is reached over the link.
+        app.flatMap { overTheLink($0) ? nil : boxURL(path, app: $0) }.map(Way.out) ?? .nowhere
     }
 
     /// The app's own origin, whole.

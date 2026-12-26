@@ -101,6 +101,8 @@ pub struct Shared {
     pub containers: Arc<crate::node::containers::ContainersHub>,
     /// Who opens an app here, and the way to it (node/front/).
     pub front: Arc<crate::node::front::Front>,
+    /// The home this computer keeps itself (core/home.rs).
+    pub home: Arc<crate::core::home::HomeHub>,
     /// The newest picture of an integration's window, for the link (integrations/screen/).
     pub screen: Arc<crate::integrations::screen::ScreenHub>,
     /// Each integration's messages waiting for the link (integrations/).
@@ -137,6 +139,7 @@ impl Shared {
             providers: Arc::default(),
             runners: Arc::default(),
             containers: Arc::default(),
+            home: Arc::default(),
             screen: Arc::default(),
             integrations: Arc::default(),
             link,

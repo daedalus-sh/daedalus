@@ -8,9 +8,9 @@ fn fixture() -> Arc<Web> {
         metrics: daily::Inputs::default(),
         revision: "one".into(),
         assets: "/unused".into(),
-        host: "controller.invalid".into(),
+        names: origin.into(),
         csp: "default-src 'self'".into(),
-        origin: origin.into(),
+
         access: Arc::new(access::Gate::new(None, origin)),
     })
 }

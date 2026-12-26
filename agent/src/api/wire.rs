@@ -1532,7 +1532,7 @@ pub(crate) mod tests {
                 r#"{"api":1,"version":"0.13.0","holds":["settings","sign-in","database","door","builds"],"hostname":"box","#,
                 r#""os":{"os":"linux","name":"NixOS","version":"25.11","arch":"x86_64","cpu":"AMD Ryzen 7","memory_bytes":64},"#,
                 r#""uptime_secs":5,"os_uptime_secs":100,"booted_at":"2026-09-27T10:00:00Z","#,
-                r#""role":{"settings":true,"link":false,"self_update":false,"keep_awake":false,"#,
+                r#""role":{"settings":true,"link":false,"works":false,"self_update":false,"keep_awake":false,"#,
                 r#""installer":false,"session":true,"session_in_service":true,"#,
                 r#""tray":false,"metrics_page":true,"node_listener":true},"#,
                 r#""telemetry":"minimal","capabilities":["claude.remote_control","telemetry.minimal","nodes"],"#,

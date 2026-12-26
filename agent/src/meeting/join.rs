@@ -106,15 +106,22 @@ pub fn is_code(text: &str) -> bool {
 /// The home's note (`home/1`) says where its computers call it.
 fn home(met: &Met) -> Result<Home> {
     let reach = met.address.as_ref().map(|a| &a.reach);
-    let at = reach
+    let all = reach
         .filter(|r| r.kind == "home/1")
-        .and_then(|r| r.direct.first())
+        .map_or(&[][..], |r| &r.direct);
+    // A home on two networks is called where it answers; nowhere: its first.
+    let answers = match all.len() {
+        2.. => crate::net::answering(all).into_iter().next(),
+        _ => None,
+    };
+    let at = answers
+        .or_else(|| all.first().cloned())
         .filter(|at| valid_host_port(at))
         .context("that is not a home, or it needs an update")?;
     Ok(Home {
         name: met.card.name.clone(),
         key: format_fingerprint(&digest(&met.card.key.0)),
-        at: at.clone(),
+        at,
     })
 }
 

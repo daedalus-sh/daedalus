@@ -74,7 +74,7 @@ fn owner_named(tx: &Transaction, username: &str) -> Result<Option<Person>> {
 }
 
 /// The rest of a recovery, in the caller's transaction: the new password,
-/// every open session ended, the new key, the new session.
+/// every passkey and open session ended, the new key, the new session.
 fn restore(
     tx: &Transaction,
     person: &Person,
@@ -88,6 +88,7 @@ fn restore(
         "UPDATE people SET password=? WHERE id=?",
         params![password, person.id],
     )?;
+    passkeys::end_of(tx, person.id)?;
     tx.execute(
         "UPDATE sessions SET revoked_at=?, revoked_reason='recovered'
          WHERE person=? AND revoked_at IS NULL",

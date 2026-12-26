@@ -30,6 +30,10 @@
 //! (`Light::visit`), and that front reads the request, knows the app by its
 //! name and answers.
 //!
+//! **A home without a domain** has no tunnel and no HTTPS of its own. Its link
+//! answers at its address on the home network, and everything goes over it: its
+//! pages are one more app of its front, so both proxies lead there.
+//!
 //! **One copy of the protocol.** The key, the tunnel, the link's TLS, wire
 //! and a light node's conversation are the shared crate's (agent/core),
 //! which the agent builds from too; this crate is the config (config.rs),
@@ -46,13 +50,14 @@ pub mod ffi;
 pub mod proxy;
 
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::Value;
 
 use daedalus_core::link::client::Light;
 use daedalus_core::link::wire::ControllerId;
-use daedalus_core::link::TunnelStatus;
+use daedalus_core::link::{LinkState, TunnelStatus};
 use daedalus_core::net::Dialer;
 use daedalus_core::tunnel::Tunnel;
 use daedalus_core::util::Shutdown;
@@ -61,12 +66,13 @@ use config::Checked;
 use proxy::Proxy;
 
 /// How long a stopping link has to say goodbye (`Node::stop`).
-const GOODBYE: std::time::Duration = std::time::Duration::from_millis(1500);
+const GOODBYE: Duration = Duration::from_millis(1500);
 
 /// Everything one `daedalus_start` runs: the tunnel, the proxy, and — once
 /// the device is paired — the link. Dropping it stops all three.
 pub struct Node {
-    tunnel: Arc<Tunnel>,
+    /// None: straight to the home, on its network.
+    tunnel: Option<Arc<Tunnel>>,
     proxy: Proxy,
     link: Option<Link>,
     /// The way to the home's apps, once paired.
@@ -104,9 +110,18 @@ const APPS_PORT: u16 = 80;
 /// To the home's front, whichever app is asked for.
 struct Apps(Arc<Light>);
 impl proxy::Dial for Apps {
-    fn dial(&self, _: u16, _: std::time::Duration) -> Result<Box<dyn proxy::Remote>, String> {
-        let visit = self.0.visit()?;
-        Ok(Box::new(visit))
+    fn dial(&self, _: u16, within: Duration) -> Result<Box<dyn proxy::Remote>, String> {
+        let until = Instant::now() + within;
+        loop {
+            // The page asks as soon as the app is there, the link a moment later.
+            let connecting = self.0.status().state == Some(LinkState::Connecting);
+            match self.0.visit() {
+                Err(_) if connecting && Instant::now() < until => {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                came => return Ok(Box::new(came?)),
+            }
+        }
     }
 }
 
@@ -185,14 +200,22 @@ impl Node {
     /// proxy on a loopback port of the system's choosing, and the link's
     /// thread when the config names a node.
     pub fn start(config: Checked) -> Result<Self, String> {
-        let tunnel = Tunnel::start(config.settings)
+        let tunnel = config
+            .settings
+            .map(Tunnel::start)
+            .transpose()
             .map_err(|e| format!("the tunnel could not start: {e}"))?;
-        let proxy = Proxy::start(tunnel.clone(), config.proxy_port)
-            .map_err(|e| format!("the proxy could not listen on the loopback: {e}"))?;
-        let link = config
-            .node
-            .map(|node| Link::start(node, Dialer::Tunnel(Arc::clone(&tunnel))))
-            .transpose()?;
+        let dialer = tunnel.clone().map_or(Dialer::Direct, Dialer::Tunnel);
+        let link = config.node.map(|node| Link::start(node, dialer));
+        let link = link.transpose()?;
+        let proxy = match (&tunnel, &link) {
+            (Some(tunnel), _) => Proxy::start(tunnel.clone(), config.proxy_port),
+            (None, Some(link)) => {
+                Proxy::start(Arc::new(Apps(Arc::clone(&link.light))), config.proxy_port)
+            }
+            (None, None) => return Err("neither a tunnel nor a home to reach".into()),
+        }
+        .map_err(|e| format!("the proxy could not listen on the loopback: {e}"))?;
         let apps = link
             .as_ref()
             .map(|link| Proxy::start(Arc::new(Apps(Arc::clone(&link.light))), APPS_PORT))
@@ -237,7 +260,7 @@ impl Node {
         let link = self.link.as_ref().map_or_else(LinkView::off, Link::view);
         Status {
             running: self.proxy.running() && self.apps.as_ref().is_none_or(Proxy::running),
-            tunnel: Some(self.tunnel.status()),
+            tunnel: self.tunnel.as_ref().map(|t| t.status()),
             link,
             connections: self.proxy.connections(),
         }
@@ -251,14 +274,14 @@ impl Node {
     pub fn stop(&mut self) {
         if let Some(l) = &self.link {
             l.stop.stop();
-            let until = std::time::Instant::now() + GOODBYE;
-            while l.thread.as_ref().is_some_and(|t| !t.is_finished())
-                && std::time::Instant::now() < until
-            {
-                std::thread::sleep(std::time::Duration::from_millis(10));
+            let until = Instant::now() + GOODBYE;
+            while l.thread.as_ref().is_some_and(|t| !t.is_finished()) && Instant::now() < until {
+                std::thread::sleep(Duration::from_millis(10));
             }
         }
-        self.tunnel.stop();
+        if let Some(tunnel) = &self.tunnel {
+            tunnel.stop();
+        }
         if let Some(t) = self.link.as_mut().and_then(|l| l.thread.take()) {
             let _ = t.join();
         }

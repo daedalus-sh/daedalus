@@ -2,37 +2,48 @@ import { Link } from '@tanstack/react-router'
 import { AppWindow } from 'lucide-react'
 import { useState } from 'react'
 import type { AppListData } from '../../lib/apps/replies'
+import { client } from '../../lib/client'
 import { cn } from '../../lib/cn'
 import { ownerTo } from '../../lib/home'
 import { FEW, type Tile, tilesOf } from '../../lib/home-tiles'
 import type { ModuleSwitch } from '../../lib/module-switch'
+import { hasStart } from '../../lib/operation'
 import { OutIcon } from '../out-icon'
+import { opensAt } from '../own-home/words'
 import { useModules } from '../tab-status'
 import { TILE } from '../tokens'
 import { Dot, Section } from '../viz'
 import { useVerdict } from './reads'
-import { Face } from './rows'
+import { AllLink, Face } from './rows'
 
 export function YourApps({ list, switches }: { list: AppListData; switches: ModuleSwitch[] }) {
   const modules = useModules()
   const { value: verdict } = useVerdict()
   const [all, setAll] = useState(false)
-  const tiles = tilesOf(list.apps, switches, verdict, modules)
+  const tiles = tilesOf(list.apps, switches, verdict, modules, (address) =>
+    opensAt(address, true, globalThis.location),
+  )
   return (
     <Section
       title="Your apps"
       place="home#Your apps"
       aside={
-        tiles.length > FEW && (
-          <button
-            type="button"
-            aria-expanded={all}
-            onClick={() => setAll(!all)}
-            className="relative cursor-pointer border-0 bg-transparent p-0 font-medium text-muted-foreground text-ui before:absolute before:-inset-x-2 before:-inset-y-3 hover:text-foreground"
-          >
-            {all ? 'Show fewer' : `Show all ${String(tiles.length)}`}
-          </button>
-        )
+        <span className="flex gap-5">
+          {/* A server without a domain keeps the page it began on. */}
+          {hasStart() && client.phone === null && (
+            <AllLink to={{ to: '/start' }}>First apps and your phone</AllLink>
+          )}
+          {tiles.length > FEW && (
+            <button
+              type="button"
+              aria-expanded={all}
+              onClick={() => setAll(!all)}
+              className="relative cursor-pointer border-0 bg-transparent p-0 font-medium text-muted-foreground text-ui before:absolute before:-inset-x-2 before:-inset-y-3 hover:text-foreground"
+            >
+              {all ? 'Show fewer' : `Show all ${String(tiles.length)}`}
+            </button>
+          )}
+        </span>
       }
     >
       <ul className="m-0 grid list-none grid-cols-4 gap-2.5 p-0 @max-[56rem]/page:grid-cols-3 @max-[40rem]/page:grid-cols-2 @max-[40rem]/page:gap-2">

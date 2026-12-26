@@ -13,6 +13,9 @@
 //! - `found`: the store's first rows and the witness, in one transaction
 //!   (daedalus-store, witness/found.rs). Repeatable.
 //!
+//! A computer that keeps its home without nix does them in its service
+//! ([`here`], home.rs).
+//!
 //! **Why the marker is safe.** `ready` minus one part is what a restored
 //! database or a replaced disk looks like, and completing it would bring back
 //! rights that were withdrawn. A first start cut off half way looks the same,
@@ -67,6 +70,33 @@ pub fn run(step: &str) -> Result<()> {
         "found" => site.found()?,
         _ => bail!("usage: daedalus-agent access first-start check|record|found"),
     }
+    Ok(())
+}
+
+/// The same steps by a service that is root itself (home.rs), in the same
+/// order: the marker, the record, the store and the witness, the marker gone.
+/// Each is on the disk before the next, so one that was cut off is finished.
+pub(super) fn here() -> Result<()> {
+    finish(&Site::configured()?)
+}
+fn finish(site: &Site) -> Result<()> {
+    let marker = site.marker();
+    match site.state()? {
+        State::Ready => return Ok(()),
+        State::Begin => {
+            tracing::info!("home: making it");
+            super::home::put(&marker, b"")?;
+        }
+        State::Resume => tracing::info!("home: finishing the first start that was cut off"),
+    }
+    let record = site.authority.join("record");
+    if present(&record)?.is_none() {
+        super::home::put(&record, site.record()?.as_bytes())?;
+    }
+    site.found()?;
+    std::fs::remove_file(&marker)?;
+    let parent = marker.parent().context("the marker is nowhere")?;
+    std::fs::File::open(parent)?.sync_all()?;
     Ok(())
 }
 

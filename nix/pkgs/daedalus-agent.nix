@@ -11,6 +11,9 @@
   rustPlatform,
   pkg-config,
   sqlite,
+  # The home's built pages, carried in the binary (agent/build.rs `pages`): what
+  # a computer without nix needs to keep a home. A server's are served beside it.
+  pages ? null,
 }:
 
 let
@@ -40,6 +43,10 @@ let
         (crate + "/core/src")
         (crate + "/plan/src")
         ../lib/manifest/schema.json
+        # The first apps of a home without nix (src/controller/home/apps.rs).
+        (catalog + "/metube/module.json")
+        (catalog + "/myspeed/module.json")
+        (catalog + "/stirling-pdf/module.json")
         ../lib/plan/assets
         ../tested/images.json
         (crate + "/controller-core")
@@ -69,11 +76,13 @@ rustPlatform.buildRustPackage {
   nativeBuildInputs = [ pkg-config ];
   buildInputs = [ sqlite ];
   cargoLock.lockFile = crate + "/Cargo.lock";
-  # The controller (src/controller/): what the box runs and a node's release
-  # does not carry.
+  # The controller (src/controller/): what keeps a home.
   buildFeatures = [ "controller" ];
   # The build's identity in its version (agent/build.rs): not a release.
-  env.DAEDALUS_BUILD_ID = "src.${srcId}";
+  env = {
+    DAEDALUS_BUILD_ID = "src.${srcId}";
+  }
+  // lib.optionalAttrs (pages != null) { DAEDALUS_PAGES = "${pages}"; };
   cargoBuildFlags = [
     "--bin"
     "daedalus-agent"

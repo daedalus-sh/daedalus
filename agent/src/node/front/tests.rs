@@ -268,6 +268,7 @@ fn an_address_leads_to_the_app_it_stands_beside() {
             opens("notes", Some("attic")),
         ],
         problem: None,
+        home: None,
     };
     addresses(&all, "desk", &mut report);
     let said: Vec<_> = report

@@ -7,8 +7,7 @@
 #
 # What the command makes on the machine is stood in for: the hardware, the
 # keys, and the locked passwords (placeholders: sops-nix reads them when its
-# manifest is built). The image pins come with the catalog's own (wave 10.2);
-# until then the four a first site needs are named here.
+# manifest is built).
 {
   engine,
   nixpkgs,
@@ -17,7 +16,6 @@
 }:
 let
   pkgs = nixpkgs.legacyPackages.${system};
-  zero = lib.fixedWidthString 64 "0" "";
   inherit (nixpkgs) lib;
   files = pkgs.runCommand "first-site" { } ''
     ${lib.getExe engine.packages.${system}.init} files $out \
@@ -39,13 +37,5 @@ engine.lib.mkHost {
   hardware = ../../../example-host/hardware-configuration.nix;
   extraModules = [
     ../../../example-host/configuration.nix
-    {
-      fleet.images = lib.mapAttrs (_: repository: "${repository}:0.0.0@sha256:${zero}") {
-        app-db-exporter = "quay.io/prometheuscommunity/postgres-exporter";
-        pocket-id = "ghcr.io/pocket-id/pocket-id";
-        traefik = "docker.io/library/traefik";
-        zot = "ghcr.io/project-zot/zot";
-      };
-    }
   ];
 }

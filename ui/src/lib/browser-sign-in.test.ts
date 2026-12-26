@@ -49,8 +49,13 @@ describe('the session', () => {
     expect(readSession({ signedIn: false, ownerExists: false, limits })).toEqual({
       state: 'signed-out',
       ownerExists: false,
+      passkeys: false,
       limits,
     })
+    // A page at a home's own address may be opened with a passkey.
+    expect(
+      readSession({ signedIn: false, ownerExists: true, passkeys: true, limits }),
+    ).toMatchObject({ state: 'signed-out', passkeys: true })
     expect(
       readSession({
         signedIn: true,
@@ -67,6 +72,7 @@ describe('the session', () => {
       role: 'owner',
       expiresAt: 100,
       idleAt: 50,
+      ownHome: false,
       limits,
     })
   })

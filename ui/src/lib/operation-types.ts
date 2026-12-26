@@ -40,6 +40,7 @@ export type {
   HealthDays,
   Look,
   Methods,
+  OwnHome,
   PlacedApp,
   Playing,
   RunList,

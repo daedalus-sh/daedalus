@@ -1,0 +1,72 @@
+//! The first page of a home without a domain (card 10.5), for its owner: what
+//! `controller/home/apps.rs` knows on a computer that keeps its home by itself,
+//! and `server.rs` on one that NixOS makes. A server with a domain has no such
+//! page, and answers "missing".
+pub(in crate::service) mod server;
+
+use super::operations::{ignored, input, output, Context, OpError, Reply};
+use crate::controller::home::apps;
+use crate::core::shared::Shared;
+use serde::Deserialize;
+use serde_json::Value;
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::{Arc, OnceLock};
+
+static HOME: OnceLock<Arc<Shared>> = OnceLock::new();
+
+pub(in crate::service) fn provide(shared: &Arc<Shared>) {
+    let _ = HOME.set(Arc::clone(shared));
+}
+
+/// Whether a computer keeps this home by itself: this page is all of it.
+pub(super) fn here() -> bool {
+    HOME.get().is_some()
+}
+
+/// Of a server that has this page, whether it is the one to begin with:
+/// nothing runs yet.
+pub(super) async fn begins(ctx: &Context) -> Option<bool> {
+    match server::here() {
+        true => Some(server::begins(ctx).await),
+        false => None,
+    }
+}
+
+#[derive(Deserialize)]
+struct Pick {
+    id: String,
+}
+
+/// The home as it stands, after `pick` when there is one. It reads the disk and
+/// the computer, so not on the web's own thread.
+async fn answer(ctx: &Context, pick: Option<String>) -> Reply {
+    if server::here() {
+        if let Some(id) = pick {
+            server::add(ctx, &id).await?;
+        }
+        return output(&server::own(ctx).await?);
+    }
+    let shared = HOME.get().ok_or(OpError::Missing)?;
+    let ran = tokio::task::spawn_blocking(move || {
+        if let Some(id) = pick {
+            apps::add(&id)?;
+        }
+        apps::own(shared)
+    });
+    let home = ran.await.map_err(|_| OpError::Failed)?;
+    output(&home.map_err(|why| {
+        tracing::warn!(error = format!("{why:#}"), "home's page");
+        OpError::Failed
+    })?)
+}
+
+type Answer<'a> = Pin<Box<dyn Future<Output = Reply> + Send + 'a>>;
+
+pub(super) fn own_entry(ctx: &Context, value: Value) -> Answer<'_> {
+    ignored(value);
+    Box::pin(answer(ctx, None))
+}
+pub(super) fn add_app_entry(ctx: &Context, value: Value) -> Answer<'_> {
+    Box::pin(async move { answer(ctx, Some(input::<Pick>(value)?.id)).await })
+}

@@ -290,6 +290,8 @@ pub(super) struct Reg {
     turned_away: HashMap<IpAddr, Instant>,
     /// By key: computers met by a code and not yet let in (`expect`).
     expected: HashMap<[u8; 32], Expected>,
+    /// By key: phones met by a code, on their way in (`phone_joins`).
+    joining: HashMap<[u8; 32], Instant>,
     /// Settings requests per approved machine, within the last minute.
     policy_requests: HashMap<String, VecDeque<Instant>>,
     /// When each approved machine last asked for a tunnel.
@@ -930,6 +932,22 @@ impl Registry {
         self.enter(&mut applied, key);
         tracing::info!(node = %e.hello.node_id, "link: a computer joined by a code");
         Ok(())
+    }
+
+    /// An owner said this phone, met by a code, is theirs: until it is in it
+    /// may ask over the link for its way in, and for nothing else. None: not
+    /// any more.
+    pub fn expect_phone(&self, key: [u8; 32], theirs: bool) {
+        let mut reg = self.lock();
+        reg.joining.retain(|_, since| since.elapsed() < EXPECTED);
+        match theirs {
+            true => drop(reg.joining.insert(key, Instant::now())),
+            false => drop(reg.joining.remove(&key)),
+        }
+    }
+    pub(super) fn phone_joins(&self, key: &[u8; 32]) -> bool {
+        let joining = self.lock().joining.get(key).copied();
+        joining.is_some_and(|since| since.elapsed() < EXPECTED)
     }
 
     /// Whether the computer with this key may speak over the direct line

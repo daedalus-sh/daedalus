@@ -70,6 +70,7 @@
         "ddclient/ddclient.nix"
         "export.nix"
         "front/front.nix"
+        "front/no-domain.nix"
         "git/git.nix"
         "hc-ping/hc-ping.nix"
         "homes.nix"
@@ -154,6 +155,12 @@
         host = mkTestHost ./nix/tests/all-modules;
         agent = self.packages.${system}.daedalus-agent;
       };
+      firstMinutes = import ./nix/tests/first-minutes {
+        inherit pkgs;
+        inherit (self.packages.${system}) meet phone init;
+        minimal = mkTestHost ./nix/tests/daedalus-minimal;
+        agent = self.packages.${system}.daedalus-agent-with-pages;
+      };
     in
     {
       # `nix/` as a path, for a host that still keeps stacks of its own and
@@ -199,6 +206,10 @@
           inherit pkgs;
           agent = self.packages.${system}.daedalus-agent;
         };
+        # Somebody's first ten minutes with one computer, whole and stopped.
+        vmtest-first-minutes = firstMinutes.whole;
+        vmtest-first-minutes-stopped = firstMinutes.stopped;
+        vmtest-first-minutes-nixos = firstMinutes.nixos;
         vmtest-first-start = import ./nix/tests/first-start-vm.nix {
           inherit pkgs;
           host = mkTestHost ./nix/tests/example-host;
@@ -212,9 +223,18 @@
           agent = self.packages.${system}.daedalus-agent;
         };
         daedalus-agent = pkgs.callPackage ./nix/pkgs/daedalus-agent.nix { };
+        # The same with the home's pages in it, as a release is: what keeps a home
+        # on a computer without nix.
+        daedalus-agent-with-pages = self.packages.${system}.daedalus-agent.override {
+          pages = import ./nix/pkgs/controller-assets.nix {
+            inherit pkgs;
+            root = ./.;
+          };
+        };
         daedalus-plan = pkgs.callPackage ./nix/pkgs/daedalus-plan.nix { };
         # The meeting server and relay (modules/meeting).
         meet = pkgs.callPackage ./nix/pkgs/meet.nix { };
+        phone = pkgs.callPackage ./nix/pkgs/phone.nix { };
         session-host = pkgs.callPackage ./nix/pkgs/session-host.nix { };
         prove-images = pkgs.callPackage ./nix/pkgs/prove-images.nix { };
         # `nix run github:uru-sh/daedalus#init`, on a fresh NixOS.
