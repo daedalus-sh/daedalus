@@ -32,7 +32,13 @@ def joins(says, within=60):
 
 
 def opens_on_phone(app):
-    retry(lambda _: "<html" in by_phone(its["apps"], f"http://{app}.localhost/").lower(), timeout_seconds=60)
+    def there(_):
+        try:
+            return "<html" in by_phone(its["apps"], f"http://{app}.localhost/").lower()
+        except Exception:
+            return False
+
+    retry(there, timeout_seconds=60)
 
 
 def installed(machine):
