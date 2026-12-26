@@ -40,13 +40,14 @@ def asked():
     return second.succeed("cat /var/lib/model-server/asked 2>/dev/null || true").strip().split("\n")
 
 
-def page(says, picture=None):
-    """The home's page once it says so."""
+def page(says, picture=None, never="\0"):
+    """The home's page once it says so, and no longer says `never`."""
     seen = {}
 
     def there(_):
         seen.update(browse("see", PAGE))
-        return says in " ".join(seen["text"].split())
+        text = " ".join(seen["text"].split())
+        return says in text and never not in text
 
     try:
         retry(there, timeout_seconds=150)
@@ -187,7 +188,7 @@ with subtest("the second is asleep: said in the chat and on the page, and it ans
     said = chat("Are you there?", "second", "chat-asleep", within=90)
     assert "asleep" in said or "away" in said, said
     second.send_monitor_command("cont")
-    page("meadow-4b")
+    page("meadow-4b", never="asleep or away")
     chat("Awake now?", "This is second", within=90)
 
 with subtest("the owner of the second says no again"):
@@ -195,7 +196,7 @@ with subtest("the owner of the second says no again"):
     page("second does not allow it yet")
     said = chat("May I?", "second", "chat-refused")
     second.succeed(ana(f"{AGENT} allow on providers"))
-    page("meadow-4b")
+    page("meadow-4b", never="does not allow")
 
 with subtest("the second loses its power in the middle of an answer"):
     desk.succeed(
