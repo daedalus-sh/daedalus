@@ -19,6 +19,10 @@ use std::ops::Not;
 
 pub const VERSION: u32 = 3;
 
+/// Where an app that may ask the models of the home finds them: this port of
+/// 127.0.0.1 in its own network, which nothing else gets to.
+pub const MODELS: u16 = 7790;
+
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Plan {
@@ -67,6 +71,11 @@ pub struct App {
     /// do without it.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub without: BTreeMap<String, String>,
+    /// It may ask the models of the home, at `MODELS` in its own network; this
+    /// is its secret that says so. Absent: it asks for none, or an app here
+    /// has them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
@@ -496,6 +505,8 @@ pub enum Need<'a> {
     HomeNetwork,
     /// Visits come in through another computer.
     OthersDoor,
+    /// It may ask the models of the home.
+    Models,
     Native(&'a str),
 }
 
@@ -731,6 +742,7 @@ impl Plan {
                 Need::SignedInAs,
             );
             need(!app.clients.is_empty(), "clients".into(), Need::Clients);
+            need(app.models.is_some(), "models".into(), Need::Models);
             need(
                 !app.dashboards.is_empty(),
                 "dashboards".into(),

@@ -92,6 +92,7 @@ fn gives(need: &Value, field: &str) -> bool {
                 "url" | "host" | "port" | "user" | "password" | "name"
             )
         }
+        Some("ai-gateway") => matches!(field, "url" | "host" | "port" | "password"),
         Some("mail") => matches!(field, "host" | "port" | "user" | "password"),
         Some("sign-in") => false,
         Some(_) => matches!(field, "url" | "host" | "port"),
@@ -107,6 +108,8 @@ impl Name<'_> {
         match (m["needs"][id]["role"].as_str(), *field) {
             (Some("database"), "password" | "url") => Some("database"),
             (Some("mail"), "password") => Some("mail"),
+            // The home knows the app by it.
+            (Some("ai-gateway"), "password") => Some("generated"),
             _ => None,
         }
     }

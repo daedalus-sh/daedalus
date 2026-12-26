@@ -82,7 +82,7 @@ is closed ([names.nix](names.nix), `agent/plan/src/names.rs`):
 | `home.proxy` | The addresses a visit comes from. |
 | `setting.<id>` | What the site chose; one value, not a list. |
 | `secret.<id>` | The value of its `variable`. |
-| `need.<id>.<field>` | What does the need: `url`, `host`, `port`. A database also has `user`, `password`, `name`; mail has `host`, `port`, `user`, `password`. |
+| `need.<id>.<field>` | What does the need: `url`, `host`, `port`. A database also has `user`, `password`, `name`; mail has `host`, `port`, `user`, `password`. `ai-gateway` has a `password` too, the app's own key, on a home where Daedalus itself passes requests to models on. There `url` is without `/v1`. |
 | `need.<id>.on` | `true` while a need that is not required is met. |
 | `part.<run>.host` | Another part of the app. |
 

@@ -1386,6 +1386,7 @@ pub fn carries(need: Need) -> bool {
         | Need::Open
         | Need::Dashboards
         | Need::HomeNetwork
+        | Need::Models
         | Need::MayBePublic => true,
         // The front opens nothing to people who are not known (10.8), nor
         // one app to another.

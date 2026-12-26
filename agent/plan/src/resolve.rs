@@ -93,6 +93,7 @@ pub fn resolve(input: &Input) -> Result<Plan, Vec<String>> {
             choices,
             named: names::in_manifest(m),
             secrets: BTreeMap::new(),
+            models: None,
             refused: Vec::new(),
         };
         let entry = app.app();
@@ -191,6 +192,8 @@ struct Resolver<'a> {
     named: Vec<Name<'a>>,
     /// The app's secrets here, with what its needs bring.
     secrets: BTreeMap<String, Secret>,
+    /// The one it asks the models of the home with.
+    models: Option<String>,
     refused: Vec<String>,
 }
 
@@ -272,6 +275,7 @@ impl Resolver<'_> {
             files,
             secrets: std::mem::take(&mut self.secrets),
             without,
+            models: self.models.take(),
         }
     }
 
@@ -387,6 +391,7 @@ impl Resolver<'_> {
                     self.issuer().is_some(),
                     format!("{name} cannot run without the home's sign-in, which has no address yet. Give it a name under a domain of yours first"),
                 ),
+                "ai-gateway" if self.here.models => continue,
                 _ => (
                     self.provider(role).is_some(),
                     format!(
@@ -555,6 +560,7 @@ impl Resolver<'_> {
                 "database" => self.database().is_some(),
                 "mail" => self.home.mail.is_some(),
                 "sign-in" => self.issuer().is_some(),
+                "ai-gateway" if self.here.models => true,
                 _ => self.provider(role).is_some(),
             };
             return met.then(|| vec![Piece::Text("true".into())]);
@@ -571,6 +577,26 @@ impl Resolver<'_> {
                     "port" => mail.port.to_string(),
                     _ => mail.sender.clone(),
                 })
+            }
+            ("ai-gateway", _) if self.here.models => match gives {
+                "password" => {
+                    let key = self.password(need, Source::Generated);
+                    if let Piece::Secret { secret } = &key {
+                        self.models = Some(secret.clone());
+                    }
+                    Some(vec![key])
+                }
+                "host" => one("127.0.0.1".into()),
+                "port" => one(MODELS.to_string()),
+                _ => one(format!("http://127.0.0.1:{MODELS}")),
+            },
+            ("ai-gateway", "password") => {
+                self.provider(role)?;
+                let why = format!(
+                    "{} asks the models of a home without a server, and here another app passes them on. Use one that is made for it, like Open WebUI",
+                    self.name()
+                );
+                self.refuse(why)
             }
             // Its role and its database are both named after the app.
             ("database", _) => {
@@ -612,7 +638,7 @@ impl Resolver<'_> {
         let secret = own.map_or(need, |(name, _)| name).to_string();
         self.secrets.entry(secret.clone()).or_insert(Secret {
             source,
-            variable: (source == Source::Mail).then(|| VALUE.into()),
+            variable: (source != Source::Database).then(|| VALUE.into()),
             restarts: false,
         });
         Piece::Secret { secret }
