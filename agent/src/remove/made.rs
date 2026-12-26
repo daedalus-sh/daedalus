@@ -64,7 +64,7 @@ const MADE: &[(&str, usize, &str)] = &[
     ("src/claude/recovery.rs", 2, "user"),
     ("src/claude/sessions/verbs.rs", 2, "user jobs"),
     ("src/claude/supervisor/mod.rs", 2, "user jobs"),
-    ("src/core/config.rs", 6, "config"),
+    ("src/core/config.rs", 7, "config"),
     ("src/core/logging.rs", 1, "logs"),
     ("src/core/paths.rs", 1, "data"),
     ("src/core/state.rs", 2, "data"),
@@ -132,9 +132,10 @@ const MADE: &[(&str, usize, &str)] = &[
     ("src/who.rs", 1, "data"),
 ];
 
-/// The home computer's own parts, built for the server alone: they make
-/// nothing on a computer that Daedalus is installed on.
-const SERVER: &[&str] = &[
+/// The parts of the computer that keeps the home. On a server nix says where
+/// they write; on any other computer all of it is in the one folder of the
+/// line `home` (controller/home.rs `settle`).
+const HOME: &[&str] = &[
     "src/controller",
     "src/service/web",
     "src/service/controller",
@@ -185,7 +186,7 @@ fn everything_that_is_made_is_on_the_list() {
     for file in files {
         let name = file.strip_prefix(here).unwrap().display().to_string();
         let n = calls(&std::fs::read_to_string(&file).unwrap());
-        if n > 0 && !SERVER.iter().any(|s| name.starts_with(s)) {
+        if n > 0 && !HOME.iter().any(|s| name.starts_with(s)) {
             found.insert(name, n);
         }
     }

@@ -187,9 +187,10 @@ impl Placing {
         if !why.is_empty() {
             return Err(why);
         }
-        let computer = || rows::Computer {
+        let computer = |c: &str| rows::Computer {
             timezone: self.timezone.clone(),
             images: self.images.clone(),
+            front: c == on,
         };
         let at = |home: &str| Row {
             home: home.into(),
@@ -199,7 +200,7 @@ impl Placing {
             machine: on.into(),
             home: Home {
                 computers: [server.as_str(), on]
-                    .map(|c| (c.to_string(), computer()))
+                    .map(|c| (c.to_string(), computer(c)))
                     .into(),
                 domains: self.domains.clone(),
                 addresses: BTreeMap::new(),

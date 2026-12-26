@@ -563,8 +563,10 @@ fn before_it_begins_it_says_what_goes_and_what_stays() {
     assert_eq!(p.began, None);
     let what: Vec<&str> = p.goes.iter().map(|l| l.what.as_str()).collect();
     assert!(what.contains(&super::list::PROGRAM) && what.contains(&super::list::LOGS));
-    assert_eq!(p.data.len(), 1);
-    assert!(p.data[0].bytes > 0);
+    // What the apps keep, and the home this computer keeps.
+    let data: Vec<&str> = p.data.iter().map(|l| l.what.as_str()).collect();
+    assert_eq!(data, [super::list::DATA, super::list::HOME]);
+    assert!(p.data.iter().all(|l| l.bytes > 0));
     assert!(p.stays.iter().any(|s| s.starts_with("/mnt/films, ")));
     let text = super::words(&p);
     for word in ["This goes", "Your data", "This stays", "/mnt/films"] {

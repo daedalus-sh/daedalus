@@ -78,6 +78,7 @@ pub struct Thing {
 pub const PROGRAM: &str = "Daedalus itself";
 pub const STARTS: &str = "What starts Daedalus by itself";
 pub const SETTINGS: &str = "What Daedalus knows of this computer and your home";
+pub const HOME: &str = "Your home: who belongs to it, and its settings";
 pub const LOGS: &str = "Its logs";
 pub const APPS: &str = "The programs your apps ran with";
 pub const DATA: &str = "What your apps keep";
@@ -102,7 +103,7 @@ pub const MARKER: &str = "removing.json";
 /// The shared folders install made.
 pub const MADE: &str = "made.json";
 
-/// The files in the data folder. The home's own are in `HOME_FILES`.
+/// The files in the data folder.
 const DATA_FILES: &[&str] = &[
     "identity.key",
     "identity.next.key",
@@ -217,6 +218,12 @@ impl List<'_> {
             .data = true;
         let record: &[&str] = &["places.json", "state.json", HALF];
         self.put("apps-record", DATA, Is::Files(apps, record)).data = true;
+
+        // The home, where this computer started one (controller/home.rs). Its
+        // pages came with the program; the rest is nowhere else.
+        let home = data.join("home");
+        self.put("home", PROGRAM, Is::Folder(home.join("pages")));
+        self.put("home", HOME, Is::Folder(home)).data = true;
 
         let runners = data.join("runners");
         for dir in ["cache", "jobs"] {

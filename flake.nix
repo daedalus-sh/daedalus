@@ -204,7 +204,7 @@
         # Daedalus on a clean Debian, and off it again.
         vmtest-remove = import ./nix/tests/remove-vm {
           inherit pkgs;
-          agent = self.packages.${system}.daedalus-agent;
+          agent = self.packages.${system}.daedalus-agent-with-pages;
         };
         # Somebody's first ten minutes with one computer, whole and stopped.
         vmtest-first-minutes = firstMinutes.whole;
