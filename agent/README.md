@@ -1180,7 +1180,11 @@ generated `constants.ts` carries the version) and `agent/gate.sh`, which also
 moves `session-host/interop/Cargo.lock` to it; commit them all, tag
 `agent-v<version>` on a commit on `main` whose Agent workflow is green, push
 the tag. The tag does not run the checks again: it asks GitHub whether that
-commit passed them on `main`, and refuses to release it otherwise.
+commit passed them on `main`, and refuses to release it otherwise. It refuses as
+well a commit with which nobody walked the page
+[Two computers in ten minutes](../website/src/data/two-computers.json): run
+`agent/two-computers.sh` on that commit, once it is on `main`, before the tag. It does every step
+in virtual computers (a Linux with KVM and nix) and tells GitHub how it ended.
 [`.github/workflows/agent.yml`](../.github/workflows/agent.yml) builds the
 Windows binaries, Daedalus Agent.app (universal; zipped for the updater,
 and the disk image), the static Linux service for x86_64 and aarch64 (musl,
@@ -1194,6 +1198,12 @@ A version whose `Cargo.toml` carries `[package.metadata.release] draft =
 true` is published as a draft, which no agent is offered: try it, then
 `gh release edit agent-v<version> -R uru-sh/daedalus
 --draft=false --latest`, and drop the table in the next bump.
+
+What no virtual computer shows is walked by a person, once a release, down the
+same page: a Mac as the first computer, from the disk image, with its warning
+and its password, and the passkey in Safari; a real iPhone, that scans the code and opens both apps; Ubuntu
+as the second computer, from `install.sh`, by the app's window and not its commands; and
+the installer on Windows, with its warning.
 
 The Mac's bundle is put together by [`macos/package.sh`](macos/package.sh),
 codesigned (Developer ID, hardened runtime; identifiers

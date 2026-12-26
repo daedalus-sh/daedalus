@@ -37,7 +37,16 @@ export function Where({ app }: { app: string }) {
   )
 }
 
-function Body({ at, load }: { at: AppPlaces; load: () => Promise<void> }) {
+export function Body({
+  at,
+  load,
+  page = true,
+}: {
+  at: AppPlaces
+  load: () => Promise<void>
+  /** Each computer has a page of its own here, which says where its apps open. */
+  page?: boolean
+}) {
   const { name, there, placed, server } = at
   const stays = 'Daedalus cannot move an app and its data yet, so it stays there.'
   if (there !== null)
@@ -69,7 +78,12 @@ function Body({ at, load }: { at: AppPlaces; load: () => Promise<void> }) {
   return (
     <>
       <Now at={at} placed={placed} />
-      <Choices p={placed} newer={at.newer} link onChanged={load} />
+      <Choices p={placed} newer={at.newer} link={page} onChanged={load} />
+      {!page && placed.now === 'runs' && !placed.gone && (
+        <p className={`mt-3 ${QUIET}`}>
+          {`Open it in Daedalus on your phone, or in the browser of ${placed.computerName}, at http://${placed.app}.localhost`}
+        </p>
+      )}
       {!placed.gone && placed.now === 'runs' && at.asks.length > 0 && <Again at={at} load={load} />}
       {placed.data && !placed.gone && (
         <p className={`mt-3 ${QUIET}`}>

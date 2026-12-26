@@ -7,7 +7,10 @@
 #   whole     the path, ten times from an empty disk, each with its time;
 #   nixos     the same screens on a server that NixOS makes (./nixos.nix);
 #   stopped   the same with something going wrong at each step, and with
-#             somebody else on the network who wants the home first.
+#             somebody else on the network who wants the home first;
+#   page      the documentation's "Two computers in ten minutes", every step of
+#             it, read from the page's own file. A release waits for it
+#             (agent/two-computers.sh).
 #
 # Not flake checks (no VM builds in CI). Run them by hand:
 # `nix build --no-link .#vmtest-first-minutes .#vmtest-first-minutes-stopped
@@ -163,8 +166,12 @@ let
         uid = 1000;
       };
       users.users.bob.isNormalUser = true;
-      # The one port of a home. A plain desktop has no firewall that closes it.
-      networking.firewall.allowedTCPPorts = [ 7788 ];
+      # The one port of a home, for its links and its lines. A plain desktop has no
+      # firewall that closes it.
+      networking.firewall = {
+        allowedTCPPorts = [ 7788 ];
+        allowedUDPPorts = [ 7788 ];
+      };
       systemd.tmpfiles.rules =
         map (t: "L+ /usr/bin/${t} - - - - /run/current-system/sw/bin/${t}") [
           "bash"
@@ -258,6 +265,19 @@ in
 {
   whole = test "first-minutes" ./whole.py { } "";
   stopped = test "first-minutes-stopped" ./stopped.py { } "";
+  page =
+    test "two-computers" ./page.py
+      {
+        second = {
+          imports = [ computer ];
+          virtualisation = {
+            memorySize = 3072;
+            diskSize = 10240;
+            cores = 2;
+          };
+        };
+      }
+      "import json\nPAGE_OF_DOCS = json.load(open(\"${../../../website/src/data/two-computers.json}\"))\n";
   nixos =
     test "first-minutes-nixos" ./nixos.py
       {

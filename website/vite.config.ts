@@ -4,6 +4,7 @@ import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import viteReact, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { readdirSync } from "node:fs";
 import { defineConfig, type Plugin } from "vite";
+import twoComputers from "./src/data/two-computers.json" with { type: "json" };
 
 /** The integrations page is a claim about nix/modules, so the build checks it: every module
  * directory is on the page, and every catalog tile names one that exists. A module that lands, or
@@ -52,7 +53,8 @@ export default defineConfig({
         enabled: true,
         crawlLinks: false,
         // Not a page of this app: the landing is the front page (scripts/front-page.mjs).
-        filter: ({ path }) => path !== "/",
+        // The page of two computers is none until it is ready.
+        filter: ({ path }) => path !== "/" && (twoComputers.ready || path !== "/docs/two-computers"),
       },
       pages: [{ path: "/docs" }, { path: "/integrations" }, { path: "/404.html" }],
     }),

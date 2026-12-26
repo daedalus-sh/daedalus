@@ -23,6 +23,7 @@ use daedalus_plan::rows;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
+use crate::controller::placing::Placing;
 use crate::core::allow::Entry;
 use crate::core::facts::hostname;
 use crate::core::shared::Shared;
@@ -58,6 +59,11 @@ struct Starter {
     memory_mb: u64,
     download: BTreeMap<String, u64>,
     image: Image,
+}
+impl Starter {
+    fn image(&self) -> String {
+        format!("{}@{}", self.image.repository, self.image.digest)
+    }
 }
 #[derive(Deserialize)]
 struct Image {
@@ -431,6 +437,24 @@ pub fn on_server(of: Server) -> OwnHome {
         server: true,
         address: &|id| Some(format!("http://{id}.localhost")),
     })
+}
+
+/// The first apps as "run it on this computer" reads a catalog: a home without
+/// NixOS has no other, and offers its other computers the same ones.
+pub fn placing() -> Result<Placing> {
+    let here = picked(&site())?;
+    let images: BTreeMap<_, _> = starters().iter().map(|(s, _)| (&s.id, s.image())).collect();
+    let app = |(s, m): &(Starter, Value)| {
+        let entry = json!({
+            "manifest": m, "enabled": here.contains(&s.id), "folders": [], "settings": {},
+        });
+        (s.id.clone(), entry)
+    };
+    let apps: serde_json::Map<_, _> = starters().iter().map(app).collect();
+    serde_json::from_value(json!({
+        "computer": hostname(), "timezone": timezone(), "images": images, "apps": apps,
+    }))
+    .context("the apps this home offers")
 }
 
 /// Every app this offers first, by ID.
