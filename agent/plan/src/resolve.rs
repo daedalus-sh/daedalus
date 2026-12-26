@@ -93,6 +93,7 @@ pub fn resolve(input: &Input) -> Result<Plan, Vec<String>> {
             choices,
             named: names::in_manifest(m),
             secrets: BTreeMap::new(),
+            models: None,
             refused: Vec::new(),
         };
         let entry = app.app();
@@ -191,6 +192,8 @@ struct Resolver<'a> {
     named: Vec<Name<'a>>,
     /// The app's secrets here, with what its needs bring.
     secrets: BTreeMap<String, Secret>,
+    /// The one it asks the models of the home with.
+    models: Option<String>,
     refused: Vec<String>,
 }
 
@@ -272,6 +275,7 @@ impl Resolver<'_> {
             files,
             secrets: std::mem::take(&mut self.secrets),
             without,
+            models: self.models.take(),
         }
     }
 
@@ -387,6 +391,7 @@ impl Resolver<'_> {
                     self.issuer().is_some(),
                     format!("{name} cannot run without the home's sign-in, which has no address yet. Give it a name under a domain of yours first"),
                 ),
+                "ai-gateway" if self.here.models => continue,
                 _ => (
                     self.provider(role).is_some(),
                     format!(
@@ -555,6 +560,7 @@ impl Resolver<'_> {
                 "database" => self.database().is_some(),
                 "mail" => self.home.mail.is_some(),
                 "sign-in" => self.issuer().is_some(),
+                "ai-gateway" if self.here.models => true,
                 _ => self.provider(role).is_some(),
             };
             return met.then(|| vec![Piece::Text("true".into())]);
@@ -571,6 +577,34 @@ impl Resolver<'_> {
                     "port" => mail.port.to_string(),
                     _ => mail.sender.clone(),
                 })
+            }
+            ("ai-gateway", _) if self.here.models => match gives {
+                "password" => {
+                    // One of its own: what else is made for the app says
+                    // nothing to the home.
+                    self.secrets.insert(
+                        need.into(),
+                        Secret {
+                            source: Source::Generated,
+                            variable: Some(VALUE.into()),
+                            restarts: false,
+                        },
+                    );
+                    self.models = Some(need.into());
+                    let secret = need.into();
+                    Some(vec![Piece::Secret { secret }])
+                }
+                "host" => one("127.0.0.1".into()),
+                "port" => one(MODELS.to_string()),
+                _ => one(format!("http://127.0.0.1:{MODELS}")),
+            },
+            ("ai-gateway", "password") => {
+                self.provider(role)?;
+                let why = format!(
+                    "{} asks the models of a home without a server, and here another app passes them on. Use one that is made for it, like Open WebUI",
+                    self.name()
+                );
+                self.refuse(why)
             }
             // Its role and its database are both named after the app.
             ("database", _) => {
@@ -1467,6 +1501,28 @@ mod tests {
             s.pointer_mut(parent).unwrap()[field] = value.clone();
         }
         Ok(answer(s)?.apps.remove("ryot").unwrap())
+    }
+
+    /// Where the home answers itself, an app asks at its own door with a word
+    /// of its own; where another app passes requests on, it is no such app.
+    #[test]
+    fn an_app_asks_the_home_s_models_with_a_secret_of_its_own() {
+        let need =
+            json!({"role": "ai-gateway", "version": 1, "missing": "block", "reason": "It talks."});
+        let need = ("/modules/ryot/needs/models", need);
+        let here = ("/home/computers/box/models", json!(true));
+        let url = asked("@need.models.url@/v1", &[need.clone(), here.clone()]).unwrap();
+        let said = serde_json::to_value(&url.runs["ryot"].environment["A"]).unwrap();
+        assert_eq!(said, json!("http://127.0.0.1:7790/v1"));
+
+        let app = asked("@need.models.password@", &[need.clone(), here]).unwrap();
+        assert_eq!(app.asks_models(), Some(("models", vec!["ryot"])));
+        let secret = &app.secrets["models"];
+        assert_eq!(secret.source, Source::Generated);
+        assert_eq!(secret.variable.as_deref(), Some("VALUE"));
+
+        let why = asked("@need.models.password@", &[need]).unwrap_err();
+        assert!(why[0].contains("models"), "{why:?}");
     }
 
     /// Every word of the closed list, and what the plan says for it.

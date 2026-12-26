@@ -62,6 +62,9 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
     crate::controller::enrollment::cleanup::start(parts.keys.forward(), stop)?;
     registry = registry.with_jobs(cfg.holds.clone());
     registry = registry.with_who(Arc::clone(&parts.who));
+    if cfg.keeps_own_home() {
+        registry = registry.with_models_by_line();
+    }
     registry = registry.with_placed(placed::Places::open(&paths::data_dir()));
     // Joining by a code needs to say where the home is.
     let host = std::env::var("DAEDALUS_WEB_HOST").ok();
@@ -323,6 +326,9 @@ impl ControllerDoors {
                 .front
                 .home(daedalus_names::HOME, daedalus_names::PRODUCT, &socket);
             super::web::own_home::provide(shared);
+            if let Some(nodes) = shared.controller.as_ref().and_then(|c| c.nodes.as_ref()) {
+                crate::controller::home::models::start(shared, nodes);
+            }
             crate::controller::home::apps::keep(shared, &shared.stop)?;
         } else if crate::controller::home::no_domain() {
             super::web::own_home::server::keep(cfg.controller.front.clone(), &shared.stop)?;

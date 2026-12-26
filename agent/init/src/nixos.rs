@@ -39,6 +39,10 @@ fn images() -> Option<String> {
     let starters: Value = serde_json::from_str(starters).ok()?;
     let mut images = first["images"].as_object()?.clone();
     for app in starters["apps"].as_array()? {
+        // A server has an app of its own for it.
+        if app.get("onServer").is_some() {
+            continue;
+        }
         images.insert(app["id"].as_str()?.into(), app["image"].clone());
     }
     String::from_utf8(crate::managed(json!({ "images": images }))?).ok()

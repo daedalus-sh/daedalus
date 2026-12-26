@@ -19,7 +19,8 @@ let
   starters = (lib.importJSON ../../../agent/src/controller/home/starters.json).apps;
   # Its place in the list, so its port stays when another app comes or goes.
   first = lib.imap0 (n: app: app // { port = 18100 + n; }) starters;
-  on = lib.filter (app: fleet.modules.${app.id}.enable) first;
+  # Not one a server has an app of its own for.
+  on = lib.filter (app: !(app ? onServer) && fleet.modules.${app.id}.enable) first;
   each = value: lib.listToAttrs (map (app: lib.nameValuePair app.id (value app)) on);
 in
 {

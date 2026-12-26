@@ -423,3 +423,64 @@ fn the_home_s_pages_open_for_its_person_and_a_phone_that_joins_only_joins() {
     assert_eq!(ask(false, "photos", "/"), 200);
     let _ = std::fs::remove_file(&at);
 }
+
+/// The models of a home kept here (card 11.11): for its owner's own programs.
+#[test]
+fn the_home_s_models_answer_its_person_and_no_other() {
+    let models = app("models");
+    let to = models.at;
+    let whose = move |caller: Option<Peer>| {
+        let f = Front::new(Ways {
+            caller: Box::new(move |_, _| caller.clone()),
+            allowed: Box::new(|| Allowed { peers: vec![ME] }),
+            app: Box::new(move |at| {
+                assert_eq!(at, MODELS);
+                TcpStream::connect(to).map(Sock::Tcp)
+            }),
+            away: Box::new(|a| Err(Why::NoHome(a.name.clone()))),
+            computer: "desk".into(),
+        });
+        f.home("daedalus", "Your home", std::path::Path::new("/nowhere"));
+        f.models();
+        Arc::new(f)
+    };
+    let mine = whose(Some(ME));
+    let (_doors, port) = listening(&mine);
+    let at = format!("http://models.localhost:{port}");
+    assert_eq!(mine.report().models.as_deref(), Some(&*at));
+    assert!(mine.report().apps.is_empty());
+    assert!(mine.offers().iter().all(|(id, _)| id != MODELS));
+    let curl = "User-Agent: curl/8\r\nAuthorization: Bearer any\r\n";
+    assert_eq!(get(port, "models", "/v1/models", curl).body, "models");
+    let _ = models.asked.try_iter().count();
+
+    // Another site's page, and an app's, in the owner's own browser.
+    for from in [
+        "Origin: https://evil.example\r\nSec-Fetch-Site: cross-site\r\nSec-Fetch-Mode: cors\r\n",
+        "Origin: http://chat.localhost\r\nSec-Fetch-Site: same-site\r\nSec-Fetch-Mode: cors\r\n",
+        "Origin: null\r\n",
+    ] {
+        let post = format!(
+            "POST /v1/chat/completions HTTP/1.1\r\nHost: models.localhost:{port}\r\n\
+             Content-Type: text/plain\r\nContent-Length: 2\r\n{BROWSER}{from}\r\n{{}}"
+        );
+        assert_eq!(raw(port, &post).number, 403, "{from}");
+    }
+    // Another account of this computer, and one nobody can name.
+    for caller in [Some(Peer::Uid(1001)), None] {
+        let (_doors, port) = listening(&whose(caller));
+        assert_eq!(get(port, "models", "/v1/models", curl).number, 403);
+    }
+    // Over the line it is nobody's: no phone and no other computer has it.
+    let (visitor, there) = pair();
+    let f = mine.clone();
+    let serving = std::thread::spawn(move || {
+        f.phone(Sock::Tcp(there), &[], &|a| Err(Why::NoApp(a.id.clone())));
+    });
+    (&visitor)
+        .write_all(b"GET /v1/models HTTP/1.1\r\nHost: models.localhost\r\n\r\n")
+        .unwrap();
+    assert_eq!(read(visitor).number, 404);
+    serving.join().unwrap();
+    unasked(&models);
+}

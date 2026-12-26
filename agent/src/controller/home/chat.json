@@ -1,0 +1,60 @@
+{
+  "version": 3,
+  "id": "chat",
+  "kind": "app",
+  "name": "Chat",
+  "icon": "icon-chat.svg",
+  "settings": {
+    "authGroups": {"type": "stringList", "scope": "box", "label": "Groups allowed through the login gate", "default": ["admins"]}
+  },
+  "needs": {
+    "login": {"role": "sign-in", "version": 1, "missing": "block", "reason": "It has no login of its own."},
+    "http": {"role": "ingress", "version": 1, "missing": "block", "reason": "It is a page."},
+    "models": {"role": "ai-gateway", "version": 1, "missing": "block", "reason": "A model of the home answers."}
+  },
+  "resources": {
+    "chats": {"kind": "state", "uid": 0, "target": "/app/backend/data"}
+  },
+  "components": {
+    "server": {"project": "open-webui/open-webui", "repository": "ghcr.io/open-webui/open-webui", "pin": "chat"}
+  },
+  "secrets": {
+    "session": {"source": "generated", "variable": "WEBUI_SECRET_KEY"}
+  },
+  "runs": {
+    "chat": {
+      "component": "server",
+      "mounts": ["chats"],
+      "environment": {
+        "ANONYMIZED_TELEMETRY": "false",
+        "BYPASS_EMBEDDING_AND_RETRIEVAL": "true",
+        "DO_NOT_TRACK": "true",
+        "ENABLE_AUTOCOMPLETE_GENERATION": "false",
+        "ENABLE_COMMUNITY_SHARING": "false",
+        "ENABLE_FOLLOW_UP_GENERATION": "false",
+        "ENABLE_OLLAMA_API": "false",
+        "ENABLE_PERSISTENT_CONFIG": "false",
+        "ENABLE_TAGS_GENERATION": "false",
+        "ENABLE_VERSION_UPDATE_CHECK": "false",
+        "OFFLINE_MODE": "true",
+        "OPENAI_API_BASE_URL": "@need.models.url@/v1",
+        "OPENAI_API_KEY": "@need.models.password@",
+        "SCARF_NO_ANALYTICS": "true",
+        "WEBUI_AUTH": "false",
+        "WEBUI_URL": "@app.url@"
+      },
+      "secrets": ["session"]
+    }
+  },
+  "services": {
+    "web": {
+      "run": "chat",
+      "port": 8080,
+      "healthPath": "/health",
+      "reach": "home",
+      "signIn": "box",
+      "groups": "authGroups",
+      "description": "Chat with the AI models of your own computers"
+    }
+  }
+}

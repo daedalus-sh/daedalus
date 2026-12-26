@@ -34,6 +34,9 @@ pub struct Computer {
     /// itself: an app that wants a sign-in before it needs no other.
     #[serde(default)]
     pub front: bool,
+    /// The home itself passes on what its apps ask of models: no app here does.
+    #[serde(default)]
+    pub models: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

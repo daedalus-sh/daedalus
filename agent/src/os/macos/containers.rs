@@ -8,23 +8,24 @@
 //! that was picked for an app is ever shared, and never a home folder whole.
 
 use std::collections::BTreeSet;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 use daedalus_plan::places::Places;
 
 use super::linux::{Linux, Off};
 use crate::net::Sock;
-use crate::node::containers::calls::Call;
+use crate::node::containers::calls::{Call, COMES, WAITS};
 use crate::node::containers::{
     answers, dir, forget_secrets, load, made, mint_secret, note_made, places, save, save_places,
     secret, secret_path, switched_on, with_secrets, Look, Machine, Ready, State, BASE, FILES,
     PRIVATE,
 };
 use crate::os::unix::look_at;
-use crate::util::Shutdown;
+use crate::util::{LockExt, Shutdown};
 
 pub const SUPPORTED: bool = true;
 /// Until the first ten minutes are whole (10.5) no screen offers it; `daedalus-agent
@@ -41,6 +42,58 @@ pub fn connect(at: &str) -> io::Result<Sock> {
     let mut to = UnixStream::connect(super::linux::visits())?;
     to.write_all(&port.to_be_bytes())?;
     Ok(Sock::Unix(to))
+}
+
+/// The way out of an app of this Mac (calls.rs `DOOR`).
+pub struct Door {
+    container: String,
+    port: u16,
+    waits: Mutex<Option<UnixStream>>,
+}
+
+impl Door {
+    pub fn open(container: &str, port: u16) -> io::Result<Self> {
+        Ok(Self {
+            container: container.into(),
+            port,
+            waits: Mutex::default(),
+        })
+    }
+
+    fn ask(&self) -> io::Result<UnixStream> {
+        let size = u8::try_from(self.container.len()).map_err(io::Error::other)?;
+        let mut to = UnixStream::connect(super::linux::visits())?;
+        to.write_all(&self.port.to_be_bytes())?;
+        to.write_all(&[size])?;
+        to.write_all(self.container.as_bytes())?;
+        Ok(to)
+    }
+
+    /// The next that comes; None when nobody did `within`. An error: the
+    /// container does not run.
+    pub fn next(&self, within: Duration) -> io::Result<Option<Sock>> {
+        let mut held = self.waits.lock_ok();
+        let mut to = match held.take() {
+            Some(to) => to,
+            None => self.ask()?,
+        };
+        to.set_read_timeout(Some(within + Duration::from_secs(15)))?;
+        let mut said = [0];
+        match (to.read(&mut said)?, said[0]) {
+            (1, WAITS) => {
+                *held = Some(to);
+                Ok(None)
+            }
+            (1, COMES) => {
+                to.set_read_timeout(None)?;
+                Ok(Some(Sock::Unix(to)))
+            }
+            (1, _) => Err(io::Error::other("it does not run yet")),
+            _ => Err(io::Error::other(
+                "the small Linux of this Mac is from before apps could ask models",
+            )),
+        }
+    }
 }
 
 pub struct Podman {

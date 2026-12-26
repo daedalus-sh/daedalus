@@ -9,4 +9,8 @@ pub(super) const ACTIONS: &[Action] = &[
         .takes("{ id: string }")
         .answers("OwnHome")
         .browser("home", "addHomeAppFn"),
+    write("home.set_models", Owner)
+        .takes("{ on: boolean }")
+        .answers("OwnHome")
+        .browser("home", "setHomeModelsFn"),
 ];

@@ -148,7 +148,7 @@ pub use imp::local_allowed as operator_allowed;
 /// Podman for the apps' own user (node/containers/): the same names on every
 /// OS, refusing where the agent runs no apps (`SUPPORTED`).
 pub mod containers {
-    pub use super::imp::containers::{connect, notes, Podman, SHOWN, SUPPORTED};
+    pub use super::imp::containers::{connect, notes, Door, Podman, SHOWN, SUPPORTED};
 }
 /// GitHub's runner as a job of the OS in its user's session, and the
 /// account it runs as (node/runners/): the same names on every OS, refusing

@@ -764,6 +764,10 @@ pub struct ProviderPolicy {
     /// server's same-origin rule: an origin missing here is refused.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub allowed_origins: Vec<String>,
+    /// Its home asks it over this computer's line alone, so the server answers
+    /// this computer and not its network, where it would ask nobody for a key.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub only_here: bool,
 }
 
 /// The runners half of the policy (node/runners/).

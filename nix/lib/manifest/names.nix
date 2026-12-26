@@ -33,6 +33,12 @@ let
             "user"
             "password"
           ];
+          ai-gateway = [
+            "url"
+            "host"
+            "port"
+            "password"
+          ];
           sign-in = [ ];
         }
         .${need.role} or [
@@ -54,6 +60,9 @@ let
       "database"
     else if need.role == "mail" && field == "password" then
       "mail"
+    # The home knows the app by it.
+    else if need.role == "ai-gateway" && field == "password" then
+      "generated"
     else
       null;
   # Why this app has no such value, or, in a file, may not have it: a variable
@@ -296,7 +305,7 @@ in
         if lib.head words == "secret" then
           [ m.secrets.${id}.source ]
         else if lib.head words == "need" then
-          lib.optional (secretOfNeed m.needs.${id} (lib.last words) != null) m.needs.${id}.role
+          lib.remove null [ (secretOfNeed m.needs.${id} (lib.last words)) ]
         else
           [ ];
     in

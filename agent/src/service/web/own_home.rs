@@ -5,7 +5,7 @@
 pub(in crate::service) mod server;
 
 use super::operations::{ignored, input, output, Context, OpError, Reply};
-use crate::controller::home::apps;
+use crate::controller::home::{apps, models};
 use crate::core::shared::Shared;
 use serde::Deserialize;
 use serde_json::Value;
@@ -37,6 +37,21 @@ pub(super) async fn begins(ctx: &Context) -> Option<bool> {
 #[derive(Deserialize)]
 struct Pick {
     id: String,
+}
+#[derive(Deserialize)]
+struct Switch {
+    on: bool,
+}
+
+/// Whether this computer runs models for its home: its own switch, as in its
+/// window.
+async fn set_models(ctx: &Context, on: bool) -> Reply {
+    if !here() {
+        return Err(OpError::Missing);
+    }
+    let ran = tokio::task::spawn_blocking(move || models::allow(on));
+    ran.await.map_err(|_| OpError::Failed)?;
+    answer(ctx, None).await
 }
 
 /// The home as it stands, after `pick` when there is one. It reads the disk and
@@ -81,6 +96,9 @@ type Answer<'a> = Pin<Box<dyn Future<Output = Reply> + Send + 'a>>;
 pub(super) fn own_entry(ctx: &Context, value: Value) -> Answer<'_> {
     ignored(value);
     Box::pin(answer(ctx, None))
+}
+pub(super) fn set_models_entry(ctx: &Context, value: Value) -> Answer<'_> {
+    Box::pin(async move { set_models(ctx, input::<Switch>(value)?.on).await })
 }
 pub(super) fn add_app_entry(ctx: &Context, value: Value) -> Answer<'_> {
     Box::pin(async move { answer(ctx, Some(input::<Pick>(value)?.id)).await })

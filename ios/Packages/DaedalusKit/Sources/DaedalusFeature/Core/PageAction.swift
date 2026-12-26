@@ -39,6 +39,7 @@ nonisolated enum PageAction {
         "engine.update",
         "home.add_app",
         "home.own",
+        "home.set_models",
         "host.request_reboot",
         "image.update",
         "integrations.forget",

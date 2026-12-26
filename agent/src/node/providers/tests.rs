@@ -683,6 +683,10 @@ fn the_wiring_joins_the_box_s_origins_and_keeps_the_rest() {
         json!("")
     );
     assert_eq!(wiring(&ProvidersPolicy::default())["port"], json!(13305));
+    // A home without a server: nobody on the network, who would need no key.
+    let mut alone = with_origins(&[]);
+    alone.lemonade.as_mut().unwrap().only_here = true;
+    assert_eq!(wiring(&alone)["host"], json!("127.0.0.1"));
 }
 
 #[test]

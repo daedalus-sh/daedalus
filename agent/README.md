@@ -158,8 +158,14 @@ server's (`src/controller/home.rs`, which has the table of its folders).
 - **The owner** is whoever opens the window: it alone gets the one-time code
   (`home.door`), and the page asks for a name and a passkey, or a password where
   the browser makes no passkey.
-- **The first apps** are the three of `src/controller/home/starters.json`, carried
+- **The first apps** are those of `src/controller/home/starters.json`, carried
   by the runner of every computer (`src/controller/home/apps.rs`).
+- **AI models** answer at one address, as OpenAI does, from whichever computer of
+  the home allows it ("Run models", asked on each computer). There is no LiteLLM:
+  `src/controller/home/models.rs` knows what each computer has, and
+  `src/controller/models.rs` chooses one, as on a server. An app the plan lets
+  ask finds it inside its own network, with a key made for it (`src/node/asks.rs`);
+  a program of the owner's at `http://models.localhost/v1`. Nobody else is answered.
 - **A phone** is met by the home's code and joins over the link, to the address the
   home has on its network (`core/src/joining/link.rs`). It reaches the home on that
   network alone: away from it needs a server's tunnel.

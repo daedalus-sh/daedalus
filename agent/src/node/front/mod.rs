@@ -57,7 +57,7 @@ use serde::{Deserialize, Serialize};
 
 pub use away::{heard, one_line, Ask, Said};
 use carry::Last;
-pub use carry::{answers, line};
+pub use carry::{answers, carry, line};
 use decide::{From, Named, No};
 use http::Reader;
 use names::Found;
@@ -88,6 +88,9 @@ const REFUSED: usize = 16;
 const JOIN: &str = "/api/device/pair/";
 /// What comes before a path in `App::at`, for one that answers on a socket.
 pub const SOCKET: &str = "unix:";
+/// `http://models.localhost/v1` on the computer that keeps the home; the same
+/// word is its `App::at`, which no container and no port has.
+pub const MODELS: &str = "models";
 /// The ports of apps on the home network.
 const NETWORK: std::ops::Range<u16> = 8501..8600;
 
@@ -145,6 +148,10 @@ pub struct FrontReport {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[cfg_attr(test, ts(optional))]
     pub home: Option<String>,
+    /// Where its models answer a program of its owner there, without `/v1`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(test, ts(optional))]
+    pub models: Option<String>,
 }
 
 #[cfg_attr(test, derive(ts_rs::TS))]
@@ -188,6 +195,9 @@ struct Now {
     /// The pages of the home this computer keeps. No app of its person's:
     /// it is in no list, and never open on the home network.
     home: Option<App>,
+    /// The models of that home, for its owner's own programs on this
+    /// computer: nobody who comes another way finds them here.
+    models: Option<App>,
     kept: Kept,
     /// The port that is open on this computer, once one is.
     port: Option<u16>,
@@ -266,6 +276,8 @@ impl Front {
             caller: Box::new(crate::os::caller),
             allowed: Box::new(crate::os::operator_allowed),
             app: Box::new(|at| match at.strip_prefix(SOCKET) {
+                None if at == MODELS => crate::node::asks::at_home()
+                    .unwrap_or_else(|| Err(io::ErrorKind::NotFound.into())),
                 #[cfg(any(target_os = "macos", target_os = "linux"))]
                 Some(path) => std::os::unix::net::UnixStream::connect(path).map(Sock::Unix),
                 _ => crate::os::containers::connect(at),
@@ -307,6 +319,18 @@ impl Front {
             who: Who::Devices,
             network: false,
             at,
+            not: None,
+        });
+    }
+
+    /// The home's models answer here (node/asks.rs).
+    pub fn models(&self) {
+        self.now.lock_ok().models = Some(App {
+            id: MODELS.into(),
+            name: "The models of your home".into(),
+            who: Who::Devices,
+            network: false,
+            at: MODELS.into(),
             not: None,
         });
     }
@@ -385,6 +409,7 @@ impl Front {
             apps,
             problem: now.problem.clone(),
             home: (now.home.as_ref().zip(now.port)).map(|(h, port)| address(&h.id, port)),
+            models: (now.models.as_ref().zip(now.port)).map(|(m, port)| address(&m.id, port)),
         }
     }
 
@@ -466,6 +491,9 @@ impl Front {
                 Came::Joining if !head.first[1].starts_with(JOIN) => Found::Nothing,
                 Came::Here { .. } | Came::Phone(..) | Came::Joining if home.is_some() => {
                     home.map_or(Found::Nothing, |h| Found::Here(h.clone()))
+                }
+                Came::Here { .. } if label == MODELS && now.models.is_some() => {
+                    now.models.clone().map_or(Found::Nothing, Found::Here)
                 }
                 Came::Here { .. } => names::find(&label, &now.here, &now.kept.there),
                 Came::Phone(there, _) => names::find(&label, &now.here, there),
@@ -567,7 +595,7 @@ impl Front {
         last: Option<&Last>,
         name: String,
     ) -> Result<(), Why> {
-        carry::carry(visitor, head, body, app, last).map_err(|e| {
+        carry(visitor, head, body, app, last).map_err(|e| {
             tracing::info!(app = %name, error = %e, "front: no answer");
             Why::Silent(name)
         })

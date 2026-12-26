@@ -38,8 +38,9 @@ def door():
         raise
 
 
-def fresh():
+def fresh(machine=None):
     """The computer as it was on the day it was bought."""
+    desk = machine or globals()["desk"]
     if desk.booted:
         desk.crash()
     for disk in desk.state_dir.glob("*.qcow2"):

@@ -131,6 +131,9 @@ struct Home {
 #[derive(Clone, Default)]
 struct Stage(Arc<Mutex<Home>>);
 impl World for Stage {
+    fn names(&self) -> Vec<String> {
+        vec!["chat".into()]
+    }
     fn look(&self, name: &str) -> Option<Seen> {
         let home = self.0.lock_ok();
         (name == "chat").then(|| Seen {
@@ -218,15 +221,20 @@ fn test_with(all: Vec<One>, limits: Limits) -> Test {
     let stage = Stage::default();
     stage.0.lock_ok().all = all;
     let router = Arc::new(Router::new(Box::new(stage.clone()), "word".into(), limits));
+    let at = answers(&router, Caller::Gateway);
+    Test { stage, router, at }
+}
+
+fn answers(router: &Arc<Router>, caller: Caller) -> std::net::SocketAddr {
     let on = TcpListener::bind("127.0.0.1:0").unwrap();
     let at = on.local_addr().unwrap();
     let serves = router.clone();
     std::thread::spawn(move || {
         for sock in on.incoming().flatten() {
-            serves.serve(Sock::Tcp(sock));
+            serves.serve(Sock::Tcp(sock), caller);
         }
     });
-    Test { stage, router, at }
+    at
 }
 
 fn test(all: Vec<One>) -> Test {
@@ -320,6 +328,45 @@ fn one_two_and_no_computer_awake() {
     assert!(got.contains(r#"No computer that may answer for \"chat\" is awake. Studio is asleep"#));
     assert_eq!(t.last().end, End::Nobody);
     t.home(|h| assert!(h.called.is_empty() && h.paid.is_empty()));
+}
+
+/// A home without LiteLLM: the name is in the request, as every client sends it.
+#[test]
+fn an_app_of_a_home_without_a_gateway_asks_by_name() {
+    let a = stand("a");
+    let mut t = test(vec![computer("Studio", READY, Some(&a))]);
+    t.at = answers(&t.router, Caller::Known);
+    let ask = |what: &str, body: serde_json::Value| {
+        read(t.send(&format!("/v1/{what}"), "", &body.to_string()))
+    };
+    let got = ask("chat/completions", json!({"model": "chat"}));
+    assert!(got.contains(r#"{"by":"a"}"#), "{got}");
+    let got = ask("chat/completions", json!({"model": "chat", "stream": true}));
+    assert!(
+        got.contains("event-stream") && got.contains(r#"{"by":"a"}"#),
+        "{got}"
+    );
+    assert!(ask("embeddings", json!({"model": "chat"})).contains(r#"{"by":"a"}"#));
+    // The computer is asked by its own model's name.
+    let asked = a.asked.lock_ok()[2].clone();
+    assert_eq!(asked, r#"/api/v1/embeddings "Studio-model""#);
+
+    let got = ask("chat/completions", json!({"model": "other"}));
+    assert!(got.starts_with("HTTP/1.1 404 "), "{got}");
+    assert!(
+        got.contains(r#"No computer answers for \"other\"."#),
+        "{got}"
+    );
+    assert!(ask("chat/completions", json!({})).starts_with("HTTP/1.1 400 "));
+    // Nothing that changes a computer.
+    assert!(ask("pull", json!({"model": "chat"})).starts_with("HTTP/1.1 404 "));
+
+    let mut list = TcpStream::connect(t.at).unwrap();
+    list.write_all(b"GET /v1/models HTTP/1.1\r\nHost: x\r\n\r\n")
+        .unwrap();
+    let got = read(list);
+    assert!(got.starts_with("HTTP/1.1 200 ") && got.contains(r#""id":"chat""#));
+    assert_eq!(a.asked.lock_ok().len(), 3);
 }
 
 #[test]
@@ -582,4 +629,20 @@ fn only_the_gateway_and_only_what_asks_a_model() {
     // Whether the gateway can come here asks no computer.
     assert_eq!(code("/_here/v1/chat/completions", "word"), "200");
     assert!(t.router.last("chat").is_none());
+}
+
+#[test]
+fn an_error_of_a_computer_says_whose_it_is() {
+    let said = |body: &str| String::from_utf8(named_error("Studio", body.as_bytes())).unwrap();
+    assert_eq!(
+        said(r#"{"error":{"message":"no such model"}}"#),
+        r#"{"error":{"message":"Studio says: no such model"}}"#
+    );
+    assert_eq!(
+        said(r#"{"error":"full"}"#),
+        r#"{"error":"Studio says: full"}"#
+    );
+    for other in ["[1]", "{}", "\"no\"", "half", r#"{"error":[1]}"#] {
+        assert_eq!(said(other), other);
+    }
 }

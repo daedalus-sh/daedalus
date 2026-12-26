@@ -94,6 +94,14 @@ const STEPS = {
     await row(page, app).getByRole('button', { name: 'Get' }).click()
     await page.locator(`[data-app="${app}"]:not([data-stands="offered"])`).waitFor()
   },
+  /** Has it run on the only other computer. */
+  async there(app) {
+    const page = await open(START)
+    const at = page.locator(`[data-other="${app}"]`)
+    await at.getByRole('button', { name: /^Run / }).click()
+    await page.locator(`[data-other="${app}"][data-now="runs"]`).waitFor()
+    return { says: await at.innerText() }
+  },
   /** Waits until it runs, where it does not open. */
   async runs(app) {
     const page = await open(START)
@@ -164,6 +172,56 @@ const STEPS = {
     await page.getByRole('button', { name: 'It is mine' }).click()
     await page.getByText(/has joined|may join/).waitFor()
     await page.keep()
+  },
+  /** Allows the models of this computer, or not. */
+  async switch(on) {
+    const page = await open(START)
+    await page.locator('[data-models-at="here"] [role="switch"]').click()
+    await page.locator(`[data-models-at="here"][data-allows="${on === 'on'}"]`).waitFor()
+  },
+  /** A new chat: asks, and gives what the chat says once `until` is in it, or shows it unasked. The
+   * first words of an answer are written to `first` as they come. */
+  async chat(question, until, picture, first) {
+    const page = await open(HOME.replace(/\/\/[^.]+/, '//chat'))
+    const field = page.locator('#chat-input')
+    await field.waitFor()
+    // What is new in this version, said once.
+    const news = page.getByRole('button', { name: /Okay, Let.s Go/ })
+    const shown = news.waitFor({ timeout: 3000 })
+    if (await shown.then(() => true, () => false)) await news.click()
+    if (!question) return await page.screenshot({ path: picture }).then(() => 'done')
+    await field.click()
+    await page.keyboard.type(question)
+    await page.keyboard.press('Enter')
+    if (first) {
+      await page.getByText('word2').waitFor()
+      writeFileSync(first, 'word2')
+    }
+    const seen = page.locator('#messages-container').getByText(new RegExp(until)).last()
+    await seen.waitFor()
+    if (picture) await page.screenshot({ path: picture })
+    return { answer: await seen.innerText() }
+  },
+  /** What a page of another site gets when it asks these addresses from this browser. */
+  async other(url, ...asked) {
+    const page = await open(url)
+    return await page.evaluate(async (all) => {
+      const got = {}
+      const messages = [{ role: 'user', content: 'stolen' }]
+      const body = JSON.stringify({ model: 'meadow-4b', messages })
+      const headers = { 'content-type': 'application/json' }
+      for (const to of all)
+        for (const [how, more] of [
+          ['read', {}],
+          ['send', { method: 'POST', body, mode: 'no-cors' }],
+          ['ask', { method: 'POST', body, headers }],
+        ])
+          got[`${how} ${to}`] = await fetch(to, { credentials: 'include', ...more }).then(
+            (r) => `${r.type} ${r.status}`,
+            (e) => String(e),
+          )
+      return got
+    }, asked)
   },
   /** One window that stays open and does what a page of the documentation says, a step a request:
    * {press, fill, inside, see, opens, pictures, within} (page.py). A word is pressed if it is a button,

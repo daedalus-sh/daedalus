@@ -28,9 +28,10 @@ use std::time::{Duration, Instant};
 use daedalus_controller_core::models::{choose, nobody, Candidate, Not};
 use daedalus_core::net::line::Stream;
 use serde::Serialize;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::net::Sock;
+use crate::node::asks::{refuse, said};
 use crate::node::front;
 use crate::node::front::http::{chunk, Body, Head, Reader};
 use crate::node::models::{self as there, Said};
@@ -121,6 +122,8 @@ pub struct Outside {
 
 /// The home around the router.
 pub trait World: Send + Sync {
+    /// Every name there is.
+    fn names(&self) -> Vec<String>;
     /// None: no person gave this name to a computer.
     fn look(&self, name: &str) -> Option<Seen>;
     /// Whether one that is answering still may.
@@ -196,6 +199,17 @@ struct Waking {
     failed: Option<(Instant, String)>,
 }
 
+/// Who asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Caller {
+    /// LiteLLM: it shows the key, and the name stands before `/v1`.
+    Gateway,
+    /// One that was proven before it came here: an app (node/asks.rs), or the
+    /// owner (node/front/). The name is in the request, as with every service
+    /// that speaks this way.
+    Known,
+}
+
 pub struct Router {
     world: Box<dyn World>,
     key: String,
@@ -257,6 +271,7 @@ struct Ask<'a> {
     what: &'a str,
     kind: String,
     body: Vec<u8>,
+    caller: Caller,
 }
 
 fn others(all: &[Candidate]) -> Vec<Other> {
@@ -305,14 +320,14 @@ impl Router {
     }
 
     /// One connection, in a thread of its own. It carries one request.
-    pub fn serve(self: &Arc<Self>, sock: Sock) {
+    pub fn serve(self: &Arc<Self>, sock: Sock, caller: Caller) {
         let n = self.open.fetch_add(1, Ordering::AcqRel);
         let this = self.clone();
         let spawned = std::thread::Builder::new()
             .name("model".into())
             .spawn(move || {
                 let _ = match n < this.limits.at_once {
-                    true => this.request(sock),
+                    true => this.request(sock, caller),
                     false => refuse(sock, 503, "busy", "Too many requests at once. Ask again."),
                 };
                 this.open.fetch_sub(1, Ordering::AcqRel);
@@ -323,7 +338,7 @@ impl Router {
         }
     }
 
-    fn request(&self, sock: Sock) -> io::Result<()> {
+    fn request(&self, sock: Sock, caller: Caller) -> io::Result<()> {
         sock.set_read_timeout(Some(self.limits.ask))?;
         sock.set_write_timeout(Some(self.limits.ask))?;
         let mut app = Reader::new(sock);
@@ -338,7 +353,7 @@ impl Router {
             word.as_bytes(),
             format!("Bearer {}", self.key).as_bytes(),
         );
-        if !bool::from(known) {
+        if caller == Caller::Gateway && !bool::from(known) {
             return refuse(
                 app.sock,
                 401,
@@ -347,7 +362,13 @@ impl Router {
             );
         }
         let path = head.first[1].split('?').next().unwrap_or_default();
-        let asked = path.strip_prefix('/').and_then(|p| p.split_once("/v1/"));
+        if caller == Caller::Known && head.first[0] == "GET" && path == "/v1/models" {
+            return self.names(app.sock);
+        }
+        let asked = match caller {
+            Caller::Gateway => path.strip_prefix('/').and_then(|p| p.split_once("/v1/")),
+            Caller::Known => path.strip_prefix("/v1/").map(|what| ("", what)),
+        };
         let asked = asked.filter(|(_, what)| head.first[0] == "POST" && ASKS.contains(what));
         let Some((name, what)) = asked else {
             return refuse(
@@ -374,13 +395,33 @@ impl Router {
         if name == HERE {
             return here(app.sock);
         }
+        let kind = head.one("content-type").unwrap_or_default().to_string();
+        let named = match caller {
+            Caller::Gateway => Some(name.to_string()),
+            Caller::Known => body::model(&kind, &held),
+        };
+        let Some(name) = named else {
+            let words = "The request does not say which model.";
+            return refuse(app.sock, 400, "bad_request", words);
+        };
         let ask = Ask {
-            name,
+            name: &name,
             what,
-            kind: head.one("content-type").unwrap_or_default().into(),
+            kind,
             body: held,
+            caller,
         };
         self.watched(app.sock, &ask)
+    }
+
+    /// The models there are, as every service says them.
+    fn names(&self, mut app: Sock) -> io::Result<()> {
+        let one =
+            |id: String| json!({"id": id, "object": "model", "created": 0, "owned_by": "home"});
+        let all: Vec<_> = self.world.names().into_iter().map(one).collect();
+        let body = json!({"object": "list", "data": all}).to_string();
+        let head = first(200, "application/json");
+        app.write_all(format!("{head}Content-Length: {}\r\n\r\n{body}", body.len()).as_bytes())
     }
 
     /// Answers, while a second thread sees whether the app is still there and
@@ -451,7 +492,8 @@ impl Router {
     fn answer(&self, app: &mut Sock, ask: &Ask, under: &Under) -> io::Result<()> {
         let Some(found) = self.find(ask.name, under) else {
             let app = app.try_clone()?;
-            return refuse(app, 404, "not_found", "No computer was given this name.");
+            let words = format!("No computer answers for \"{}\".", ask.name);
+            return refuse(app, 404, "not_found", &words);
         };
         match found {
             Found::Left => Ok(()),
@@ -664,6 +706,8 @@ impl Router {
             return Ok(());
         }
         let mut to = Answering::new(app);
+        // An app without a gateway shows the words as they come: whose they are.
+        to.whose = (ask.caller == Caller::Known).then(|| c.name.clone());
         let read = exchange(way, ask, &body, self.limits.silence, &mut to);
         *under.answering.lock_ok() = None;
         let not = *under.not.lock_ok();
@@ -680,6 +724,9 @@ impl Router {
                     c.name
                 );
                 let _ = to.cut(&words);
+                // An app that hears of the end together with the last words
+                // may drop the words.
+                std::thread::sleep(self.limits.look);
                 End::Cut
             }
         };
@@ -791,6 +838,8 @@ struct Answering<'a> {
     kind: String,
     how: How,
     held: Vec<u8>,
+    /// The computer whose errors are said by its name.
+    whose: Option<String>,
     /// The app cannot be written to.
     broken: bool,
     /// A stream said its own last word.
@@ -813,6 +862,7 @@ impl<'a> Answering<'a> {
             kind: String::new(),
             how: How::Nothing,
             held: vec![],
+            whose: None,
             broken: false,
             done: false,
         }
@@ -898,9 +948,12 @@ impl<'a> Answering<'a> {
                 {
                     return Err(io::ErrorKind::UnexpectedEof.into());
                 }
+                let mut held = std::mem::take(&mut self.held);
+                if let (Some(name), true) = (&self.whose, json && self.number >= 400) {
+                    held = named_error(name, &held);
+                }
                 let head = first(self.number, &self.kind);
-                let head = format!("{head}Content-Length: {}\r\n\r\n", self.held.len());
-                let held = std::mem::take(&mut self.held);
+                let head = format!("{head}Content-Length: {}\r\n\r\n", held.len());
                 return self.send(|app| {
                     app.write_all(head.as_bytes())?;
                     app.write_all(&held)
@@ -927,28 +980,29 @@ impl<'a> Answering<'a> {
     }
 }
 
+/// An error of a computer's model server, with the computer's name in front.
+fn named_error(name: &str, body: &[u8]) -> Vec<u8> {
+    let mut all: Value = serde_json::from_slice(body).unwrap_or_default();
+    let at = match all["error"].is_string() {
+        true => "/error",
+        false => "/error/message",
+    };
+    let Some((words, said)) = all.pointer_mut(at).and_then(|w| {
+        let said = w.as_str()?.to_string();
+        Some((w, said))
+    }) else {
+        return body.to_vec();
+    };
+    *words = format!("{name} says: {said}").into();
+    all.to_string().into_bytes()
+}
+
 fn first(number: u16, kind: &str) -> String {
     let kind = match kind {
         "" => String::new(),
         kind => format!("Content-Type: {kind}\r\n"),
     };
     format!("HTTP/1.1 {number} -\r\n{kind}Connection: close\r\n")
-}
-
-/// The shape every client of these models reads an error in.
-fn said(code: &str, words: &str) -> String {
-    json!({"error": {"message": words, "type": "server_error", "code": code}}).to_string()
-}
-
-/// `x-should-retry`: the gateway's client does not ask again by itself.
-fn refuse(mut app: Sock, number: u16, code: &str, words: &str) -> io::Result<()> {
-    let body = said(code, words);
-    let head = first(number, "application/json");
-    let head = format!(
-        "{head}x-should-retry: false\r\nContent-Length: {}\r\n\r\n{body}",
-        body.len()
-    );
-    app.write_all(head.as_bytes())
 }
 
 /// The gateway asks whether this server answers it.
@@ -974,7 +1028,7 @@ pub fn listen(router: Arc<Router>, path: &std::path::Path, peer: u32) -> anyhow:
         .spawn(move || loop {
             match listener.accept() {
                 Ok((sock, _)) if neighbours::peer_uid(&sock) == Some(peer) => {
-                    router.serve(Sock::Unix(sock));
+                    router.serve(Sock::Unix(sock), Caller::Gateway);
                 }
                 Ok(_) => tracing::warn!("models: another program's call was refused"),
                 Err(_) => std::thread::sleep(Duration::from_millis(100)),

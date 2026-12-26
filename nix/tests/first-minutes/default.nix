@@ -8,13 +8,15 @@
 #   nixos     the same screens on a server that NixOS makes (./nixos.nix);
 #   stopped   the same with something going wrong at each step, and with
 #             somebody else on the network who wants the home first;
+#   models    a second computer joins and allows its models: the chat of the
+#             first is answered by it (card 11.11);
 #   page      the documentation's "Two computers in ten minutes", every step of
 #             it, read from the page's own file. A release waits for it
 #             (agent/two-computers.sh).
 #
 # Not flake checks (no VM builds in CI). Run them by hand:
 # `nix build --no-link .#vmtest-first-minutes .#vmtest-first-minutes-stopped
-# .#vmtest-first-minutes-nixos -L`.
+# .#vmtest-first-minutes-nixos .#vmtest-first-minutes-models -L`.
 {
   pkgs,
   agent,
@@ -33,6 +35,7 @@ let
     stirling-pdf = "sha256-PWfaZ+F/slAAs+/Pii8wY+LEsVTPtyqB2kYrO5FfQCE=";
     metube = "sha256-cx0ke70SU0xzax6dAh2qQCnOjTFtXN9U8q666YZmcOQ=";
     myspeed = "sha256-tw3KU5fT/gQ4Q+8bLuTduweusxdeB/IgnF4Mhl8WNV0=";
+    chat = "sha256-3vs5rON8yT3R0zf2CH7MnYWDO7CQ03RSG7lf5bjUSTU=";
   };
   images = map (
     { id, image, ... }:
@@ -205,6 +208,29 @@ let
       };
     };
 
+  # The computer that keeps the home, and shows its pages.
+  first = {
+    imports = [ computer ];
+    environment.systemPackages = [ browser ];
+    virtualisation = {
+      memorySize = 4096;
+      diskSize = 10240;
+      cores = 4;
+    };
+  };
+
+  # Stands in for Lemonade: no real model is in any of these tests.
+  model-server = {
+    networking.firewall.allowedTCPPorts = [ 13305 ];
+    systemd.services.model-server = {
+      wantedBy = [ "multi-user.target" ];
+      serviceConfig = {
+        ExecStart = "${lib.getExe pkgs.nodejs} ${./model-server.mjs}";
+        StateDirectory = "model-server";
+      };
+    };
+  };
+
   browser = pkgs.writeShellApplication {
     name = "browser";
     runtimeInputs = [ pkgs.nodejs ];
@@ -237,15 +263,7 @@ let
       skipLint = true;
       nodes = {
         inherit net;
-        desk = {
-          imports = [ computer ];
-          environment.systemPackages = [ browser ];
-          virtualisation = {
-            memorySize = 4096;
-            diskSize = 10240;
-            cores = 4;
-          };
-        };
+        desk = first;
         # Somebody else on the same network: a phone, a stranger, a second computer.
         other = {
           imports = [ computer ];
@@ -265,6 +283,27 @@ in
 {
   whole = test "first-minutes" ./whole.py { } "";
   stopped = test "first-minutes-stopped" ./stopped.py { } "";
+  models = test "first-minutes-models" ./models.py {
+    desk = {
+      imports = [
+        first
+        model-server
+      ];
+      virtualisation.memorySize = lib.mkForce 5120;
+      systemd.services.model-server.wantedBy = lib.mkForce [ ];
+    };
+    second = {
+      imports = [
+        computer
+        model-server
+      ];
+      # The least that models need.
+      virtualisation = {
+        memorySize = 5120;
+        diskSize = 8192;
+      };
+    };
+  } "";
   page =
     test "two-computers" ./page.py
       {

@@ -54,8 +54,11 @@ Each uses its own rootless Podman instance.
   computer that has a home. `.#vmtest-first-minutes-nixos` is the same on the server
   `init` writes; only `nixos-rebuild` is a stand-in there. It
   ends with an app that got out of its container: it is `daedalus-apps`, and reads
-  neither the owner's home, the settings nor a key. The first build of each
-  downloads the images of two apps. On a real Mac: `agent/macos/first-minutes.sh`.
+  neither the owner's home, the settings nor a key. `.#vmtest-first-minutes-models` has two
+  computers, and the chat of the first is answered by the model of the second, which
+  is then refused, asleep, without that model and cut from its power half way; a
+  program stands in for the model server. The first build of each downloads the
+  images of the first apps. On a real Mac: `agent/macos/first-minutes.sh`.
 - `nix build --no-link -L .#vmtest-two-computers` walks the page of the documentation,
   "Two computers in ten minutes": two computers and a phone, each step of
   `website/src/data/two-computers.json` in its order, with the page's own words pressed

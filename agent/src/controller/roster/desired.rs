@@ -174,6 +174,8 @@ fn node(
                     wanted: l.wanted,
                     always_on: l.always_on,
                     allowed_origins: origins,
+                    // The registry says it, where the home has no server.
+                    only_here: false,
                 }),
             },
             runners,

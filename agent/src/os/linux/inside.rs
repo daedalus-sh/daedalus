@@ -6,20 +6,26 @@
 //! It listens on vsock alone and to the host alone. A container may reach the
 //! Linux's own vsock address, and is refused.
 
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown as Close, TcpStream};
 use std::os::fd::FromRawFd;
 use std::os::unix::net::UnixStream;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::{bail, Context, Result};
+use daedalus_plan::document::MODELS;
 use serde_json::Value;
 
-use super::containers::{tool, Podman};
-use crate::node::containers::calls::{Call, Hello, CALLS, DOOR, LONGEST, PROTOCOL};
+use super::containers::{tool, Door, Podman};
+use crate::net::Sock;
+use crate::node::containers::calls::{
+    Call, Hello, CALLS, COMES, DOOR, LONGEST, NOT, PROTOCOL, WAITS,
+};
 use crate::node::containers::{Machine, PORTS};
 use crate::telemetry::parse::linux_sys::mountinfo;
-use crate::util::Shutdown;
+use crate::util::{LockExt, Shutdown};
 
 /// A clock this close is left alone.
 const CLOSE_MS: i64 = 100;
@@ -92,13 +98,66 @@ fn serve(s: libc::c_int, each: fn(UnixStream)) -> ! {
 fn visit(mut from: UnixStream) {
     let mut port = [0; 2];
     let _ = from.set_read_timeout(Some(Duration::from_secs(5)));
-    if from.read_exact(&mut port).is_err() || !PORTS.contains(&u16::from_be_bytes(port)) {
+    if from.read_exact(&mut port).is_err() {
         return;
     }
-    let _ = from.set_read_timeout(None);
-    let Ok(app) = TcpStream::connect(("127.0.0.1", u16::from_be_bytes(port))) else {
+    let port = u16::from_be_bytes(port);
+    let app = match port {
+        MODELS => asks(&mut from),
+        port if PORTS.contains(&port) => TcpStream::connect(("127.0.0.1", port)).ok(),
+        _ => None,
+    };
+    let Some(app) = app else {
         return;
     };
+    let _ = from.set_read_timeout(None);
+    carry(from, app);
+}
+
+/// The next connection a container makes to the models (calls.rs `DOOR`).
+fn asks(mac: &mut UnixStream) -> Option<TcpStream> {
+    // Open between two waits, so that no app is turned away then.
+    static DOORS: Mutex<BTreeMap<String, Arc<Door>>> = Mutex::new(BTreeMap::new());
+    let mut size = [0];
+    mac.read_exact(&mut size).ok()?;
+    let mut name = vec![0; size[0].into()];
+    mac.read_exact(&mut name).ok()?;
+    let name = String::from_utf8(name).ok()?;
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b".-_".contains(&b);
+    if name.starts_with('-') || name.is_empty() || !name.bytes().all(plain) {
+        return None;
+    }
+    let door = {
+        let mut doors = DOORS.lock_ok();
+        match doors.get(&name) {
+            Some(door) => door.clone(),
+            None => {
+                let door = Door::open(&name, MODELS).map(Arc::new);
+                let Ok(door) = door else {
+                    let _ = mac.write_all(&[NOT]);
+                    return None;
+                };
+                doors.insert(name.clone(), door.clone());
+                door
+            }
+        }
+    };
+    let app = loop {
+        match door.next(Duration::from_secs(1)) {
+            Ok(None) if mac.write_all(&[WAITS]).is_ok() => {}
+            Ok(Some(Sock::Tcp(app))) => break Some(app),
+            _ => break None,
+        }
+    };
+    let said = mac.write_all(&[if app.is_some() { COMES } else { NOT }]);
+    if app.is_none() || said.is_err() {
+        DOORS.lock_ok().remove(&name);
+        return None;
+    }
+    app
+}
+
+fn carry(from: UnixStream, app: TcpStream) {
     let _ = app.set_nodelay(true);
     let (Ok(from2), Ok(app2)) = (from.try_clone(), app.try_clone()) else {
         return;

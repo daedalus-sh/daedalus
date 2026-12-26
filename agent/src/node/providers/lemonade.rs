@@ -370,11 +370,12 @@ pub fn shutdown(port: u16) -> Result<String, String> {
 
 /// The wiring the agent owns, in the server's own settings — those of the
 /// profile that runs it, which is why it goes through the server rather
-/// than a CLI the agent would run as itself: every address, the policy's
-/// port, no broadcast (the box finds it through the agent), and the origins
-/// the box names (`ProviderPolicy::allowed_origins`). Only what differs from
-/// the server's `/internal/config` is set, so a server already wired is
-/// left alone — the reader asks this on every read of a running server.
+/// than a CLI the agent would run as itself: every address, or this
+/// computer's own alone (`ProviderPolicy::only_here`), the policy's port, no
+/// broadcast (the box finds it through the agent), and the origins the box
+/// names (`ProviderPolicy::allowed_origins`). Only what differs from the
+/// server's `/internal/config` is set, so a server already wired is left
+/// alone — the reader asks this on every read of a running server.
 pub fn wire(policy: &ProvidersPolicy) -> Result<String, String> {
     let port = lemonade_port(policy);
     let config = get_json(port, "/internal/config")?;
@@ -410,7 +411,9 @@ pub(super) fn wiring(policy: &ProvidersPolicy) -> serde_json::Map<String, Value>
         }
     }
     let mut want = serde_json::Map::new();
-    want.insert("host".into(), Value::from("0.0.0.0"));
+    let only_here = policy.lemonade.as_ref().is_some_and(|l| l.only_here);
+    let host = if only_here { "127.0.0.1" } else { "0.0.0.0" };
+    want.insert("host".into(), Value::from(host));
     want.insert("port".into(), Value::from(lemonade_port(policy)));
     want.insert("broadcast".into(), Value::from(false));
     want.insert("allowed_origins".into(), Value::from(origins.join(",")));

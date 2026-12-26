@@ -42,6 +42,7 @@ pub(crate) fn catalog() -> Placing {
         timezone: "Europe/Lisbon".into(),
         images,
         domains: BTreeMap::new(),
+        models: false,
         apps,
     }
 }
