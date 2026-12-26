@@ -286,6 +286,7 @@ in
         first
         model-server
       ];
+      virtualisation.memorySize = lib.mkForce 5120;
       systemd.services.model-server.wantedBy = lib.mkForce [ ];
     };
     second = {
@@ -293,7 +294,11 @@ in
         computer
         model-server
       ];
-      virtualisation.memorySize = 2048;
+      # The least that models need.
+      virtualisation = {
+        memorySize = 5120;
+        diskSize = 8192;
+      };
     };
   } "";
   nixos =

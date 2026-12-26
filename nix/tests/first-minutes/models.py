@@ -28,6 +28,10 @@ def ip_of(machine):
     return machine.succeed("ip -4 -o addr show eth1").split()[3].split("/")[0]
 
 
+def keep():
+    desk.copy_from_vm(PICTURES)
+
+
 def asked():
     """What the second computer's model was ever asked."""
     return second.succeed("cat /var/lib/model-server/asked 2>/dev/null || true").strip().split("\n")
@@ -48,11 +52,13 @@ def page(says, picture=None):
         raise
     if picture:
         desk.succeed(ana(f"browser pictures {PICTURES}/{picture}"))
+        keep()
     return seen["text"]
 
 
 def chat(question, until, picture=None, within=60):
     said = browse("chat", question, until, f"{PICTURES}/{picture}.png" if picture else "", within=within)["answer"]
+    keep()
     print(f"CHAT {question!r}: {said!r}")
     return said
 
