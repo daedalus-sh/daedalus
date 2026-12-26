@@ -359,16 +359,22 @@ struct World {
 impl World {
     fn new(name: &str) -> Self {
         let runtime = tokio::runtime::Runtime::new().unwrap();
-        let (door, relay) = (TcpListener::bind("127.0.0.1:0").unwrap(), free());
+        let door = TcpListener::bind("127.0.0.1:0").unwrap();
         let url = format!("http://localhost:{}", door.local_addr().unwrap().port());
         let home = Identity::generate();
-        let config = serde_json::json!({
-            "listen": format!("127.0.0.1:{relay}"),
-            "url": url,
-            "homes": [home.public_key_hex()],
-        });
-        let config = serde_json::from_value(config).unwrap();
-        let running = runtime.block_on(meet::start(config)).unwrap();
+        // Another test can take a free port before it is listened on.
+        let (relay, running) = (0..20)
+            .find_map(|_| {
+                let relay = free();
+                let config = serde_json::json!({
+                    "listen": format!("127.0.0.1:{relay}"),
+                    "url": url,
+                    "homes": [home.public_key_hex()],
+                });
+                let config = serde_json::from_value(config).unwrap();
+                Some((relay, runtime.block_on(meet::start(config)).ok()?))
+            })
+            .unwrap();
         let (mode, touched) = (Arc::<AtomicUsize>::default(), Arc::<AtomicUsize>::default());
         let (m, t) = (mode.clone(), touched.clone());
         std::thread::spawn(move || {

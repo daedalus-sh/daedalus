@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { TWO_COMPUTERS } from "~/data/two-computers";
 import { FLAKE, SITE_URL, TAP } from "~/names";
 import { pageHead } from "~/site-head";
 
@@ -318,6 +319,15 @@ function DocsPage() {
           Setting it up takes someone comfortable with a terminal, once. These notes set up the box and its other
           computers, then say how to ask it for an app.
         </p>
+        {TWO_COMPUTERS.ready ? (
+          <p className="t-body mt-6 max-w-[690px]">
+            No server?{" "}
+            <a className="link" href="/docs/two-computers">
+              {TWO_COMPUTERS.title}
+            </a>
+            , with a Mac or a Linux computer you have.
+          </p>
+        ) : null}
 
         {/* Jump list */}
         <nav aria-label="Sections" className="mt-10 grid grid-cols-2 gap-x-5 sm:grid-cols-5 sm:gap-y-2">

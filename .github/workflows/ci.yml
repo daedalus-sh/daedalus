@@ -93,6 +93,11 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm test
 
+      # A button renamed here is a page of the documentation that is wrong.
+      - name: The words of "Two computers in ten minutes" are on the screens
+        if: ${{ !cancelled() }}
+        run: node ../website/scripts/check-words.mjs
+
       - name: Build
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm build
@@ -134,7 +139,7 @@ jobs:
             agent/install.sh agent/e2e-tunnel.sh agent/gate.sh
             agent/macos/package.sh agent/ci-ubuntu-packages.sh agent/e2e-join.sh
             agent/e2e-meet.sh
-            agent/release.sh agent/e2e-update.sh agent/e2e-update-inside.sh
+            agent/release.sh agent/two-computers.sh agent/e2e-update.sh agent/e2e-update-inside.sh
             session-host/gate.sh
             ios/core/gate.sh ios/scripts/build-core.sh ios/scripts/build-screens.sh
 

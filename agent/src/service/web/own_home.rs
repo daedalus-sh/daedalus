@@ -9,6 +9,7 @@ use crate::controller::home::{apps, models};
 use crate::core::shared::Shared;
 use serde::Deserialize;
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::{Arc, OnceLock};
@@ -63,11 +64,25 @@ async fn answer(ctx: &Context, pick: Option<String>) -> Reply {
         return output(&server::own(ctx).await?);
     }
     let shared = HOME.get().ok_or(OpError::Missing)?;
+    // An app is on one computer: one that another has cannot be picked here.
+    let mut elsewhere = BTreeMap::new();
+    for id in apps::ids() {
+        if let Some(why) = super::placing::elsewhere(id).await {
+            elsewhere.insert(id, why);
+        }
+    }
+    let pick = pick.filter(|id| !elsewhere.contains_key(id.as_str()));
     let ran = tokio::task::spawn_blocking(move || {
         if let Some(id) = pick {
             apps::add(&id)?;
         }
-        apps::own(shared)
+        let mut home = apps::own(shared)?;
+        for app in &mut home.apps {
+            if let Some(why) = elsewhere.remove(app.id.as_str()) {
+                app.problem = Some(why);
+            }
+        }
+        anyhow::Ok(home)
     });
     let home = ran.await.map_err(|_| OpError::Failed)?;
     output(&home.map_err(|why| {

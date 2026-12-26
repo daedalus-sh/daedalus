@@ -450,6 +450,96 @@ fn a_roll_back_puts_the_old_binaries_back_and_keeps_the_bad_ones_aside() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// The other process of the test below: a swap or a roll back in the folder it
+/// is told, until the cut.
+#[cfg(not(target_os = "macos"))]
+#[test]
+#[ignore = "started by the test below"]
+fn replaces_until_cut() {
+    let dir = std::path::PathBuf::from(std::env::var("UPDATE_CUT_DIR").unwrap());
+    let at = std::env::var("UPDATE_CUT_AT").unwrap().parse().unwrap();
+    crate::util::CUT_AT.store(at, std::sync::atomic::Ordering::Relaxed);
+    if std::env::var("UPDATE_CUT_WHAT").unwrap() == "back" {
+        roll_back_in(&dir).unwrap();
+    } else {
+        swap_in(&staged_in(&dir)).unwrap();
+    }
+    println!("@whole");
+}
+
+/// Every file of a release in `dir`, the new ones waiting beside them.
+#[cfg(not(target_os = "macos"))]
+fn staged_in(dir: &Path) -> Staged {
+    let both = |(_, _, local): &(&str, &str, &str)| {
+        let target = dir.join(local);
+        let new = suffixed(&target, "new");
+        (target, new)
+    };
+    Staged {
+        files: ASSETS.iter().chain(OPTIONAL_ASSETS).map(both).collect(),
+    }
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_power_cut_at_any_step_of_an_update_leaves_a_service_to_start() {
+    let dir = std::env::temp_dir().join(format!("daedalus-swap-cut-{}", std::process::id()));
+    let read = |name: &str| std::fs::read_to_string(dir.join(name)).unwrap_or_default();
+    let service = ASSETS[0].2;
+    let all: Vec<&str> = ASSETS
+        .iter()
+        .chain(OPTIONAL_ASSETS)
+        .map(|(_, _, local)| *local)
+        .collect();
+    let run = |what: &str, at: usize| {
+        let out = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--ignored", "--exact", "--nocapture"])
+            .arg("node::update::tests::replaces_until_cut")
+            .env("UPDATE_CUT_DIR", &dir)
+            .env("UPDATE_CUT_WHAT", what)
+            .env("UPDATE_CUT_AT", at.to_string())
+            .output()
+            .unwrap();
+        String::from_utf8_lossy(&out.stdout).contains("@whole")
+    };
+    for (what, before, after) in [("in", "old", "new"), ("back", "new", "old")] {
+        let mut cuts = 0;
+        for at in 1.. {
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            for name in &all {
+                std::fs::write(dir.join(name), before).unwrap();
+                let waits = if what == "in" { "new" } else { "old" };
+                std::fs::write(dir.join(format!("{name}.{waits}")), after).unwrap();
+            }
+            if run(what, at) {
+                break;
+            }
+            cuts += 1;
+            // Always one to start; the new one only when everything is.
+            let runs = read(service);
+            assert!(
+                runs == before || runs == after,
+                "{what}, cut {at}: {runs:?}"
+            );
+            if runs == after {
+                assert!(all.iter().all(|n| read(n) == after), "{what}, cut {at}");
+            }
+            // And whoever starts there can finish it.
+            if runs == before {
+                if what == "in" {
+                    for name in &all {
+                        std::fs::write(dir.join(format!("{name}.new")), after).unwrap();
+                    }
+                }
+                assert!(run(what, 0), "{what}, after cut {at}");
+            }
+            assert!(all.iter().all(|n| read(n) == after), "{what}, cut {at}");
+        }
+        assert_eq!(cuts, 2 * all.len(), "{what}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
 #[test]
 fn a_probation_run_proves_itself_by_its_page_and_a_report_when_someone_is_there() {
     let s = Duration::from_secs;

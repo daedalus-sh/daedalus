@@ -130,3 +130,18 @@ fn a_server_is_not_asked_for_what_nixos_brings() {
     here.disk = Some(1);
     assert!(unfit(s, "It", &here, (700, 0), true).is_some());
 }
+
+#[test]
+fn each_app_can_go_to_another_computer() {
+    let all = placing().unwrap();
+    for id in ids() {
+        assert_eq!(all.cannot(id), Vec::<String>::new(), "{id}");
+        assert!(all.apps[id].asks().is_empty(), "{id}");
+        let plan = all.plan(id, "studio", &[]).unwrap();
+        // The same version and the same ceiling as on the computer at home.
+        for run in plan.apps[id].runs.values() {
+            assert!(run.image.contains("@sha256:"), "{id}: {}", run.image);
+            assert!(run.limits.as_ref().unwrap().memory_mb.is_some(), "{id}");
+        }
+    }
+}

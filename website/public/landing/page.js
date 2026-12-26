@@ -1,307 +1,100 @@
-// The page itself: the words around the light, the door other machines come in by, and the story
-// told by turning lamps on.
-import { open, plan, cellAt } from "/landing/light.js";
-import { Crew, ENOUGH } from "/landing/crew.js";
-import { Film, heroPose, wide } from "/landing/film.js";
+// The page itself: the story the scroll tells with a flock of birds, one for each computer, and the
+// door a real second machine comes in by. Its bird flies from its own screen to this one.
+import { C, paint, bird, says, dotted } from "/landing/birds.js";
+import { Hill, River } from "/landing/hill.js";
 import { nextDoor, host, join, code } from "/landing/links.js";
 
-const $ = (id) => document.getElementById(id), root = document.documentElement;
+const $ = (id) => document.getElementById(id);
 const calm = matchMedia("(prefers-reduced-motion:reduce)").matches, touch = matchMedia("(pointer:coarse)").matches;
-const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-const query = new URLSearchParams(location.search);
 const guest = location.hash.match(/^#(w=)?([A-Z2-9]{8})$/);
-
-/* ---- this machine, as far as a page can tell ---- */
-const ua = navigator.userAgent, small = Math.min(screen.width, screen.height) < 600;
-const NAME = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 2) ? "iPad" : /Android/.test(ua) ? (small ? "Android phone" : "Android tablet") : /Macintosh/.test(ua) ? "Mac" : /CrOS/.test(ua) ? "Chromebook" : /Windows/.test(ua) ? "Windows PC" : /Linux/.test(ua) ? "Linux computer" : "computer";
-const PPI = touch ? (small ? 155 : 132) : NAME === "Mac" ? 122 : 108; // CSS pixels to an inch, so that the band is one size on every screen
-const said = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} billion` : n >= 9.5e6 ? `${Math.round(n / 1e6)} million` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} million` : `${Math.max(1, Math.round(n / 1e3))} thousand`);
-const secs = (ms) => (ms < 9950 ? (ms / 1000).toFixed(1) : Math.round(ms / 1000)) + " s";
 const html = (s) => String(s).replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
-const COUNT = ["", "One", "Two", "Three"];
-
-/* ---- colour: what each lamp and the sky look like. On open paper they add up to the paper's own white ---- */
-const TINT = {
-  1: [[0.95, 0.62, 0.36], [0, 0, 0], [0, 0, 0], [0.05, 0.36, 0.62]],
-  2: [[0.88, 0.32, 0.06], [0.09, 0.42, 0.46], [0, 0, 0], [0.03, 0.26, 0.48]],
-  3: [[0.5, 0.29, 0.03], [0.01, 0.37, 0.33], [0.46, 0.17, 0.25], [0.03, 0.17, 0.39]],
-};
-const SUNS = [[-58, 21], [62, 19], [8, 36]];
-
-/* ---- how far the band runs in the opening (in arcs, for its two rows). film.js knows where it sits ---- */
-const NO = [4, 4];
-const hero = (css) => ({ ...heroPose(css), ext: [wide(css) ? [2, 6] : [2.4, 5.6], NO] });
-
-let crew, gpu, now = TINT[1].flat(), from = now, goal = "1", turned = 0, shown = 0, settled = 0, smooth = 0, seen = false;
-const paint = (t) => {
-  const key = String(clamp(crew.lit, 1, 3));
-  if (key !== goal) { goal = key; from = now; turned = t; }
-  const q = calm || !turned ? 1 : clamp((t - turned) / 1300, 0, 1), e = q * q * (3 - 2 * q), to = TINT[goal].flat(), eye = crew.eye ?? crew.win.view;
-  now = to.map((v, i) => from[i] + (v - from[i]) * e);
-  // New light is shown often while the picture is young, and seldom once a frame changes little.
-  const few = Math.min(...crew.paths), wait = Math.max(few < 3 ? 0 : few < 12 ? 60 : few < 60 ? 160 : 400, smooth * 5), due = crew.dirty && t - settled >= wait, fresh = due && !crew.running, look = eye.join() + now.join() + canvas.width;
-  // The live picture takes over only once it is as clean as the finished one it lies on, or somebody is here to watch it being drawn.
-  if (!seen && few >= (crew.peers.size || guest ? 1 : 64)) { seen = true; canvas.classList.add("on"); }
-  crew.hold = due; // no new work until this frame has had its turn
-  if (fresh || look !== shown) {
-    gpu.show([0, 3, 6, 9].flatMap((i) => [now[i], now[i + 1], now[i + 2], 0]), eye, crew.paths, fresh);
-    shown = look; if (fresh) { crew.dirty = false; settled = t; crew.pause(gpu.done(), (ms) => { smooth = ms; }); }
-  }
-};
-
-/* ---- your lamp: it stands where you point ---- */
-let want = [...SUNS[0]], held = [...SUNS[0]], lit = 0, tick = 0;
-const lamp = (t) => { // eases towards the hand, and waits until the picture has seen the last step
-  const dt = Math.min(0.1, (t - tick) / 1000); tick = t;
-  const k = calm ? 1 : 1 - Math.exp(-dt / 0.13);
-  held = held.map((v, i) => (Math.abs(want[i] - v) < 0.15 ? want[i] : v + (want[i] - v) * k));
-  if (held.join() !== lamp.at && (crew.fresh || t - (lamp.t ?? 0) > 120)) { lamp.at = held.join(); lamp.t = t; crew.aim([...held]); }
-};
-let lining = false; // another machine can also drag its picture into line
-const point = (e) => {
-  if (!crew || e.target.closest?.(".paper,.door,.nav,button,a")) return;
-  if (e.pointerType === "mouse") want = [(e.clientX / innerWidth - 0.5) * 156, 13 + 30 * (e.clientY / innerHeight) ** 1.3];
-  else if (point.was && !lining) want = [clamp(want[0] + (e.clientX - point.was[0]) * 0.42, -82, 82), clamp(want[1] + (guest ? (e.clientY - point.was[1]) * 0.12 : 0), 13, 45)];
-  point.was = [e.clientX, e.clientY]; lit = 1;
-};
-addEventListener("pointerdown", (e) => { point.was = [e.clientX, e.clientY]; });
-["pointerup", "pointercancel"].forEach((v) => addEventListener(v, () => { point.was = null; }));
-addEventListener("pointermove", point, { passive: true });
-
-/* ---- start drawing ---- */
-const canvas = $("light"), stage = $("stage");
-const box = () => { const r = stage.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; };
-const film = guest ? null : new Film(stage, $("first"));
-const live = async () => {
-  if (crew) return crew;
-  gpu = open(canvas);
-  if (!gpu) return null;
-  // Ask the card how fast it is, then choose a sharpness it can finish in about fifteen seconds.
-  const w = { id: 1, w: 512, h: 320, view: [-0.15, -0.1, 0.3, 0.2], ext: [[-50, 50], NO] }, p = plan(w);
-  gpu.open(w, false);
-  const go = async (k, n) => { const t = performance.now(); await gpu.run(Array.from({ length: k }, (_, i) => ({ win: w, lamp: 0, sun: SUNS[0], c: cellAt(p, i), i0: 0, n, w: [0, 0, 0, 0] }))); return (k * n * p.bw * p.rows) / (performance.now() - t); };
-  await go(1, 1); await go(2, 1);
-  let speed = await go(6, 1);
-  if (speed > 8000) speed = await go(24, 4);
-  const css = box(), sharp = clamp(Math.sqrt((speed * 0.65 * 15000) / (css[0] * css[1] * ENOUGH)), 0.5, Math.min(1.5, devicePixelRatio || 1));
-  const scale = +(query.get("scale") ?? sharp);
-  crew = new Crew(gpu, { css, scale, pose: hero(css), ppi: PPI, name: NAME, suns: SUNS, onchange: changed });
-  crew.cost = 1 / speed;
-  sizeCanvas(css);
-  requestAnimationFrame(frame); setInterval(beat, 500);
-  return crew;
-};
-const sizeCanvas = ([w, h]) => { const d = Math.min(2, devicePixelRatio || 1); canvas.width = Math.round(w * d); canvas.height = Math.round(h * d); };
-let resized = 0;
-const frame = (t) => {
-  requestAnimationFrame(frame);
-  if (gpu.lost) { canvas.classList.remove("on"); return; }
-  // A card too slow to draw it as sharp as the finished picture leaves that one up, until there is company.
-  crew.paused = document.hidden || crew.covered || (!guest && !crew.peers.size && !seen && crew.scale < 0.9 && !query.has("scale"));
-  if (guest && crew.at) follow();
-  if (guest && !crew.placed) return;
-  if (guest && !lamp.mine) { lamp.mine = true; want = [...SUNS[crew.lamp]]; held = [...want]; }
-  lamp(t); crew.step(t, calm); paint(t); crew.work();
-};
-addEventListener("resize", () => {
-  clearTimeout(resized);
-  resized = setTimeout(() => {
-    const css = box();
-    if (film) { film.size(css); scrolled(); }
-    if (!crew) return;
-    const [w, h] = crew.css;
-    if (css[0] === w && Math.abs(css[1] - h) < 2) return;
-    crew.css = css; sizeCanvas(css);
-    if (crew.host) { if (!crew.fixed) crew.go(hero(css)); crew.view(6); } else crew.hello("size");
-  }, 120);
-});
-
-/* ---- who is drawing ---- */
+const ua = navigator.userAgent, little = Math.min(screen.width, screen.height) < 600;
+const NAME = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 2) ? "iPad" : /Android/.test(ua) ? (little ? "Android phone" : "Android tablet") : /Macintosh/.test(ua) ? "Mac" : /CrOS/.test(ua) ? "Chromebook" : /Windows/.test(ua) ? "Windows PC" : /Linux/.test(ua) ? "Linux computer" : "computer";
 const news = (s) => { $("news").textContent = s; };
-const dot = (s) => `<i style="--c:var(--l${s | 0})"></i>`;
-let seenEnd = 0;
-const beat = () => {
-  crew.second();
-  const list = crew.list(), sum = list.reduce((a, p) => a + p.rate, 0);
-  if (!guest && !seen) return;
-  if (guest) { const el = $("rate"); if (el) el.textContent = crew.host ? "" : sum > 0 ? `Drawing ${said(crew.rate)} of ${said(sum)} light paths a second.` : "The picture is finished, so nothing is running."; return; }
-  const me = list[0], done = !crew.boss.busy;
-  let s;
-  if (done) s = `${crew.boss.took ? `Drawn in ${secs(crew.boss.took)} by ${list.length > 1 ? `${COUNT[list.length].toLowerCase()} machines` : `this ${me.name}`}. Nothing is running now.` : ""} <button id="redo">Draw it again</button>`;
-  else if (list.length === 1) s = me.rate ? `<span>${dot(0)}This light is your ${me.name}, drawing ${said(me.rate)} paths a second. ${touch ? "Drag to move it." : "Move your pointer."}</span>` : "";
-  else s = list.map((p, i) => `<span>${dot(p.slot)}${i ? html(p.name) : `This ${html(p.name)}`}, ${said(p.rate)}</span>`).join("") + `<span>${said(sum)} light paths a second together</span>`;
-  if (!done || seenEnd !== crew.boss.took + list.length) { $("who").innerHTML = s; seenEnd = done ? crew.boss.took + list.length : 0; }
-};
-$("who").addEventListener("click", (e) => { if (e.target.id === "redo") crew.again(); });
 
-/* ---- the door ---- */
-const X = `<button class="x" aria-label="Close"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 3l12 12M15 3L3 15"/></svg></button>`;
-const SPOT = { left: "M2.5 5.5h6v13h-6z", right: "M17.5 5.5h6v13h-6z", below: "M10 17.5h6v5h-6z" }, BIG = { left: "M11 7.5h12.5v9H11z", right: "M2.5 7.5H15v9H2.5z", below: "M4.5 3.5h17v11h-17z" };
-const spots = (p) => `<div class="spot" role="group" aria-label="Where ${html(p.name)} is">${["left", "right", "below"].map((s) => `<button data-id="${html(p.id)}" data-side="${s}" aria-pressed="${p.side === s}" aria-label="${{ left: "On the left", right: "On the right", below: "In front" }[s]}"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><path d="${BIG[s]}" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="${SPOT[s]}" fill="currentColor"/></svg></button>`).join("")}</div>`;
-let room = null, state = "shut", asking = false, tray;
-const base = location.origin + location.pathname;
-const door = async () => {
-  const el = $("door"), show = state !== "shut";
-  $("add").setAttribute("aria-expanded", show);
-  el.hidden = !show; el.classList.toggle("high", state === "in" || state === "left"); // clear of the place where the band crosses
-  if (!show) return;
-  const near = touch && small ? "" : `<button class="btn quiet small" id="near">Open a second window here</button>`;
-  let s = X;
-  const peers = crew.list().slice(1);
-  if (state === "wait") s += `<h3>One moment.</h3><p>Opening a door for the other computer.</p>`;
-  if (state === "trying") s += `<h3>Someone’s here.</h3><p>Looking for a direct line between the two.</p>`;
-  if (state === "apart") s += `<h3>These two can’t reach each other.</h3><p>Their networks don’t allow a direct line. Put both on the same Wi-Fi and try again.</p><button class="btn small" id="retry">Try again</button>${near}`;
-  if (state === "away") s += `<h3>${near ? "Try it with a second window." : "Other computers can’t join right now."}</h3><p>${near ? "The meeting point for other computers can’t be reached right now. A window on this one works the same way: move it around and see." : "The meeting point can’t be reached. The picture carries on by itself."}</p>${near.replace(" quiet", "")}`;
-  if (state === "open" && room) {
-    const { qr } = await import("/landing/qr.js"), url = `${base}#${room.code}`, m = qr(url), n = m.length;
-    const d = m.map((r, y) => r.map((b, x) => (b ? `M${x} ${y}h1v1h-1z` : "")).join("")).join("");
-    s += `<h3>${touch ? "Open this on the other one." : "Point your phone at this."}</h3><p>It joins in the browser. There’s nothing to install.</p>
-      <svg class="qr" viewBox="0 0 ${n} ${n}" role="img" aria-label="QR code for ${html(url)}" shape-rendering="crispEdges"><path d="${d}" fill="#1a1a1c"/></svg>
-      <p class="adr">${html(url.replace(/^https?:\/\//, "").replace(/#.*/, ""))}#<b>${room.code}</b></p>${touch && navigator.share ? `<button class="btn small" id="send">Send the link</button>` : ""}${near}`;
-  }
-  if (state === "in") {
-    const p = peers.at(-1);
-    s += `<h3>${peers.length ? (peers.length === 1 ? `${html(p.name)} is in.` : `${COUNT[peers.length + 1]} machines, one picture.`) : "Nobody else is here."}</h3>
-      <p>${peers.some((q) => !q.local) ? "Say where it sits. “Line it up” on the other screen does the last inch." : peers.length ? "Move the other window around. It looks out on the same place." : ""}</p>
-      <ul class="crew">${peers.map((q) => `<li><span>${dot(q.slot)}${html(q.name)}</span>${q.local ? "" : spots(q)}</li>`).join("")}</ul>
-      <button class="btn small" id="again">Draw it again together</button>${peers.length < 2 ? `<button class="btn quiet small" id="more">Add one more</button>` : ""}`;
-  }
-  if (state === "left") s += `<h3>${html(crew.left?.name ?? "It")} left.</h3><p>Its light stays, and this ${NAME} took its work back.</p><button class="btn small" id="more">Add another computer</button>`;
-  const held = el.contains(document.activeElement) ? document.activeElement : null, key = held && (held.id || held.dataset.side);
-  el.innerHTML = s;
-  if (key) (el.querySelector(`#${CSS.escape(key)}`) ?? el.querySelector(`[data-side="${key}"]`) ?? el.querySelector(".x"))?.focus({ preventScroll: true });
-};
-const go = (s) => { state = s; door(); };
-const arrive = (link, id) => { crew.join(link, id); };
-const ring = async () => { // open the door
-  if (!(await live())) { $("add").disabled = true; $("add").textContent = "This browser can’t draw it"; return; }
-  if (state !== "shut") return go("shut");
-  if (crew.peers.size) return go("in");
-  knock();
-};
-const knock = async () => {
-  if (room?.ok) return go("open");
-  if (asking) return go("wait");
-  asking = true; go("wait");
-  try {
-    room = { ...(await host({ arrive, trying: () => { if (state !== "shut") go("trying"); }, failed: () => go("apart"), closed: () => { if (room) room.ok = false; if (state === "open") go("away"); } })), ok: true };
-    if (state === "wait") go("open");
-  } catch { if (state === "wait") go("away"); }
-  asking = false;
-};
-const beside = () => {
-  tray ??= { code: code() }; tray.ch ??= nextDoor(tray.code, true, arrive);
-  const w = Math.min(560, Math.round(screen.availWidth * 0.42)), h = Math.min(640, Math.round(outerHeight * 0.72));
-  const free = screen.availWidth - (screenX + outerWidth), left = free > 300 ? screenX + outerWidth + 8 : screenX + outerWidth - w - 48, top = screenY + Math.round((outerHeight - h) * 0.6);
-  window.open(`${location.pathname}${location.search}#w=${tray.code}`, "_blank", `popup,width=${w},height=${h},left=${left},top=${top}`);
-};
-$("add").addEventListener("click", ring);
-$("door").addEventListener("click", (e) => {
-  const b = e.target.closest("button");
-  if (!b) return;
-  if (b.classList.contains("x")) { go("shut"); $("add").focus({ preventScroll: true }); }
-  else if (b.dataset.side) crew.side(b.dataset.id, b.dataset.side);
-  else if (b.id === "near") beside();
-  else if (b.id === "more" || b.id === "retry") knock();
-  else if (b.id === "again") crew.again();
-  else if (b.id === "send") navigator.share({ url: `${base}#${room.code}` }).catch(() => {});
-});
-addEventListener("keydown", (e) => { if (e.key === "Escape" && state !== "shut" && !guest) { go("shut"); $("add").focus({ preventScroll: true }); } });
-const spot = () => [screenX + (outerWidth - innerWidth) / 2, screenY + (outerHeight - innerHeight)];
+/* ---- the flock: where each bird stands, on a wide screen and on a tall one ---- */
+const YOURS = [
+  { name: "Home server", os: "NixOS", has: "64 GB memory", runs: ["Photos", "Films", "Notes", "Home Assistant"], wide: [[0.44, 1], [0.43, 1]], tall: [[0.17, 1], [0.34, 1]] },
+  { name: "MacBook Pro", os: "macOS", has: "48 GB memory", runs: ["Coding agents"], wide: [[0.56, 1], [0.485, 2]], tall: [[0.4, 1], [0.46, 2]] },
+  { name: "Gaming PC", os: "Windows", has: "24 GB graphics card", runs: ["AI models"], wide: [[0.68, 1], [0.575, 1]], tall: [[0.62, 1], [0.66, 1]] },
+  { name: "Old laptop", os: "Ubuntu", has: "8 GB memory", runs: ["Backups"], wide: [[0.8, 1], [0.63, 2]], tall: [[0.85, 1], [0.62, 2]] },
+].map((b, i) => ({ ...b, n: i, on: i < 1, left: i === 3 }));
+const THEIRS = [
+  { name: "Your parents’ PC", wide: [0.12, 1], tall: [0.1, 2] }, { name: "Their tablet", wide: [0.2, 2], tall: [0.24, 2] },
+  { name: "A friend’s spare PC", wide: [0.79, 1], tall: [0.84, 2], left: true }, { name: "Your friend’s laptop", wide: [0.875, 2], tall: [0.93, 1], left: true },
+].map((b, i) => ({ ...b, n: i + 7, on: true, side: i < 2 ? "left" : "right" }));
 
-/* ---- somebody came or went ---- */
-let many = 1;
-const title = (s) => { const t = $("title"); if (t.textContent === s) return; if (calm) { t.textContent = s; return; } t.classList.add("turn"); setTimeout(() => { t.textContent = s; t.classList.remove("turn"); }, 450); };
-const changed = () => {
-  if (guest) return arrived();
-  const n = crew.list().length;
-  if (n === many) { if (state === "in") door(); return; }
-  if (n > many) {
-    news(`${crew.list().at(-1).name} joined.`);
-    title(n === 2 ? "This is one computer now." : `${COUNT[n]} machines. One\u00a0computer.`);
-    $("add").textContent = "Who’s here"; $("ran").textContent = $("ran").textContent.replace("The picture above is one.", "You just ran one.");
-    go("in");
-  } else {
-    news(`${crew.left?.name} left. The picture stays.`);
-    title(n > 1 ? `${COUNT[n]} machines. One\u00a0computer.` : "It left, and nothing\u00a0broke.");
-    if (n === 1) { $("add").textContent = "Add another computer"; if (state !== "shut") go("left"); } else door();
+const hill = new Hill($("hill"), { calm, alone: !!guest }), night = guest ? null : new Hill($("night"), { night: true, calm });
+hill.homes = [[0.525, 0], [0.16, 0.2], [0.83, 0.4]];
+if (night) night.birds = YOURS.slice(0, 3).map((b, i) => ({ n: i, on: false, left: i === 2, at: [0.64 + i * 0.07, 1] }));
+const nest = () => night?.birds.forEach((b, i) => { b.at = [night.small ? 0.5 + i * 0.15 : 0.64 + i * 0.07, 1]; });
+const URUS = ["Home server", "MacBook Pro", "Gaming PC", "Old laptop", "Phone", "Your parents’ PC", "Their tablet", "A friend’s spare PC", "A borrowed one"].map((name) => ({ name }));
+const bend = guest ? null : new River($("bend"), { calm, birds: URUS });
+if (bend) $("urus").innerHTML = URUS.map((b) => `<button aria-label="${b.name}"><span>${b.name}</span></button>`).join("");
+const stand = () => URUS.forEach((b, i) => { const e = $("urus").children[i], S = bend.S; e.style.cssText = `left:${b.x * S}px;top:${b.y * S}px;width:${20 * S}px;height:${21 * S}px`; e.onclick = () => bend.sing(i); });
+let step = -1, real = []; // real: birds of machines that joined this page
+const place = (b) => (hill.small ? b.tall : b.wide);
+const from = (b, side) => { const [, y] = hill.spot(0.5, 1); b.x = side === "left" ? -30 - Math.random() * 60 : hill.W + 10 + Math.random() * 90; b.y = y - 40 - Math.random() * hill.H * 0.3; return b; };
+const lent = () => { // machines nobody here owns: many, behind and in front of yours
+  const out = [], per = hill.small ? 7 : 17;
+  for (let r = 0; r < 3; r++) for (let i = 0; i < per; i++) {
+    const x = (i + 0.5 + (r % 2) * 0.4 + Math.sin(i * 7.3 + r * 2.1) * 0.16) / per;
+    if (r && [...YOURS.map((b) => place(b)[1]), ...THEIRS.map(place)].some(([X, R]) => R === r && Math.abs(X - x) * hill.W < 21)) continue;
+    if (x < 0.97) out.push(from({ n: 20 + out.length, on: true, lent: true, at: [x, r], left: Math.sin(i * 3.1 + r) > 0.2, wait: Math.random() * 1.1 }, x < 0.35 ? "left" : "right"));
   }
-  many = n;
-  crew.light(crew.joined ?? 1, "");
-  scrolled();
+  return out;
+};
+const go = (s) => {
+  if (s === step || !hill.W) return;
+  const was = step; step = s;
+  document.querySelectorAll(".say").forEach((e, i) => e.classList.toggle("on", i === s));
+  const near = s >= 3 ? 1 : 0;
+  YOURS.forEach((b, i) => { b.at = place(b)[near]; const on = s >= 2 || i === 0; if (on !== b.on && (was < 2) !== (s < 2)) { if (on && !calm) { b.hop = 8 + i * 5; b.sing = 0.6 + i * 0.4; } b.on = on; } });
+  const have = hill.birds.filter((b) => !YOURS.includes(b) && !real.includes(b) && !b.off);
+  const theirs = have.filter((b) => !b.lent), more = have.filter((b) => b.lent);
+  if (near && !theirs.length) theirs.push(...THEIRS.map((b) => from({ ...b, at: place(b), off: null, gone: false }, b.side)));
+  if (s === 4 && !more.length) more.push(...lent());
+  if (!near) theirs.forEach((b) => { b.off = b.side; });
+  if (s !== 4) more.forEach((b) => { b.off = b.at[0] < 0.35 ? "left" : "right"; b.wait = calm ? 0 : Math.random() * 0.8; });
+  const left = hill.birds.filter((b) => b.off && !theirs.includes(b) && !more.includes(b));
+  hill.birds = (calm ? [...more, ...theirs, ...YOURS, ...real] : [...left, ...more, ...theirs, ...YOURS, ...real]).filter((b) => !(calm && b.off));
+  buttons(); rows();
+};
+const progress = () => { const r = $("sky").getBoundingClientRect(), room = r.height - $("stage").offsetHeight; return Math.max(0, Math.min(5, (-r.top / room) * 5)); };
+const scrolled = () => { const p = progress(); hill.day = 0.35 + p * 0.11; go(p < 0.5 ? 0 : Math.min(5, Math.floor(p + 0.35))); };
+
+/* ---- birds you can touch ---- */
+let touchable = [];
+const buttons = () => {
+  touchable = [...YOURS, ...hill.birds.filter((b) => b.name && !b.off && !YOURS.includes(b))];
+  $("hits").innerHTML = touchable.map((b) => `<button aria-label="${html(b.name)}"><span>${html(b.name)}</span></button>`).join("");
+  [...$("hits").children].forEach((e, i) => (e.onclick = () => press(touchable[i])));
+};
+const press = (b) => {
+  if (b.link) { home(b); return; }
+  if (YOURS.includes(b)) return toggle(b);
+  b.hop = 8; b.sing = 0.8;
+};
+const toggle = (b) => { b.on = !b.on; b.hop = 8; if (b.on) b.sing = 0.8; pick = YOURS.indexOf(b); rows(); };
+const follow = () => {
+  const S = hill.S;
+  touchable.forEach((b, i) => { const e = $("hits").children[i]; if (!e) return; const s = e.style; s.display = b.fly ? "none" : ""; s.width = 20 * S + "px"; s.height = 21 * S + "px"; s.transform = `translate(${Math.round(b.x * S)}px,${Math.round(b.y * S)}px)`; });
+  const [x, y, R] = hill.sunAt, s = $("sun").style; s.left = (x - R) * S + "px"; s.top = (y - R) * S + "px"; s.width = s.height = R * 2 * S + "px";
 };
 
-/* ---- the story: scrolling moves the camera. x counts poses, see film.js ---- */
-const steps = [...$("steps").children], STAY = 0.62, GLIDE = 1; // how much scrolling a step holds still for, and how much the way to the next one takes
-let x = 0, goalX = 0, gliding = 0;
-const where = () => {
-  const vh = innerHeight, r = $("size").getBoundingClientRect();
-  if (r.bottom <= 0) return 6;
-  if (r.top > 0) return clamp((vh * 0.92 - r.top) / (vh * 0.92), 0, 1);
-  let p = clamp(-r.top / (r.height - $("steps").offsetHeight), 0, 1) * (steps.length * STAY + (steps.length - 1) * GLIDE);
-  for (let k = 1; k < steps.length; k++) {
-    if (p <= STAY) return k;
-    if ((p -= STAY) < GLIDE) return k + p / GLIDE;
-    p -= GLIDE;
-  }
-  return steps.length;
-};
-const set = () => {
-  film.draw(x);
-  steps.forEach((s, i) => { // one text is gone before the next one comes
-    const d = film.x - (i + 1), o = i === 0 && d < 0 ? 1 : i === 4 && d > 0 ? 1 : clamp(1 - (Math.abs(d) - 0.04) / 0.3, 0, 1);
-    s.style.opacity = o; s.style.visibility = o ? "visible" : "hidden"; s.style.transform = calm || o === 1 ? "none" : `translateY(${(d < 0 ? 1 : -1) * (1 - o) * 26}px)`;
-  });
-  canvas.style.opacity = x < 0.35 ? 1 - x / 0.35 : 0; canvas.style.transform = x && x < 0.35 ? film.carry(x) : "none";
-  if (crew) { const was = crew.covered; crew.covered = x >= 0.35 && !crew.peers.size; if (was && !crew.covered) shown = 0; }
-};
-const glide = (t) => {
-  const dt = clamp(t - gliding, 0, 50); gliding = t;
-  x = Math.abs(goalX - x) < 0.0008 ? goalX : x + (goalX - x) * (1 - Math.exp(-dt / 70)); // a wheel turns in jerks; the camera doesn't
-  set();
-  if (x !== goalX) requestAnimationFrame(glide); else gliding = 0;
-};
-const scrolled = () => {
-  const at = calm ? Math.round(where()) : where();
-  $("who").classList.toggle("off", at > 0.05 || (state !== "shut" && innerWidth < 860));
-  const lift = at < 6 ? Math.min(0, $("size").getBoundingClientRect().bottom - innerHeight) : 0; // the last picture leaves with its text
-  if (lift !== film.lift) { film.lift = lift; if (!gliding) set(); }
-  if (at === goalX) return;
-  goalX = at;
-  if (calm || (x >= 6) !== (at >= 6)) { x = at; return set(); } // the end of the page changes behind the paper
-  if (!gliding) { gliding = performance.now(); requestAnimationFrame(glide); }
-};
-
-/* ---- being the other machine ---- */
-const here = (h, p, foot = "") => { const el = $("here"); el.hidden = false; el.innerHTML = `<h1>${h}</h1><p>${p}</p><div class="foot">${foot}</div>`; };
-const HOW = ["Drag to move your light.", "Drag until the band meets the other screen."];
-$("here").addEventListener("click", (e) => { if (e.target.id !== "line") return; lining = !lining; e.target.setAttribute("aria-pressed", lining); e.target.textContent = lining ? "Done" : "Line it up"; $("how").textContent = HOW[+lining]; });
-let landed = false;
-const arrived = () => {
-  if (crew.host) { landed = false; return here("The other one left. The picture\u00a0stays.", "What was drawn is still here, and this machine finishes the rest.", `<span></span><a class="btn small" href="/">See what this is</a>`); }
-  if (!crew.placed || landed) return;
-  landed = true;
-  here(crew.at ? "Same place, second\u00a0window." : `This ${NAME} is part of it&nbsp;now.`, `<span id="rate"></span>`, `<p id="how">${crew.at ? "Move this window around." : HOW[0]}</p>${crew.at ? "" : `<button class="btn quiet small" id="line" aria-pressed="false">Line it up</button>`}`);
-};
-let last = "";
-const follow = () => { const at = spot(), k = at.join(); if (k !== last) { last = k; crew.at = at; crew.upstream?.send({ t: "at", at }); } };
-const visit = async () => {
-  here("Joining.", "");
-  if (!(await live())) return here("This one can’t draw.", "Its browser has no way to use the graphics card. Try another machine.", `<span></span><a class="btn small" href="/">See what this is</a>`);
-  crew.boss.layers = []; crew.paused = true;
-  if (guest[1]) { nextDoor(guest[2], false, (l) => crew.follow(l, spot())); return; }
-  try { crew.follow(await join(guest[2])); } catch (e) {
-    const why = { apart: ["These two can’t reach each other.", "Their networks don’t allow a direct line. Put both on the same Wi-Fi and open the link again."], full: ["It’s full.", "Three machines is the most one picture takes."], away: ["Can’t reach the meeting point.", "Try the link again in a minute."] }[e.message] ?? ["That code has run out.", "Ask the other screen for a new one."];
-    here(why[0], why[1], `<span></span><a class="btn small" href="/">See what this is</a>`);
-  }
-  let hold = null, d = [0, 0], due = 0;
-  stage.addEventListener("pointerdown", (e) => { hold = [e.clientX, e.clientY]; stage.setPointerCapture(e.pointerId); });
-  stage.addEventListener("pointermove", (e) => {
-    if (!hold || !lining || !crew.upstream) { hold = hold && [e.clientX, e.clientY]; return; }
-    d = [d[0] - (e.clientX - hold[0]), d[1] - (e.clientY - hold[1])]; hold = [e.clientX, e.clientY];
-    due ||= requestAnimationFrame(() => { crew.upstream?.send({ t: "nudge", d }); d = [0, 0]; due = 0; });
-  });
-  ["pointerup", "pointercancel"].forEach((v) => stage.addEventListener(v, () => { hold = null; }));
+/* ---- the list of computers ---- */
+let pick = 0;
+const small = (b, w) => `<canvas width="28" height="23" style="width:${w}px" data-b="${b.n}"></canvas>`;
+const rows = () => {
+  if (guest) return;
+  const key = document.activeElement?.id, f = YOURS[pick];
+  $("count").textContent = `${YOURS.filter((b) => b.on).length} of 4 awake`;
+  $("list").innerHTML = YOURS.map((b, i) => `<button class="pc" id="r${i}" aria-pressed="${i === pick}">${small(b, 56)}<span>${b.name}<small>${b.runs.join(", ")}</small></span><em class="${b.on ? "a" : ""}">${b.on ? "awake" : "asleep"}</em></button>`).join("");
+  $("one").innerHTML = `${small(f, 112)}<div><h3>${f.name}</h3><small>${f.on ? "Awake now" : "Asleep. It wakes when you need it."}</small></div><dl><dt>System</dt><dd>${f.os}</dd><dt>Has</dt><dd>${f.has}</dd><dt>Runs</dt><dd>${f.runs.join(", ")}</dd></dl><button class="btn quiet" id="tog">${f.on ? "Let it sleep" : "Wake it"}</button>`;
+  YOURS.forEach((b, i) => ($(`r${i}`).onclick = () => { pick = i; rows(); }));
+  $("tog").onclick = () => toggle(YOURS[pick]);
+  document.querySelectorAll("[data-b]").forEach((c) => { const g = c.getContext("2d"), b = YOURS[c.dataset.b]; bird(g, b.on ? "awake" : "asleep", 1, 1, { on: "up" }); if (!b.on) says(g, "z", 2, 1, false, 1); });
+  if (key && /^(r\d|tog)$/.test(key)) $(key)?.focus({ preventScroll: true });
 };
 
 /* ---- one address for every AI ---- */
@@ -311,7 +104,7 @@ const THINGS = [
   ["Home", 0, 3, "“Did I leave the lights on?”"], ["Your own app", 0, 1, "“You built it on Sunday. It already knows how to use it.”"],
 ];
 const things = $("things");
-things.innerHTML = THINGS.map(([n, on, k], i) => `<button data-i="${i}" aria-pressed="${!!on}">${n}<sup aria-hidden="true">${k}</sup></button>`).join("");
+things.innerHTML = THINGS.map(([n, on, k], i) => `<button data-i="${i}" aria-pressed="${!!on}"><span>${n}</span><i aria-hidden="true"></i><small>${k} tool${k > 1 ? "s" : ""}</small></button>`).join("");
 const ask = (i) => {
   const on = [...things.children].filter((b) => b.getAttribute("aria-pressed") === "true"), n = on.reduce((a, b) => a + THINGS[b.dataset.i][2], 0);
   const q = i !== undefined && things.children[i].getAttribute("aria-pressed") === "true" ? i : on.at(-1)?.dataset.i;
@@ -320,17 +113,156 @@ const ask = (i) => {
 things.addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") !== "true"); ask(b.dataset.i); });
 ask(0);
 
-if (guest) visit();
-else {
-  film.size(box()); scrolled(); set();
-  addEventListener("scroll", scrolled, { passive: true });
-  const rest = () => {
-    film.load();
-    // With a pointer to follow, the opening is drawn here and answers it. A phone draws once it has company: nobody's battery is spent on a page.
-    if (!touch && !calm) live();
-    setInterval(() => { if (crew?.peers.size) crew.at = spot(); }, 250);
+/* ---- a real second machine ---- */
+const INVITE = touch && little ? "Add another computer" : "Try it with your phone";
+$("add").textContent = INVITE;
+const X = `<button class="x" aria-label="Close"><svg width="18" height="18" viewBox="0 0 9 9" fill="none" stroke="currentColor" aria-hidden="true"><path d="M1 1l7 7M8 1L1 8"/></svg></button>`;
+let state = "shut", room = null, asking = false, tray, gone = "";
+const base = location.origin + location.pathname;
+const title = (s) => { $("title").textContent = s; };
+const door = async (s = state) => {
+  state = s;
+  const el = $("door"), near = touch && little ? "" : `<button class="btn quiet small" id="near">Open a second window here</button>`;
+  $("add").setAttribute("aria-expanded", s !== "shut"); el.hidden = s === "shut";
+  if (s === "shut") return;
+  let h = "";
+  if (s === "wait") h = `<h3>One moment.</h3><p>Opening a door for the other computer.</p>`;
+  if (s === "trying") h = `<h3>Someone’s here.</h3><p>Looking for a direct line between the two.</p>`;
+  if (s === "apart") h = `<h3>These two can’t reach each other.</h3><p>Their networks don’t allow a direct line. Put both on the same Wi-Fi and try again.</p><button class="btn small" id="more">Try again</button>${near}`;
+  if (s === "away") h = `<h3>Other computers can’t join right now.</h3><p>The meeting point can’t be reached.${near ? " A window on this one works the same way." : ""}</p>${near}`;
+  if (s === "open") {
+    const { qr } = await import("/landing/qr.js"), url = `${base}#${room.code}`, m = qr(url), n = m.length;
+    if (state !== "open") return;
+    const d = m.map((r, y) => r.map((b, x) => (b ? `M${x} ${y}h1v1h-1z` : "")).join("")).join("");
+    h = `<h3>${touch ? "Open this on the other one." : "Point your phone at this."}</h3><p>It joins in the browser, and its bird flies over here. There’s nothing to install.</p><svg class="qr" viewBox="0 0 ${n} ${n}" role="img" aria-label="QR code for ${html(url)}" shape-rendering="crispEdges"><path d="${d}" fill="#161616"/></svg><p class="adr">${html(url.replace(/^https?:\/\//, "").replace(/#.*/, ""))}#<b>${room.code}</b></p>${touch && navigator.share ? `<button class="btn small" id="send">Send the link</button>` : ""}${near}`;
+  }
+  if (s === "in") h = `<h3>${html(real.at(-1).name)} is in.</h3><p>Tap its bird to send it home, or tap it over there to call it back.</p><ul>${real.map((b) => `<li><span>${html(b.name)}</span><em>${b.away ? "on its own screen" : "here"}</em></li>`).join("")}</ul>${real.length < 2 ? `<button class="btn quiet small" id="more">Add one more</button>` : ""}`;
+  if (s === "left") h = `<h3>${html(gone)} left.</h3><p>Nothing broke. The others carry on.</p><button class="btn small" id="more">Add another computer</button>`;
+  el.innerHTML = X + h;
+};
+const over = (b) => { // the guest's bird comes in from the side of the screen
+  if (!b.away) return;
+  b.away = false; b.off = null; b.gone = false; b.fly = false; b.at = [(hill.small ? [0.28, 0.74] : [0.33, 0.27])[real.indexOf(b)] ?? 0.3, 2]; from(b, "right"); b.x = hill.W + 24;
+  b.land = () => { b.hop = 8; b.sing = 1.4; YOURS.filter((y) => y.on).forEach((y, i) => setTimeout(() => { y.sing = 0.8; }, 700 + i * 260)); };
+  if (!hill.birds.includes(b)) hill.birds.push(b);
+  buttons(); if (state === "in") door();
+};
+const home = (b) => { if (b.away) return; b.away = true; b.off = "right"; b.sing = 0; setTimeout(() => b.link.send({ t: "back" }), calm ? 0 : 1100); buttons(); if (state === "in") door(); };
+const arrive = (link) => {
+  if (real.length >= 2) { link.send({ t: "full" }); return; }
+  let b;
+  link.receive = (m) => {
+    if (!m || typeof m !== "object") return;
+    if (m.t === "hi" && !b) {
+      b = { n: 5 + real.length, name: String(m.name ?? "Another computer").slice(0, 24), on: true, away: true, link, at: [0.3, 2] };
+      real.push(b); link.send({ t: "in", name: NAME });
+      news(`${b.name} joined.`); title(real.length === 1 ? "This is one computer\u00a0now." : "Three machines. One\u00a0computer.");
+      $("ran").textContent = "You just ran one: that bird came from the other screen, and it can go back."; $("add").textContent = "Who’s here"; door("in");
+      if (progress() > 5 || progress() < 0.5) scrollTo({ top: 0, behavior: calm ? "auto" : "smooth" });
+    }
+    if (m.t === "over" && b) over(b);
   };
-  if (document.readyState === "complete") rest(); else addEventListener("load", rest);
-}
-if (query.has("probe")) globalThis.probe = () => crew;
+  link.gone = () => {
+    if (!b) return;
+    real = real.filter((r) => r !== b); gone = b.name; b.off = "right"; buttons();
+    news(`${b.name} left.`); if (!real.length) { title("It left, and nothing\u00a0broke."); $("add").textContent = INVITE; }
+    if (state !== "shut") door(real.length ? "in" : "left");
+  };
+  link.send({ t: "ok" });
+};
+const knock = async () => {
+  if (room?.ok) return door("open");
+  door("wait"); if (asking) return;
+  asking = true;
+  try {
+    room = { ...(await host({ arrive, trying: () => { if (state !== "shut") door("trying"); }, failed: () => door("apart"), closed: () => { if (room) room.ok = false; if (state === "open") door("away"); } })), ok: true };
+    if (state === "wait") door("open");
+  } catch { if (state === "wait") door("away"); }
+  asking = false;
+};
+const beside = () => {
+  tray ??= { code: code() }; tray.ch ??= nextDoor(tray.code, true, arrive);
+  const w = 420, h = Math.min(640, Math.round(outerHeight * 0.72)), free = screen.availWidth - (screenX + outerWidth);
+  window.open(`${location.pathname}#w=${tray.code}`, "_blank", `popup,width=${w},height=${h},left=${free > 300 ? screenX + outerWidth + 8 : screenX + outerWidth - w - 48},top=${screenY + Math.round((outerHeight - h) * 0.6)}`);
+};
+$("add").addEventListener("click", () => (state !== "shut" ? door("shut") : real.length ? door("in") : knock()));
+$("door").addEventListener("click", (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.classList.contains("x")) { door("shut"); $("add").focus({ preventScroll: true }); }
+  else if (b.id === "near") beside();
+  else if (b.id === "more") knock();
+  else if (b.id === "send") navigator.share({ url: `${base}#${room.code}` }).catch(() => {});
+});
+addEventListener("keydown", (e) => { if (e.key === "Escape" && state !== "shut") { door("shut"); $("add").focus({ preventScroll: true }); } });
+
+/* ---- being that other machine ---- */
+const here = (h, p, more = "") => { const el = $("here"); el.hidden = false; el.innerHTML = `<h1>${h}</h1><p>${p}</p>${more}`; };
+const SEE = `<a class="btn" href="/">See what this is</a>`;
+const visit = async () => {
+  const me = { n: 1, name: `This ${NAME}`, on: true, at: [0.5, 2] };
+  hill.birds = [me]; here("Joining.", "Looking for the other screen.");
+  touchable = [me]; $("hits").innerHTML = `<button aria-label="Your bird"></button>`;
+  let link, there = "", out = false;
+  const send = () => { if (!link || out || me.off) return; me.off = "right"; me.sing = 0; out = true; setTimeout(() => link.send({ t: "over" }), calm ? 0 : 1100); told(); };
+  const told = () => here(out ? `It’s on the ${html(there)}\u00a0now.` : `This ${NAME} is part of it\u00a0now.`, out ? "Tap it on that screen, and it comes home." : "Tap your bird. It flies to the other screen.");
+  const back = () => { out = false; me.off = null; me.gone = false; from(me, "right"); if (!hill.birds.includes(me)) hill.birds.push(me); me.land = () => { me.hop = 8; me.sing = 1; }; told(); };
+  $("hits").onclick = send;
+  const met = (l) => {
+    link = l;
+    l.receive = (m) => {
+      if (m?.t === "in") { there = String(m.name ?? "other screen").slice(0, 24); told(); me.sing = 1; setTimeout(send, 1600); }
+      if (m?.t === "back" && out) back();
+      if (m?.t === "full") here("It’s full.", "Three machines is the most this page takes.", SEE);
+    };
+    l.gone = () => { link = null; if (out) back(); here("The other one\u00a0left.", "Nothing broke, and your bird is home.", SEE); };
+    l.send({ t: "hi", name: NAME });
+  };
+  if (guest[1]) return void nextDoor(guest[2], false, met);
+  try { met(await join(guest[2])); } catch (e) {
+    const why = { apart: ["These two can’t reach each\u00a0other.", "Their networks don’t allow a direct line. Put both on the same Wi-Fi and open the link again."], full: ["It’s full.", "Three machines is the most this page takes."], away: ["Can’t reach the meeting\u00a0point.", "Try the link again in a minute."] }[e.message] ?? ["That code has run\u00a0out.", "Ask the other screen for a new one."];
+    here(...why, SEE);
+  }
+};
+
+/* ---- a sun that knows a flag ---- */
+let flag = 0, typed = "";
+$("sun").addEventListener("click", () => { flag = flag ? 0 : 1; if (calm) hill.flag = flag; });
+addEventListener("keydown", (e) => { typed = (typed + e.key.toLowerCase()).slice(-3); if (typed === "uru" || typed === "urú") $("sun").click(); });
+
+/* ---- keep it drawn ---- */
+const pics = [...document.querySelectorAll("[data-pic]")], shown = new Map();
+const pic = (c) => { const i = shown.get(c); if (i?.complete) dotted(c, i); };
+const see = new Set(), io = new IntersectionObserver((es) => es.forEach((e) => {
+  if (e.isIntersecting) see.add(e.target); else see.delete(e.target);
+  if (e.isIntersecting && e.target.dataset.pic && !shown.has(e.target)) { const i = new Image(); shown.set(e.target, i); i.onload = () => pic(e.target); i.src = e.target.dataset.pic; }
+}), { rootMargin: "200px" });
+const all = () => {
+  paint(); hill.size(); night?.size(); nest(); if (bend) { bend.size(); bend.frame(0); stand(); }
+  const s = step; step = -1; hill.birds = hill.birds.filter((b) => !b.lent);
+  if (guest) { if (hill.birds[0] && !hill.birds[0].off) hill.birds[0].x = undefined; }
+  else { YOURS.concat(real, hill.birds).forEach((b) => { if (!b.off && !b.away) b.x = undefined; }); hill.birds = hill.birds.filter((b) => YOURS.includes(b) || real.includes(b)); go(s < 0 ? 0 : s); scrolled(); hill.houses = step >= 3 ? 1 : 0; }
+  hill.frame(0); night?.frame(0); if (hill.W) follow(); pics.forEach(pic); rows();
+};
+let last = performance.now(), wide = 0, tall = 0;
+const tick = (t) => {
+  requestAnimationFrame(tick);
+  if (t - last < 48) return; // about twenty pictures a second suits pixels, and costs little
+  const dt = Math.min(0.1, (t - last) / 1000); last = t;
+  if (hill.flag !== flag) hill.flag = Math.max(0, Math.min(1, hill.flag + (flag ? 1 : -1) * dt * 1.1));
+  const up = step >= 3 ? 1 : 0; if (hill.houses !== up) hill.houses = Math.max(0, Math.min(1, hill.houses + (up ? 1 : -1) * dt * 0.9));
+  if (see.has($("hill"))) {
+    hill.frame(dt); const n = hill.birds.length; hill.birds = hill.birds.filter((b) => !b.gone);
+    if (n !== hill.birds.length && !guest) buttons();
+    follow();
+  }
+  if (bend && see.has($("bend"))) bend.frame(dt);
+  if (night && see.has($("night"))) night.frame(dt);
+};
+if (guest) visit();
+all();
+[$("hill"), $("night"), $("bend"), ...pics].forEach((c) => io.observe(c));
+if (!guest) addEventListener("scroll", () => { scrolled(); if (calm) { hill.houses = step >= 3 ? 1 : 0; hill.frame(0); follow(); } }, { passive: true });
+new ResizeObserver(() => { const b = $("stage"); if (innerWidth !== wide || Math.abs(b.offsetHeight - tall) > 2) { if (wide) all(); wide = innerWidth; tall = b.offsetHeight; } }).observe($("stage"));
+matchMedia("(prefers-color-scheme:dark)").addEventListener("change", all);
+requestAnimationFrame(tick);
 addEventListener("hashchange", () => { if (/^#(w=)?[A-Z2-9]{8}$/.test(location.hash)) location.reload(); });

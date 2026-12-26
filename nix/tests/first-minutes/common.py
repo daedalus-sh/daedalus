@@ -38,8 +38,9 @@ def door():
         raise
 
 
-def fresh():
+def fresh(machine=None):
     """The computer as it was on the day it was bought."""
+    desk = machine or globals()["desk"]
     if desk.booted:
         desk.crash()
     for disk in desk.state_dir.glob("*.qcow2"):
@@ -47,6 +48,16 @@ def fresh():
     desk.start()
     desk.wait_for_unit("agent.service")
     desk.wait_until_succeeds(ana(f"{AGENT} status"), timeout=60)
+
+
+def comes(code, name):
+    """The phone reads the picture, and says that the home is its own."""
+    other.succeed("systemctl stop phone 2>/dev/null || true; rm -f /tmp/phone")
+    other.succeed(
+        "systemd-run --unit=phone --collect --setenv=PATH=/run/current-system/sw/bin "
+        "--property=StandardOutput=file:/tmp/phone --property=StandardError=journal sh -c "
+        + shlex.quote(f"tail -f /dev/null | phone {shlex.quote(code)} {shlex.quote(name)}")
+    )
 
 
 def phone(name="Ana's phone", machine=None, home=None, password=""):
@@ -61,12 +72,7 @@ def phone(name="Ana's phone", machine=None, home=None, password=""):
     )
     desk.wait_until_succeeds("test -s /tmp/code", timeout=60)
     code = desk.succeed("cat /tmp/code").strip()
-    other.succeed("systemctl stop phone 2>/dev/null || true; rm -f /tmp/phone")
-    other.succeed(
-        "systemd-run --unit=phone --collect --setenv=PATH=/run/current-system/sw/bin "
-        "--property=StandardOutput=file:/tmp/phone --property=StandardError=journal sh -c "
-        + shlex.quote(f"tail -f /dev/null | phone {shlex.quote(code)} {shlex.quote(name)}")
-    )
+    comes(code, name)
     try:
         other.wait_until_succeeds("test -s /tmp/phone", timeout=60)
     except Exception:

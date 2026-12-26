@@ -4,6 +4,7 @@
 // stand-in for a fingerprint reader holds the passkeys; they are kept in the
 // profile's folder in between.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
 
 const { chromium } = createRequire(import.meta.url)(process.env.PLAYWRIGHT)
@@ -50,6 +51,18 @@ async function open(url) {
   await page.goto(url, { timeout: within })
   return page
 }
+async function pictured(page, name) {
+  for (const [size, width, height] of [
+    ['wide', 1280, 900],
+    ['narrow', 390, 844],
+  ])
+    for (const colorScheme of ['light', 'dark']) {
+      await page.setViewportSize({ width, height })
+      await page.emulateMedia({ colorScheme })
+      await page.waitForTimeout(400)
+      await page.screenshot({ path: `${name}-${size}-${colorScheme}.png`, fullPage: true })
+    }
+}
 const row = (page, app) => page.locator(`[data-app="${app}"]`)
 
 const STEPS = {
@@ -80,6 +93,14 @@ const STEPS = {
     const page = await open(START)
     await row(page, app).getByRole('button', { name: 'Get' }).click()
     await page.locator(`[data-app="${app}"]:not([data-stands="offered"])`).waitFor()
+  },
+  /** Has it run on the only other computer. */
+  async there(app) {
+    const page = await open(START)
+    const at = page.locator(`[data-other="${app}"]`)
+    await at.getByRole('button', { name: /^Run / }).click()
+    await page.locator(`[data-other="${app}"][data-now="runs"]`).waitFor()
+    return { says: await at.innerText() }
   },
   /** Waits until it runs, where it does not open. */
   async runs(app) {
@@ -202,6 +223,75 @@ const STEPS = {
       return got
     }, asked)
   },
+  /** One window that stays open and does what a page of the documentation says, a step a request:
+   * {press, fill, inside, see, opens, pictures, within} (page.py). A word is pressed if it is a button,
+   * filled in if it is a field that has a value, and else the title of the part where the next ones are. */
+  async stay(url, port) {
+    const page = await open(url)
+    const like = (word) => {
+      const parts = word.split('…').map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      return new RegExp(`^\\s*${parts.join('.+')}\\s*$`)
+    }
+    const shown = async (all) => {
+      for (const one of await all.all()) if (await one.isVisible()) return one
+      return null
+    }
+    async function until(what, seconds, find) {
+      for (const end = Date.now() + seconds * 1000; ; await page.waitForTimeout(100)) {
+        const found = await find()
+        if (found) return found
+        if (Date.now() > end) throw new Error(`nothing says "${what}"`)
+      }
+    }
+    async function does({ press = [], fill = {}, inside, see = [], opens = false, pictures, within: s = 60 }) {
+      let part = page.locator('body')
+      const at = () => (inside ? part.locator(inside) : part)
+      let tab = null
+      for (const word of press) {
+        const its = like(word)
+        await until(word, s, async () => {
+          const button = await shown(at().locator('button:enabled, a').filter({ hasText: its }))
+          if (button) {
+            const coming = opens ? context.waitForEvent('page') : null
+            await button.click()
+            tab = await coming
+            return true
+          }
+          const field = word in fill ? await shown(page.getByLabel(its)) : null
+          if (field) {
+            await field.fill(fill[word])
+            return true
+          }
+          const title = page.getByRole('heading', { name: its })
+          if (!(await shown(title))) return false
+          part = page.locator('section').filter({ has: title }).last()
+          return true
+        })
+      }
+      for (const word of see)
+        await until(word, s, () => shown((inside ? at() : page).getByText(like(word))))
+      if (pictures) await pictured(page, pictures)
+      if (tab) await tab.waitForLoadState('load')
+      const status = await tab?.evaluate(() => fetch(location.href).then((r) => r.status))
+      return {
+        tab: tab && { url: tab.url(), status },
+        text: await page.locator('body').innerText(),
+        link: await page.evaluate(
+          async () => (await (await fetch('/access/api/meeting')).json()).now?.link ?? null,
+        ),
+      }
+    }
+    createServer(async (request, answer) => {
+      let body = ''
+      for await (const more of request) body += more
+      const said = await does(JSON.parse(body)).catch(async (e) => ({
+        wrong: String(e),
+        text: await page.locator('body').innerText().catch(() => ''),
+      }))
+      answer.end(JSON.stringify(said))
+    }).listen(Number(port), '127.0.0.1')
+    await new Promise(() => {})
+  },
   /** Any page, as a picture and its words. */
   async see(url, file) {
     const page = await open(url)
@@ -211,17 +301,7 @@ const STEPS = {
   },
   /** The same page in every size and light. */
   async pictures(name, url) {
-    const page = await open(url || START)
-    for (const [size, width, height] of [
-      ['wide', 1280, 900],
-      ['narrow', 390, 844],
-    ])
-      for (const colorScheme of ['light', 'dark']) {
-        await page.setViewportSize({ width, height })
-        await page.emulateMedia({ colorScheme })
-        await page.waitForTimeout(400)
-        await page.screenshot({ path: `${name}-${size}-${colorScheme}.png`, fullPage: true })
-      }
+    await pictured(await open(url || START), name)
   },
 }
 

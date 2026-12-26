@@ -211,6 +211,8 @@
         vmtest-first-minutes-stopped = firstMinutes.stopped;
         vmtest-first-minutes-nixos = firstMinutes.nixos;
         vmtest-first-minutes-models = firstMinutes.models;
+        # The page of the documentation that a release waits for, step by step.
+        vmtest-two-computers = firstMinutes.page;
         vmtest-first-start = import ./nix/tests/first-start-vm.nix {
           inherit pkgs;
           host = mkTestHost ./nix/tests/example-host;
@@ -219,6 +221,12 @@
         tools = pkgs.linkFarm "tools" (mkTestHost ./nix/tests/all-modules).config.fleet.tools.packages;
         # An app of the catalog, put on another computer by the home.
         vmtest-put-app = import ./nix/tests/put-app-vm.nix {
+          inherit pkgs;
+          host = mkTestHost ./nix/tests/example-host;
+          agent = self.packages.${system}.daedalus-agent;
+        };
+        # The same two computers through crashes, full disks, sleep and power cuts.
+        vmtest-real-life = import ./nix/tests/real-life-vm.nix {
           inherit pkgs;
           host = mkTestHost ./nix/tests/example-host;
           agent = self.packages.${system}.daedalus-agent;

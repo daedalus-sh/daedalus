@@ -28,7 +28,7 @@ pub fn here() -> Here {
 }
 
 /// Free for who asks where `path` is, or will be.
-fn free_at(path: &Path) -> Option<u64> {
+pub fn free_at(path: &Path) -> Option<u64> {
     let there = path.ancestors().find(|p| p.exists())?;
     let mut free: u64 = 0;
     // SAFETY: a string that outlives the call, and a u64 it writes.

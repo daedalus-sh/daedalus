@@ -80,7 +80,9 @@ desk.wait_until_succeeds(ana(f"{AGENT} status"), timeout=60)
 desk.succeed(ana(f"mkdir -p {PICTURES}"))
 second.wait_for_open_port(13305)
 
-with subtest("Start here on the first computer, and the second joins with a code"):
+
+def together():
+    """Start here on the first computer, and the second joins with a code."""
     browse("owner", start_here(), "Ana")
     code = desk.succeed(f"{AGENT} code | grep -oE '[0-9A-Z]{{4}}-[0-9A-Z]{{6}}' | head -1").strip()
     second.succeed(
@@ -90,6 +92,10 @@ with subtest("Start here on the first computer, and the second joins with a code
     browse("mine", within=90)
     second.wait_until_fails("systemctl is-active join", timeout=60)
     print("JOIN", second.succeed("cat /tmp/join"))
+
+
+with subtest("Start here on the first computer, and the second joins with a code"):
+    together()
 
 with subtest("the chat is a first app of the first computer"):
     browse("pick", "chat")
@@ -228,5 +234,27 @@ with subtest("this computer's own switch is on its page, and its model takes ove
     chat("And who is this?", "This is desk")
     browse("switch", "off")
     switched(desk, "off")
-
 keep()
+
+with subtest("the chat runs on the second computer instead, and asks the same home"):
+    for machine in (desk, second):
+        fresh(machine)
+    together()
+    for what in ("providers", "apps"):
+        second.succeed(ana(f"{AGENT} allow on {what}"))
+    page("meadow-4b")
+    print("THERE", browse("there", "chat", within=300))
+    ask = 'curl -sS -m 30 -H "authorization: Bearer $OPENAI_API_KEY" -H "content-type: application/json" '
+    ask += "-d " + shlex.quote(json.dumps(ASK)) + " http://127.0.0.1:7790/v1/chat/completions"
+
+    def answered(_):
+        pid = second.execute("pgrep -f open_webui.main | head -1")[1].strip()
+        if not pid:
+            return False
+        # With the key it was given, which is not printed.
+        key = f"OPENAI_API_KEY=$(tr '\\0' '\\n' </proc/{pid}/environ | sed -n s/^OPENAI_API_KEY=//p)"
+        said = second.execute(f"export {key}; nsenter -t {pid} -n {ask}")[1]
+        print("THERE ASKS", said)
+        return "This is second" in said
+
+    retry(answered, timeout_seconds=90)

@@ -1,3 +1,0 @@
-import http from"node:http";import fs from"node:fs";const L=process.argv[2];
-http.createServer((q,r)=>{const u=new URL(q.url,"http://x");if(q.method=="POST"){const b=[];q.on("data",d=>b.push(d));q.on("end",()=>{const d=Buffer.concat(b);if(u.pathname=="/log")console.log(d+"");if(u.pathname=="/save")fs.writeFileSync("out/"+u.search.slice(1)+".png",d);r.end();if(u.pathname=="/done")process.exit()});return}
-const f=u.pathname.startsWith("/landing/")?L+u.pathname:"r.html";r.setHeader("content-type",f.endsWith("js")?"text/javascript":"text/html");r.end(fs.readFileSync(f))}).listen(8971,"127.0.0.1");

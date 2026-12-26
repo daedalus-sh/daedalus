@@ -86,7 +86,7 @@ jobs:
           test -f dist/client/index.html
           # The landing (public/landing) is the front page, and its files are there.
           grep -q "Your next computer is all" dist/client/index.html
-          for f in page crew light links qr; do test -f "dist/client/landing/$f.js"; done
+          for f in page birds hill links qr; do test -f "dist/client/landing/$f.js"; done
           test -f dist/client/integrations/index.html
           test -f dist/client/docs/index.html
           test -f dist/client/install.ps1
