@@ -453,6 +453,12 @@ impl Config {
         self.holds.contains(&Job::Settings)
     }
 
+    /// Whether this computer keeps a home of its own: the settings, on a system
+    /// that nix does not write.
+    pub fn keeps_own_home(&self) -> bool {
+        self.keeps_settings() && self.updates != UpdateMode::Nix
+    }
+
     /// The policy that stands at start. A node's is the last one the
     /// controller sent (`last_policy`, kept across restarts so a restart
     /// never briefly reverts Claude's directory or switch), else
@@ -471,6 +477,14 @@ impl Config {
                 .claude_workdir
                 .as_ref()
                 .map(|p| p.to_string_lossy().into_owned()),
+            providers: crate::link::wire::ProvidersPolicy {
+                lemonade: self
+                    .keeps_own_home()
+                    .then(|| crate::link::wire::ProviderPolicy {
+                        only_here: true,
+                        ..Default::default()
+                    }),
+            },
             ..Default::default()
         }
     }
@@ -1016,6 +1030,11 @@ mod tests {
         let p = bare.initial_policy();
         assert!(!p.awake_hold && !p.claude_remote_control && p.claude_workdir.is_none());
         assert_eq!(bare.claude_unit(), claude_unit_name());
+        // Its own models are for itself, but on a server: its home asks nobody else.
+        let only_here = |c: &Config| c.initial_policy().providers.lemonade.map(|l| l.only_here);
+        assert_eq!(only_here(&cfg), Some(true));
+        let nix: Config = toml::from_str("holds = [\"settings\"]\nupdates = \"nix\"").unwrap();
+        assert_eq!(only_here(&nix), None);
 
         // The same table on a node changes nothing, and a value only the
         // controller checks (its unit's name) never stops it; one that is

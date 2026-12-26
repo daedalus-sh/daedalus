@@ -284,6 +284,9 @@ pub(super) struct Reg {
     /// The home's list of tools (controller/tools.rs): each machine is sent its
     /// own lines. None: the home says nothing of them.
     tools: Option<daedalus_tools::list::List>,
+    /// Models are asked over the lines alone: no computer opens its model server
+    /// to its network (`ProviderPolicy::only_here`).
+    models_by_line: bool,
     /// Unknown keys presented per address, within the last minute.
     pub(super) unknown_by_ip: HashMap<IpAddr, VecDeque<Instant>>,
     /// Addresses an owner said no to (`turn_away`), and when.
@@ -319,6 +322,10 @@ impl Reg {
             None
         };
         p.tools = (self.tools.as_ref()).map(|l| crate::controller::tools::lines(l, id));
+        if self.models_by_line {
+            let its = p.providers.lemonade.get_or_insert_with(Default::default);
+            its.only_here = true;
+        }
         p
     }
 
@@ -647,6 +654,12 @@ impl Registry {
                 key: key.into(),
             })
             .collect()
+    }
+
+    /// A home without a server: nothing there asks a model but the controller.
+    pub fn with_models_by_line(self) -> Self {
+        self.lock().models_by_line = true;
+        self
     }
 
     /// Keep the session host's allow-list at `path` (session_host.rs).

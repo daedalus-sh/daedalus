@@ -347,7 +347,7 @@ impl World for Arc<Home> {
         let now = now();
         let all = self.all();
         let computers: Vec<_> = all.iter().filter_map(|c| c.candidate(name, now)).collect();
-        (!computers.is_empty()).then(|| Seen {
+        (!computers.is_empty()).then_some(Seen {
             computers,
             wake: false,
             outside: None,

@@ -29,4 +29,9 @@ always_on?: boolean | null,
  * agent keeps the server's own setting equal to it, so it REPLACES the
  * server's same-origin rule: an origin missing here is refused.
  */
-allowed_origins?: Array<string>, };
+allowed_origins?: Array<string>, 
+/**
+ * Its home asks it over this computer's line alone, so the server answers
+ * this computer and not its network, where it would ask nobody for a key.
+ */
+only_here?: boolean, };

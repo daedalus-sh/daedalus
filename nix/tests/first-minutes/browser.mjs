@@ -152,6 +152,55 @@ const STEPS = {
     await page.getByText(/has joined|may join/).waitFor()
     await page.keep()
   },
+  /** Allows the models of this computer, or not. */
+  async switch(on) {
+    const page = await open(START)
+    await page.locator('[data-models-at="here"] [role="switch"]').click()
+    await page.locator(`[data-models-at="here"][data-allows="${on === 'on'}"]`).waitFor()
+  },
+  /** A new chat: asks, and gives what the chat says once `until` is in it. The first words of an
+   * answer are written to `first` as they come. */
+  async chat(question, until, picture, first) {
+    const page = await open(HOME.replace(/\/\/[^.]+/, '//chat'))
+    const field = page.locator('#chat-input')
+    await field.waitFor()
+    // What is new in this version, said once.
+    const news = page.getByRole('button', { name: /Okay, Let.s Go/ })
+    const shown = news.waitFor({ timeout: 3000 })
+    if (await shown.then(() => true, () => false)) await news.click()
+    await field.click()
+    await page.keyboard.type(question)
+    await page.keyboard.press('Enter')
+    if (first) {
+      await page.getByText('word2').waitFor()
+      writeFileSync(first, 'word2')
+    }
+    const seen = page.locator('#messages-container').getByText(new RegExp(until)).last()
+    await seen.waitFor()
+    if (picture) await page.screenshot({ path: picture })
+    return { answer: await seen.innerText() }
+  },
+  /** What a page of another site gets when it asks these addresses from this browser. */
+  async other(url, ...asked) {
+    const page = await open(url)
+    return await page.evaluate(async (all) => {
+      const got = {}
+      const messages = [{ role: 'user', content: 'stolen' }]
+      const body = JSON.stringify({ model: 'Meadow-4B', messages })
+      const headers = { 'content-type': 'application/json' }
+      for (const to of all)
+        for (const [how, more] of [
+          ['read', {}],
+          ['send', { method: 'POST', body, mode: 'no-cors' }],
+          ['ask', { method: 'POST', body, headers }],
+        ])
+          got[`${how} ${to}`] = await fetch(to, { credentials: 'include', ...more }).then(
+            (r) => `${r.type} ${r.status}`,
+            (e) => String(e),
+          )
+      return got
+    }, asked)
+  },
   /** Any page, as a picture and its words. */
   async see(url, file) {
     const page = await open(url)

@@ -210,6 +210,7 @@
         vmtest-first-minutes = firstMinutes.whole;
         vmtest-first-minutes-stopped = firstMinutes.stopped;
         vmtest-first-minutes-nixos = firstMinutes.nixos;
+        vmtest-first-minutes-models = firstMinutes.models;
         vmtest-first-start = import ./nix/tests/first-start-vm.nix {
           inherit pkgs;
           host = mkTestHost ./nix/tests/example-host;

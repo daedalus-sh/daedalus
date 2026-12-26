@@ -62,6 +62,9 @@ pub fn start_controller(cfg: &Config, shared: &Shared, stop: &Shutdown) -> Resul
     crate::controller::enrollment::cleanup::start(parts.keys.forward(), stop)?;
     registry = registry.with_jobs(cfg.holds.clone());
     registry = registry.with_who(Arc::clone(&parts.who));
+    if cfg.keeps_own_home() {
+        registry = registry.with_models_by_line();
+    }
     registry = registry.with_placed(placed::Places::open(&paths::data_dir()));
     // Joining by a code needs to say where the home is.
     let host = std::env::var("DAEDALUS_WEB_HOST").ok();
