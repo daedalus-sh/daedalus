@@ -3,12 +3,12 @@
 import json
 import shlex
 
-WHO = "daedalus-apps"
-APPS_HOME = "/var/lib/daedalus-apps/home"
-DATA = "/var/lib/daedalus-apps/apps/memos"
+WHO = "uru-apps"
+APPS_HOME = "/var/lib/uru-apps/home"
+DATA = "/var/lib/uru-apps/apps/memos"
 PASSWORD = "a long enough passphrase"
 NAMES = ["daedalus-memos.database", "daedalus-memos.memos"]
-SECRETS = "find /var/lib/daedalus-apps /var/lib/daedalus-agent -path '*secret*' -type f | grep memos"
+SECRETS = "find /var/lib/uru-apps /var/lib/daedalus-agent -path '*secret*' -type f | grep memos"
 cookie = None
 
 

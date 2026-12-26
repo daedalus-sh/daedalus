@@ -5,12 +5,12 @@ from concurrent.futures import ThreadPoolExecutor
 
 WORDS = ["disk", "written", "run", "jobs", "accounts", "programs", "mounts", "firewall", "network"]
 LOOKS = "/var/tmp/looks"
-ROWS = "/var/lib/daedalus-apps/apps/board/rows/rows"
+ROWS = "/var/lib/uru-apps/apps/board/rows/rows"
 
 # The copies Debian's own tools make of the lists of accounts when they change one.
 COPIES = re.compile(r" /etc/(passwd|group|shadow|gshadow|subuid|subgid)-$")
 # The apps' account, which stays with what the apps kept.
-ACCOUNT = re.compile(r"daedalus-apps:|/etc/(passwd|group|shadow|gshadow|subuid|subgid)$")
+ACCOUNT = re.compile(r"uru-apps:|/etc/(passwd|group|shadow|gshadow|subuid|subgid)$")
 # What the system itself writes while it runs, whoever is on it.
 SYSTEM = re.compile(
     r" /var/(log|cache|tmp)(/|$)| /var/lib/(systemd|private|dbus|dpkg|apt)(/|$)"
@@ -161,7 +161,7 @@ def case_app():
     m.succeed(f"test -s {ROWS}")
     m.fail("daedalus-agent containers remove nobody everything")
     print(m.succeed("daedalus-agent containers remove board everything 2>&1"))
-    m.fail("test -e /var/lib/daedalus-apps/apps/board")
+    m.fail("test -e /var/lib/uru-apps/apps/board")
     m.succeed("grep -q 'a film' /home/ana/Films/one")
     m.shutdown()
 
@@ -180,7 +180,7 @@ def case_link():
     print("a link in the data that leads elsewhere, and a person's file")
     m = computer("link", installed)
     up(m)
-    m.succeed("ln -s /home/ana /var/lib/daedalus-apps/apps/board/rows/link",
+    m.succeed("ln -s /home/ana /var/lib/uru-apps/apps/board/rows/link",
               "ln -s /home/ana/Films /var/lib/daedalus-agent/planted",
               "echo mine > /opt/daedalus-agent/mine")
     said = m.succeed(remove("everything"))
@@ -289,9 +289,9 @@ def cut(name, gone):
 
 CUTS = [
     "/etc/systemd/system/daedalus-agent.service",
-    "/var/lib/systemd/linger/daedalus-apps",
-    "/var/lib/daedalus-apps/home",
-    "/var/lib/daedalus-apps/apps/board",
+    "/var/lib/systemd/linger/uru-apps",
+    "/var/lib/uru-apps/home",
+    "/var/lib/uru-apps/apps/board",
     "/var/lib/daedalus-agent/identity.key",
     "/var/lib/daedalus-agent/config.toml",
     "/var/lib/daedalus-agent",

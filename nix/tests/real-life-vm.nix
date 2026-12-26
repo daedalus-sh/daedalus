@@ -16,7 +16,7 @@ import ./put-app-vm.nix (
     more.studio.virtualisation = {
       # The apps' data has a disk of its own, so each can be full alone.
       emptyDiskImages = [ 6144 ];
-      fileSystems."/var/lib/daedalus-apps" = {
+      fileSystems."/var/lib/uru-apps" = {
         device = "/dev/vdb";
         fsType = "ext4";
         autoFormat = true;

@@ -4,7 +4,7 @@ NAMES = ["daedalus-board.board", "daedalus-board.cache", "daedalus-board.databas
 OTHER = "daedalus-other.other"
 NET = "daedalus-board"
 ZONE = "Europe/Lisbon"
-WHO = "daedalus-apps"
+WHO = "uru-apps"
 
 
 def podman(words, tool="podman"):

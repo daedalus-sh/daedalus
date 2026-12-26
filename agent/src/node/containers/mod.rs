@@ -10,9 +10,9 @@
 //! revocation all remove it. Off stops and removes everything that was made;
 //! the folders, what they hold and the secrets stay.
 //!
-//! **Where.** The apps run as `daedalus-apps`, a system user of their own
+//! **Where.** The apps run as `uru-apps`, a system user of their own
 //! made when the switch goes on, so an app that got out of its container
-//! would find nothing of a person's. All of it is in `/var/lib/daedalus-apps`:
+//! would find nothing of a person's. All of it is in `/var/lib/uru-apps`:
 //! `apps/<app>/<folder>/` for what an app keeps, `cache/<app>/<folder>/` for
 //! what it makes again, `files/` for the plan's files, `home/` for podman's
 //! own store. A plan never says where a folder is. One that is elsewhere, on
@@ -74,9 +74,9 @@ pub use runner::{carries, Containers, Look, Machine, Ready};
 pub use state::{ContainersLast, State};
 
 /// The Daedalus folder, on the Linux that has the apps.
-pub const BASE: &str = "/var/lib/daedalus-apps";
+pub const BASE: &str = "/var/lib/uru-apps";
 /// The plan's files.
-pub const FILES: &str = "/var/lib/daedalus-apps/files";
+pub const FILES: &str = "/var/lib/uru-apps/files";
 /// Those that have a secret in them: memory, not a disk.
 pub const PRIVATE: &str = "/run/daedalus-agent-containers/files";
 

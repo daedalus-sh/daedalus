@@ -145,7 +145,7 @@ switched on needs it, and then a missing one fails evaluation naming itself.
 | Option | What it is |
 |---|---|
 | `fleet.operator.user`, `.uid` | The one non-root admin, the person: the checkout, commits, sessions, the control plane. |
-| `fleet.appsUser.user` | Whose the containers, their images, their state and their secrets are. `"daedalus-apps"` (what `init` writes) makes that account: no password, no shell, not in `wheel`, closed out of the person's home and the checkout. Unset, it is the person. `apps-podman ps` is podman as that account. Container uid 0 maps to it. |
+| `fleet.appsUser.user` | Whose the containers, their images, their state and their secrets are. `"uru-apps"` (what `init` writes) makes that account: no password, no shell, not in `wheel`, closed out of the person's home and the checkout. Unset, it is the person. `apps-podman ps` is podman as that account. Container uid 0 maps to it. |
 | `fleet.operator.email` | Optional: the e-mail your identity provider asserts for that person. |
 | `fleet.operator.gitName`, `.gitEmail` | Optional. Author of the weekly lock bump, and of every commit daedalus makes (Apply, secrets, updates) while Settings › Site says to commit as the operator. |
 | `fleet.config.repo` | Where your configuration checkout lives on disk. |

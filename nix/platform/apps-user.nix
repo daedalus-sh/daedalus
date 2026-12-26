@@ -9,7 +9,7 @@
 #
 # A host names the account in one line:
 #
-#   fleet.appsUser.user = "daedalus-apps";
+#   fleet.appsUser.user = "uru-apps";
 #
 # and the rest is made here: no password, no shell, not in `wheel`, a group and
 # a home of its own. A host that says nothing keeps its apps under the person,

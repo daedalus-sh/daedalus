@@ -803,7 +803,7 @@ what it was tried on.
   database, mail, another app to wait for), a person's folder nobody has
   placed here, an image with no digest. A plan has no field for a privilege, a
   device or the host's network.
-- **A plan names folders, never where they are.** `/var/lib/daedalus-apps` is
+- **A plan names folders, never where they are.** `/var/lib/uru-apps` is
   this machine's Daedalus folder: `apps/<app>/<folder>` for what an app keeps,
   `cache/<app>/<folder>` for what it makes again. A folder on another disk, or
   a person's own, is recorded here by root: `containers place APP FOLDER PATH`.
@@ -980,7 +980,7 @@ Linux:
 /var/lib/daedalus-agent/{config.toml,state.json,identity.key,policy.json,session.json,agent.lock,logs/}
 /var/lib/daedalus-agent/run/{agent,santree}.sock
 /var/lib/daedalus-agent/containers/                   apps in containers: the switch (on), state.json, secrets/
-/var/lib/daedalus-apps/{data,files,home}/             the apps' folders, the plan's files, podman's store; the user daedalus-apps
+/var/lib/uru-apps/{data,files,home}/             the apps' folders, the plan's files, podman's store; the user uru-apps
 /etc/systemd/system/daedalus-agent.service            the service
 /etc/systemd/user/daedalus-agent-session.service      the session, enabled for one user, lingering
 /etc/xdg/autostart/daedalus-agent-tray.desktop        the app, at every graphical login

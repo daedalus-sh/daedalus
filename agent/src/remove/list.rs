@@ -322,7 +322,7 @@ pub fn linux(w: &Where) -> Vec<Thing> {
     l.system("lingering", STARTS);
     l.system("units", STARTS);
 
-    let apps = w.at("/var/lib/daedalus-apps");
+    let apps = w.at("/var/lib/uru-apps");
     for dir in ["home", "files", "cache"] {
         l.put("apps-made-again", APPS, Is::Folder(apps.join(dir)));
     }

@@ -269,8 +269,8 @@ in
       };
     };
     testScript = script ./parts-vm-agent.py {
-      HOME = "/var/lib/daedalus-apps/home";
-      ROWS = "/var/lib/daedalus-apps/apps/board/rows";
+      HOME = "/var/lib/uru-apps/home";
+      ROWS = "/var/lib/uru-apps/apps/board/rows";
       BOTH = plan "both" {
         inherit other;
         board = app "rows";

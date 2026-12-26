@@ -8,7 +8,7 @@
     };
     # The apps run as an account of their own, made here, which can sign in to
     # nothing and cannot read your files.
-    appsUser.user = "daedalus-apps";
+    appsUser.user = "uru-apps";
     config.repo = "/etc/nixos";
     # Daedalus is updated from its own pages, when you say so.
     autoupgrade.enable = false;

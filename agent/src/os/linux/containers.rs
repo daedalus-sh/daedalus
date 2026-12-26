@@ -3,7 +3,7 @@
 //! machine cannot when it cannot.
 //!
 //! The service is root and the containers must not be: each command is a
-//! transient unit of `daedalus-apps`' systemd, so what it leaves running
+//! transient unit of `uru-apps`' systemd, so what it leaves running
 //! (conmon, the network's helpers) is that user's and outlives the agent.
 
 use std::collections::BTreeSet;
@@ -40,12 +40,12 @@ pub fn notes() -> Vec<String> {
     Vec::new()
 }
 
-const USER: &str = "daedalus-apps";
+const USER: &str = "uru-apps";
 /// The shelves of the Daedalus folder that hold the apps' own
 /// (plan/src/places.rs): what is kept, and what is made again.
-const APPS: &str = "/var/lib/daedalus-apps/apps";
-const CACHE: &str = "/var/lib/daedalus-apps/cache";
-const HOME: &str = "/var/lib/daedalus-apps/home";
+const APPS: &str = "/var/lib/uru-apps/apps";
+const CACHE: &str = "/var/lib/uru-apps/cache";
+const HOME: &str = "/var/lib/uru-apps/home";
 /// Where a run's secrets wait for podman to read them: memory, not a disk.
 const HANDOVER: &str = "/run/daedalus-agent-containers";
 
@@ -785,15 +785,15 @@ mod tests {
 
     #[test]
     fn the_apps_user_is_found_by_its_whole_name() {
-        let text = "root:x:0:0::/root:/bin/sh\ndaedalus-apps2:x:5:5::/:/x\n\
-                    daedalus-apps:x:998:997::/var/lib/daedalus-apps/home:/usr/sbin/nologin\n";
+        let text = "root:x:0:0::/root:/bin/sh\nuru-apps2:x:5:5::/:/x\n\
+                    uru-apps:x:998:997::/var/lib/uru-apps/home:/usr/sbin/nologin\n";
         assert_eq!(account_in(text), Some(Account { uid: 998, gid: 997 }));
-        assert_eq!(account_in("daedalus-apps2:x:5:5::/:/x\n"), None);
+        assert_eq!(account_in("uru-apps2:x:5:5::/:/x\n"), None);
         // Only the one that was made here is ever removed.
         assert!(is_ours(text));
-        assert!(!is_ours("daedalus-apps:x:998:997::/home/ana:/bin/sh\n"));
+        assert!(!is_ours("uru-apps:x:998:997::/home/ana:/bin/sh\n"));
         assert!(!is_ours(""));
-        let sub = "ana:100000:65536\ndaedalus-apps:165536:65536\ndaedalus-apps2:9:9\n";
+        let sub = "ana:100000:65536\nuru-apps:165536:65536\nuru-apps2:9:9\n";
         assert_eq!(ranges(sub), ["165536-231071"]);
     }
 

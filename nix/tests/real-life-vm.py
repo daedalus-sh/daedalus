@@ -85,7 +85,7 @@ with subtest("one that keeps crashing rests, is said, and holds up nothing else"
     well(80, "it no longer crashes")
     retry(lambda _: here()["apps"][0]["waiting"] is None, timeout_seconds=20)
 
-for disk, at in {"The disk with the apps' data": "/var/lib/daedalus-apps", "This computer's disk": "/var/lib/daedalus-agent"}.items():
+for disk, at in {"The disk with the apps' data": "/var/lib/uru-apps", "This computer's disk": "/var/lib/daedalus-agent"}.items():
     with subtest(f"full: {disk}"):
         # To the last block, those kept for root too.
         studio.execute(f"fallocate -l $(( $(stat -f --format='%a*%S' {at}) - 4096*1024 )) {at}/fill; cat /dev/zero > {at}/fill2")
