@@ -45,6 +45,7 @@ as_operator() {
 # it already. Absolute paths, because a privilege-dropped child does not inherit
 # writeShellApplication's PATH: a podman that is not found fails silently.
 # Expects the wrapper's appsVars and ENV_BIN (daedalus-lib.nix).
+# shellcheck disable=SC2153 # APPS_HOME is no misspelt SOPS_HOME (secret-set.sh)
 podman_() {
   local drop=()
   if [ "$EUID" -eq 0 ]; then
