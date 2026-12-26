@@ -9,7 +9,7 @@ import { NotFound } from "~/components/not-found";
 import stylesCss from "../styles.css?url";
 import { SITE_URL } from "~/names";
 
-const OG_ALT = "Your next computer is all of them. Rooms in different homes, joined into one computer.";
+const OG_ALT = "Your next computer is all of them. Small pixel birds stand on a dotted hill under an orange sun.";
 
 // Only tags that are byte-identical on EVERY page belong here. Anything a
 // page OWNS — title, description, canonical, and the og/twitter pair that
@@ -21,7 +21,8 @@ export const Route = createRootRoute({
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { name: "theme-color", content: "#f0ece7" },
+      { name: "theme-color", content: "#fafaf9", media: "(prefers-color-scheme:light)" },
+      { name: "theme-color", content: "#121212", media: "(prefers-color-scheme:dark)" },
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: "daedalus" },
       { property: "og:image", content: `${SITE_URL}/og.png` },

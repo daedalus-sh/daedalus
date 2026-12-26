@@ -79,8 +79,7 @@ export function Nav() {
           href="/"
           className="hit z-10 -mx-2 -my-1.5 flex items-center gap-2.5 rounded-control px-2 py-1.5"
         >
-          <Logo size={20} />
-          <span className="wordmark">daedalus</span>
+          <Logo />
         </a>
 
         {/* Centred by layout on the full bar, not by a transform, so the text lands on whole pixels. */}

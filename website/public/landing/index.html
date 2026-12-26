@@ -5,7 +5,8 @@
 <title>daedalus: your next computer is all of them</title>
 <meta name="description" content="Daedalus joins the machines you own, in one home or in many, into a single computer. When that isn’t enough, it borrows more and gives it back.">
 <link rel="canonical" href="https://daedalus.toscanini.me">
-<meta name="theme-color" content="#f0ece7">
+<meta name="theme-color" content="#fafaf9" media="(prefers-color-scheme:light)">
+<meta name="theme-color" content="#121212" media="(prefers-color-scheme:dark)">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="daedalus">
 <meta property="og:url" content="https://daedalus.toscanini.me">
@@ -15,88 +16,93 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:type" content="image/png">
-<meta property="og:image:alt" content="Your next computer is all of them. A long white band stands on paper, lit by lamps of different colours.">
+<meta property="og:image:alt" content="Your next computer is all of them. Small pixel birds stand on a dotted hill under an orange sun.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preload" href="/landing/geist.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/landing/style.css">
-<link rel="modulepreload" href="/landing/light.js">
-<link rel="modulepreload" href="/landing/crew.js">
-<link rel="modulepreload" href="/landing/film.js">
+<link rel="modulepreload" href="/landing/birds.js">
+<link rel="modulepreload" href="/landing/hill.js">
+<link rel="modulepreload" href="/landing/links.js">
 <script>if (/^#(w=)?[A-Z2-9]{8}$/.test(location.hash)) document.documentElement.className = "guest";</script>
+<noscript><style>.sky{height:auto}.stage{position:static;height:auto}.say{position:static;opacity:1;visibility:visible}</style></noscript>
 </head>
 <body>
-<div class="stage" id="stage"><canvas id="light" role="img" aria-label="A tall white band curves across a sheet of paper and runs off both sides. Each lamp that joins throws its shadow in a different colour."></canvas><picture><source media="(orientation:portrait)" srcset="/landing/tall-0.webp"><img class="sheet" id="first" src="/landing/wide-0.webp" alt="" fetchpriority="high"></picture></div>
-
-<header class="nav">
-  <a class="brand" href="#top"><img src="/landing/logo.svg" alt="" width="26" height="26">daedalus</a>
+<header class="nav wrap">
+  <a class="brand" href="#top" aria-label="daedalus"><svg width="140" height="24" viewBox="0 0 70 12" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true"><path d="M2 0h3v1h-3zM1 1h5v1h-5zM0 2h1v1h-1zM2 2h2v1h-2zM5 2h2v1h-2zM3 3h5v1h-5zM3 4h3v1h-3zM1 5h6v1h-6zM0 6h2v1h-2zM3 6h1v1h-1zM5 6h3v1h-3zM0 7h3v1h-3zM4 7h4v1h-4zM1 8h1v1h-1zM3 8h4v1h-4zM2 9h4v1h-4zM3 10h1v1h-1zM5 10h1v1h-1zM2 11h2v1h-2zM5 11h2v1h-2zM16 2h2v1h-2zM16 3h2v1h-2zM16 4h2v1h-2zM12 5h6v1h-6zM12 6h2v1h-2zM16 6h2v1h-2zM12 7h2v1h-2zM16 7h2v1h-2zM12 8h2v1h-2zM16 8h2v1h-2zM12 9h2v1h-2zM16 9h2v1h-2zM12 10h6v1h-6zM20 5h6v1h-6zM24 6h2v1h-2zM20 7h6v1h-6zM20 8h2v1h-2zM24 8h2v1h-2zM20 9h2v1h-2zM24 9h2v1h-2zM20 10h6v1h-6zM28 5h6v1h-6zM28 6h2v1h-2zM32 6h2v1h-2zM28 7h6v1h-6zM28 8h2v1h-2zM28 9h2v1h-2zM28 10h6v1h-6zM40 2h2v1h-2zM40 3h2v1h-2zM40 4h2v1h-2zM36 5h6v1h-6zM36 6h2v1h-2zM40 6h2v1h-2zM36 7h2v1h-2zM40 7h2v1h-2zM36 8h2v1h-2zM40 8h2v1h-2zM36 9h2v1h-2zM40 9h2v1h-2zM36 10h6v1h-6zM44 5h6v1h-6zM48 6h2v1h-2zM44 7h6v1h-6zM44 8h2v1h-2zM48 8h2v1h-2zM44 9h2v1h-2zM48 9h2v1h-2zM44 10h6v1h-6zM52 2h2v1h-2zM52 3h2v1h-2zM52 4h2v1h-2zM52 5h2v1h-2zM52 6h2v1h-2zM52 7h2v1h-2zM52 8h2v1h-2zM52 9h2v1h-2zM52 10h2v1h-2zM56 5h2v1h-2zM60 5h2v1h-2zM56 6h2v1h-2zM60 6h2v1h-2zM56 7h2v1h-2zM60 7h2v1h-2zM56 8h2v1h-2zM60 8h2v1h-2zM56 9h2v1h-2zM60 9h2v1h-2zM56 10h6v1h-6zM64 5h6v1h-6zM64 6h2v1h-2zM64 7h6v1h-6zM68 8h2v1h-2zM68 9h2v1h-2zM64 10h6v1h-6z"/></svg></a>
   <nav aria-label="Main"><a href="#size">How it grows</a><a href="#build">Build on it</a><a href="#made">Made with it</a><a href="/docs">Docs</a></nav>
 </header>
 
 <main id="top">
-<section class="hero" id="hero">
-  <h1 id="title">Your next computer is all&nbsp;of&nbsp;them.</h1>
-  <p class="acts"><button class="btn" id="add" aria-expanded="false" aria-controls="door">Add another computer</button></p>
-</section>
-
-<section class="size" id="size" aria-label="How it grows">
-  <div class="pin" id="steps">
-    <article><h2>It starts as one small&nbsp;machine.</h2><p>The one that stays on. It keeps your things and answers when you call.</p></article>
-    <article><h2>Wake another, and it&nbsp;grows.</h2><p>The laptop, the gaming PC, the phone in your hand. Each adds what it has while it’s awake, and nothing breaks when it goes.</p></article>
-    <article><h2>It was never about one&nbsp;house.</h2><p>Your parents’ PC, a friend’s spare one. Many homes, one computer, and everyone holds their own key.</p></article>
-    <article><h2>Yours first. Borrowed when you need&nbsp;more.</h2><p>Three hundred people show up, so for an hour it takes on machines that aren’t yours. You set the most it may spend.</p></article>
-    <article><h2>Then it gives them&nbsp;back.</h2><p>The address never changed. Your computer is the size of your life again.</p></article>
-  </div>
-</section>
-
-<div class="paper">
-<section class="build wrap" id="build">
-  <h2>One app, in several places at&nbsp;once.</h2>
-  <div class="cols">
-    <div>
-      <p class="lead" id="ran">The picture above is one. It runs on every machine you add: one keeps the list of what’s left to draw, the others take a piece each, and every screen shows its own part.</p>
-      <p>A native app lives on one device. A web app lives on somebody’s server. This is a third kind, and each part of it runs where it makes sense.</p>
+<div class="sky" id="sky">
+  <i class="mark" id="size"></i>
+  <div class="stage" id="stage">
+    <canvas id="hill" role="img" aria-label="Small birds stand on a dotted hill under an orange sun. Each bird is a computer: awake ones have an orange crest, sleeping ones are grey."></canvas>
+    <div class="hits" id="hits"></div>
+    <button class="sun" id="sun" aria-label="The sun"></button>
+    <div class="wrap words">
+      <section class="say on"><h1 id="title">Your next computer is all&nbsp;of&nbsp;them.</h1><p>Daedalus joins the machines you own into one. Your apps, your files and your AI live there, and open on any screen you&nbsp;use.</p>
+        <p class="acts"><a class="btn" href="https://github.com/uru-sh/daedalus/releases/latest/download/daedalus-agent-macos.dmg">Download for Mac</a><button class="btn quiet" id="add" aria-expanded="false" aria-controls="door">Try it with your phone</button></p></section>
+      <section class="say"><h2>It starts as one small&nbsp;machine.</h2><p>The one that stays on. It keeps your things and answers when you call.</p></section>
+      <section class="say"><h2>Wake another, and it&nbsp;grows.</h2><p>The laptop, the gaming PC, the phone in your hand. Each adds what it has while it’s awake.</p></section>
+      <section class="say"><h2>It was never about one&nbsp;house.</h2><p>Your parents’ PC, a friend’s spare one. Many homes, one computer, and everyone holds their own key.</p></section>
+      <section class="say"><h2>Yours first. Borrowed when you need&nbsp;more.</h2><p>Three hundred people show up, so for an hour it takes on machines that aren’t yours. You set the most it may spend.</p></section>
+      <section class="say"><h2>Then it gives them&nbsp;back.</h2><p>The address never changed. Your computer is the size of your life again.</p></section>
     </div>
-    <figure><pre tabindex="0" aria-label="Code"><code>import { app } from "daedalus"
+  </div>
+</div>
 
-export default app("light", d =&gt; ({
-  <b>draw</b>: d.everywhere(trace),
-  <b>keep</b>: d.store("picture"),
-  <b>show</b>: d.screens(band),
+<section class="part wrap" id="river">
+  <div class="head"><h2>A river of&nbsp;urus.</h2><p>Every computer you add is an uru. What runs between them, your apps, files and answers, is the&nbsp;river.</p></div>
+  <div class="bend"><canvas id="bend" role="img" aria-label="A river winds down between two dotted banks. Nine small birds stand along it; one sings and the others answer."></canvas><div class="hits" id="urus"></div></div>
+  <dl class="word" aria-label="Where the name Uruguay may come from"><div><dt lang="gn">urú</dt><dd>A small brown bird. One sings at dawn, and the rest of the group sings back.</dd></div><div><dt lang="gn">gua</dt><dd>From, or belonging to.</dd></div><div><dt lang="gn">y</dt><dd>Water. A river.</dd></div></dl>
+  <p class="ask">Put together, they make Uruguay. That’s one old reading of its Guaraní name: the river of the urú. This was made by someone from&nbsp;there.</p>
+</section>
+
+<section class="part wrap" id="see">
+  <div class="head"><h2>Every computer you own, on one&nbsp;page.</h2><p>Each uru is awake while its computer is on. Pick one and put it to&nbsp;sleep.</p></div>
+  <div class="app"><div class="list"><div class="bar"><b>Computers</b><span id="count"></span></div><div id="list"></div></div><div class="one" id="one" aria-live="polite"></div></div>
+</section>
+
+<section class="part wrap two" id="build">
+  <div><h2>One app, in several places at&nbsp;once.</h2>
+    <p id="ran">The birds above are one. Add your phone, and its bird flies from that screen to this one.</p>
+    <p>A native app lives on one device. A web app lives on somebody’s server. This is a third kind, and each part of it runs where it makes sense.</p></div>
+  <figure><pre tabindex="0" aria-label="Code"><code>import { app } from "daedalus"
+
+export default app("flock", d =&gt; ({
+  <b>keep</b>: d.store("birds"),
+  <b>fly</b>:  d.anywhere(step),
+  <b>show</b>: d.screens(hill),
 }))</code></pre><figcaption>The SDK as we picture it.</figcaption></figure>
-  </div>
-  <p class="verbs"><b>Run</b> beside the thing it needs. <b>Store</b> once, read anywhere. <b>Think</b> with whichever graphics card is free. <b>Wake</b> what’s asleep. <b>Borrow</b> what you don’t have.</p>
+  <dl class="verbs"><div><dt>Run</dt><dd>beside the thing it needs</dd></div><div><dt>Store</dt><dd>once, read anywhere</dd></div><div><dt>Think</dt><dd>with whichever graphics card is free</dd></div><div><dt>Wake</dt><dd>what’s asleep</dd></div><div><dt>Borrow</dt><dd>what you don’t have</dd></div></dl>
 </section>
 
-<section class="made wrap" id="made">
-  <h2>Three things already made with&nbsp;it.</h2>
-  <div class="cases" id="cases">
-    <article><img class="shot" src="/landing/sankofa.webp" alt="An open ledger with lines of handwriting, in white, lit by coloured lamps." width="1200" height="900" loading="lazy" decoding="async"><h3><img src="/landing/apps/sankofa.svg" alt="" width="24" height="24">Sankofa</h3><p>Reads handwriting from the 1800s for historians at Harvard, on a gaming PC in somebody’s home.</p></article>
-    <article><img class="shot" src="/landing/lintel.webp" alt="A small white room with its furniture, seen from above, lit by coloured lamps." width="1200" height="900" loading="lazy" decoding="async"><h3><img src="/landing/apps/lintel.svg" alt="" width="24" height="24">Lintel</h3><p>Your phone scans a room. Your own machines turn it into one you can furnish in 3D.</p></article>
-    <article><img class="shot" src="/landing/coach.webp" alt="A white game map with a river, three lanes and towers, lit by coloured lamps." width="1200" height="900" loading="lazy" decoding="async"><h3><img src="/landing/icon-league-of-legends.svg" alt="" width="24" height="24"><img src="/landing/icon-age-of-empires.webp" alt="" width="24" height="24">Two coaches</h3><p>For League of Legends and Age of Empires. One machine watches the game, another remembers every match, and Claude tells you what to do next.</p></article>
+<section class="part wrap" id="made">
+  <div class="head"><h2>Three things already made with&nbsp;it.</h2></div>
+  <div class="cases">
+    <article><canvas data-pic="/landing/sankofa.webp" role="img" aria-label="An open ledger with lines of handwriting, drawn in dots."></canvas><h3>Sankofa</h3><p>Reads handwriting from the 1800s for historians at Harvard, on a gaming PC in somebody’s home.</p></article>
+    <article><canvas data-pic="/landing/lintel.webp" role="img" aria-label="A small room with its furniture, seen from above, drawn in dots."></canvas><h3>Lintel</h3><p>Your phone scans a room. Your own machines turn it into one you can furnish in 3D.</p></article>
+    <article><canvas data-pic="/landing/coach.webp" role="img" aria-label="A game map with a river, three lanes and towers, drawn in dots."></canvas><h3>Two coaches</h3><p>For League of Legends and Age of Empires. One machine watches the game, another remembers every match, and Claude tells you what to do next.</p></article>
   </div>
 </section>
 
-<section class="ai wrap" id="ai">
-  <h2>One address for your&nbsp;AI.</h2>
-  <p class="lead">Connect Claude, or any other, once. Turn something on and its tools appear there. Turn it off and they’re gone.</p>
+<section class="part wrap" id="ai">
+  <div class="head"><h2>One address for your&nbsp;AI.</h2><p>Connect Claude, or any other, once. Turn something on and its tools appear there. Turn it off and they’re gone.</p></div>
   <div class="things" id="things" role="group" aria-label="What is turned on"></div>
   <p class="ask" id="ask" aria-live="polite"></p>
 </section>
-</div>
 
-<section class="start" id="start">
-  <h2>Start with one machine that stays&nbsp;on.</h2>
-  <p class="lead">An old laptop will do. Plug in the rest whenever you like.</p>
-  <p class="acts"><a class="btn" href="https://github.com/uru-sh/daedalus/releases/latest/download/daedalus-agent-macos.dmg">Download for Mac</a><a class="btn quiet" href="https://github.com/uru-sh/daedalus">See the code</a></p>
-  <footer><p>Free and open source. This page shows where it’s going: some of it works today, and some is still being built.</p><nav aria-label="More"><a href="https://github.com/uru-sh/daedalus">GitHub</a><a href="/docs">Docs</a><a href="/integrations">Integrations</a></nav></footer>
+<section class="start" id="start"><canvas id="night" aria-hidden="true"></canvas>
+  <div class="wrap"><h2>Start with one machine that stays&nbsp;on.</h2><p>An old laptop will do. Plug in the rest whenever you like.</p>
+  <p class="acts"><a class="btn" href="https://github.com/uru-sh/daedalus/releases/latest/download/daedalus-agent-macos.dmg">Download for Mac</a><a class="btn quiet" href="/docs">Windows and Linux</a></p></div>
 </section>
 </main>
+<footer><div class="wrap"><p>Free and open source. This page shows where it’s going: some of it works today, and some is still being built.</p><nav aria-label="More"><a href="https://github.com/uru-sh/daedalus">GitHub</a><a href="/docs">Docs</a><a href="/integrations">Integrations</a></nav></div></footer>
 
-<p class="who" id="who"></p>
 <p class="sr" id="news" role="status"></p>
 <aside class="door" id="door" aria-label="Add another computer" hidden></aside>
 <section class="here" id="here" hidden></section>

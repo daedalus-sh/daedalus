@@ -1,13 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none" role="img" aria-label="daedalus">
-  <!-- A square labyrinth: Daedalus built the one on Crete. Two turns on odd coordinates with a 2-unit
-       line, so a 16px tab shows a crisp 1px spiral; the four-turn labyrinth (the nav's logo) is
-       favicon.png and apple-touch-icon.png. -->
-  <rect width="32" height="32" rx="7" fill="#e2795a"/>
-  <path
-    d="M3 3H27V27H3V9H21V21H9V15H15"
-    stroke="#fdf3ef"
-    stroke-width="2"
-    stroke-linecap="round"
-    stroke-linejoin="round"
-  />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3 -2 16 16" shape-rendering="crispEdges" role="img" aria-label="daedalus">
+  <!-- The bird of the logo, one dot to a pixel at 16. -->
+  <style>.p{fill:#fafaf9}.b{fill:#161616}@media(prefers-color-scheme:dark){.p{fill:#121212}.b{fill:#f2f2f0}}</style>
+  <rect class="p" x="-3" y="-2" width="16" height="16"/><path class="b" d="M2 0h3v1h-3zM1 1h5v1h-5zM0 2h1v1h-1zM2 2h2v1h-2zM5 2h2v1h-2zM3 3h5v1h-5zM3 4h3v1h-3zM1 5h6v1h-6zM0 6h2v1h-2zM3 6h1v1h-1zM5 6h3v1h-3zM0 7h3v1h-3zM4 7h4v1h-4zM1 8h1v1h-1zM3 8h4v1h-4zM2 9h4v1h-4zM3 10h1v1h-1zM5 10h1v1h-1zM2 11h2v1h-2zM5 11h2v1h-2z"/><path fill="#ff6d33" d="M2 0h3v1h-3zM1 1h5v1h-5z"/>
 </svg>

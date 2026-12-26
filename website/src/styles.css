@@ -11,8 +11,7 @@
 @import "@fontsource-variable/geist";
 @import "@fontsource-variable/geist-mono";
 
-/* Design tokens. Every neutral shares the product's hue (oklch 270, chroma
- * about 0.004), so the page and the pictures of the app read as one material:
+/* Design tokens. The landing's greys (public/landing/style.css), light and dark, square corners:
  * five surfaces, four inks, three edge alphas. The page is greyscale; colour
  * belongs to what is made for you (app icons, the real apps' screenshots,
  * Pinch's cream) and to the box's one green status light.
@@ -30,30 +29,30 @@
   --font-sans: "Geist Variable", system-ui, -apple-system, sans-serif;
   --font-mono: "Geist Mono Variable", ui-monospace, monospace;
 
-  --color-page: #f0ece7;
-  --color-raise-1: #f8f5f1;
-  --color-raise-2: #e8e3dd;
-  --color-raise-3: #dfd9d2;
-  --color-product: #fbf9f6; /* product cards: the record, the Vercel card */
+  --color-page: light-dark(#fafaf9, #121212);
+  --color-raise-1: light-dark(#ffffff, #191919);
+  --color-raise-2: light-dark(#f3f3f0, #202020);
+  --color-raise-3: light-dark(#e9e9e5, #2b2b2a);
+  --color-product: light-dark(#ffffff, #191919); /* product cards: the record, the Vercel card */
 
-  --color-ink-1: #1a1a1c;
-  --color-ink-2: #38373a;
-  --color-ink-3: #55534f; /* 6.5:1 on page */
-  --color-ink-4: #66635e; /* 5:1 on page */
+  --color-ink-1: light-dark(#161616, #f2f2f0);
+  --color-ink-2: light-dark(#38383a, #d2d2ce);
+  --color-ink-3: light-dark(#575754, #a9a9a4);
+  --color-ink-4: light-dark(#666662, #9a9a95);
 
-  --color-edge-1: rgba(26, 26, 28, 0.08); /* dividers inside things */
-  --color-edge-2: rgba(26, 26, 28, 0.1); /* every card and frame border */
-  --color-edge-3: rgba(26, 26, 28, 0.16);
+  --color-edge-1: light-dark(#e9e9e5, #242424); /* dividers inside things */
+  --color-edge-2: light-dark(#e2e2de, #2b2b2a); /* every card and frame border */
+  --color-edge-3: light-dark(#cfcfca, #3c3c3a);
 
   --color-ok: #1f7a4d; /* THE status light, the only page accent */
-  --color-accent: #e2795a; /* the logo mark only */
+  --color-accent: light-dark(#d9480f, #ff6d33);
   --color-cream: #fbf3e4; /* Grandma's scanned card */
   --color-cream-icon: #fff6e6; /* the card inside the Pinch icon */
 
-  --radius-chip: 4px;
-  --radius-control: 8px;
-  --radius-card: 12px;
-  --radius-frame: 20px;
+  --radius-chip: 0px;
+  --radius-control: 0px;
+  --radius-card: 0px;
+  --radius-frame: 0px;
 
   --ease-ui: cubic-bezier(0.25, 0.46, 0.45, 0.94); /* hover, colour */
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); /* entrances, slides */
@@ -63,7 +62,7 @@
 }
 
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --d-1: 120ms;
   --d-2: 240ms;
 
@@ -76,7 +75,7 @@ html {
   font-family: var(--font-sans);
   /* a guard, not a layout tool: wide things scroll inside their own box */
   overflow-x: clip;
-  scrollbar-color: rgba(26, 26, 28, 0.24) var(--color-page);
+  scrollbar-color: color-mix(in srgb, var(--color-ink-1) 24%, transparent) var(--color-page);
 }
 
 body {
@@ -128,7 +127,7 @@ body {
    * control the control radius, and a footer link a 4px corner held clear of its glyphs by its
    * padding. A link inside a sentence (.link) takes a tint instead. */
   :focus-visible {
-    outline: 2px solid rgba(26, 26, 28, 0.7);
+    outline: 2px solid color-mix(in srgb, var(--color-ink-1) 70%, transparent);
     outline-offset: 2px;
   }
 }
@@ -162,12 +161,12 @@ body {
    * ---------------------------------------------------------------- */
 
   .t-display {
-    font: 500 32px/36px var(--font-sans);
-    letter-spacing: -0.025em;
+    font: 400 32px/36px var(--font-sans);
+    letter-spacing: -0.035em;
     color: var(--color-ink-1);
   }
   .t-title-l {
-    font: 500 28px/34px var(--font-sans);
+    font: 400 28px/34px var(--font-sans);
     letter-spacing: -0.022em;
     color: var(--color-ink-1);
   }
@@ -288,20 +287,20 @@ body {
   .link {
     margin-inline: -2px;
     padding: 2px;
-    border-radius: 4px;
+    border-radius: 0;
     color: var(--color-ink-1);
     text-decoration-line: underline;
-    text-decoration-color: rgba(26, 26, 28, 0.3);
+    text-decoration-color: color-mix(in srgb, var(--color-ink-1) 30%, transparent);
     text-decoration-thickness: 1px;
     text-underline-offset: 4px;
     transition: text-decoration-color var(--d-1) var(--ease-ui);
   }
   .link:hover {
-    text-decoration-color: rgba(26, 26, 28, 0.6);
+    text-decoration-color: color-mix(in srgb, var(--color-ink-1) 60%, transparent);
   }
   .link:focus-visible {
     outline: 2px solid transparent;
-    background: rgba(26, 26, 28, 0.12);
+    background: color-mix(in srgb, var(--color-ink-1) 12%, transparent);
     text-decoration-color: var(--color-ink-1);
   }
 
@@ -357,11 +356,11 @@ body {
    * highlight on product objects, and one drop shadow for lifted cards.
    * ---------------------------------------------------------------- */
   .window {
-    border-radius: 12px;
+    border-radius: 0;
     background: var(--color-raise-2);
     border: 1px solid var(--color-edge-3);
     box-shadow:
-      0 0 0 1px rgba(26, 26, 28, 0.1),
+      0 0 0 1px color-mix(in srgb, var(--color-ink-1) 10%, transparent),
       0 24px 48px -12px rgba(58, 48, 32, 0.28),
       inset 0 1px 0 rgba(255, 255, 255, 0.6);
   }
@@ -380,7 +379,7 @@ body {
     gap: 8px;
     height: 44px;
     padding: 0 22px;
-    border-radius: 9999px;
+    border-radius: 0;
     font: 500 15px/20px var(--font-sans);
     /* Geist's word space closes up beside round letters ("the move"); a little back keeps the
      * gaps in a label even */
@@ -409,12 +408,12 @@ body {
     inset: -6px 0;
   }
   .btn-secondary {
-    background: rgba(26, 26, 28, 0.06);
+    background: color-mix(in srgb, var(--color-ink-1) 6%, transparent);
     color: var(--color-ink-1);
     box-shadow: inset 0 0 0 1px var(--color-edge-2);
   }
   .btn-secondary:hover {
-    background: rgba(26, 26, 28, 0.1);
+    background: color-mix(in srgb, var(--color-ink-1) 10%, transparent);
   }
 
 
@@ -432,7 +431,7 @@ body {
     /* 86%, not 72: with the blur this is a frosted bar, and where a browser blurs less than the
      * spec says (small text in a picture under it) at most one line in seven still shows through,
      * so the bar reads as the bar and never as a window onto what is passing under it */
-    background: rgba(240, 236, 231, 0.88);
+    background: color-mix(in srgb, var(--color-page) 88%, transparent);
     -webkit-backdrop-filter: saturate(180%) blur(20px);
     backdrop-filter: saturate(180%) blur(20px);
     box-shadow: 0 1px 0 var(--color-edge-2);
@@ -581,7 +580,7 @@ body {
     display: block;
     margin-inline: -2px;
     padding-inline: 2px;
-    border-radius: 4px;
+    border-radius: 0;
     font: 400 13px/20px var(--font-sans);
     color: var(--color-ink-4);
     transition: color var(--d-1) var(--ease-ui);
@@ -602,7 +601,7 @@ body {
     background: var(--color-raise-2);
     box-shadow:
       inset 0 0 0 1px var(--color-edge-2),
-      0 0 0 1px rgba(26, 26, 28, 0.1);
+      0 0 0 1px color-mix(in srgb, var(--color-ink-1) 10%, transparent);
     font: 400 13px/20px var(--font-sans);
     color: var(--color-ink-1);
   }
@@ -662,8 +661,8 @@ body {
     inset: 0;
     display: grid;
     place-items: center;
-    border-radius: 16px;
-    background: var(--color-raise-1);
+    border-radius: 0;
+    background: light-dark(#ffffff, #e6e6e2); /* logos are drawn for a light ground */
     border: 1px solid var(--color-edge-2);
     transition:
       background-color var(--d-1) var(--ease-ui),
@@ -709,7 +708,7 @@ body {
     outline: none;
   }
   .uv-t:focus-visible .uv-glass {
-    outline: 2px solid rgba(26, 26, 28, 0.7);
+    outline: 2px solid color-mix(in srgb, var(--color-ink-1) 70%, transparent);
     outline-offset: 2px;
   }
   /* The column counts are custom properties so the wall can choose them from its own length:
@@ -723,7 +722,7 @@ body {
       --uv-col: 22px;
     }
     .uv-glass {
-      border-radius: 20px;
+      border-radius: 0;
     }
   }
   @media (min-width: 1024px) {
