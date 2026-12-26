@@ -31,8 +31,10 @@ pub const FILE: &str = "line.json";
 const CALL: Duration = Duration::from_secs(8);
 /// How long a new talk may take on a line that is up.
 const OPEN: Duration = Duration::from_secs(5);
-/// Between two calls that failed, the shortest and the longest.
-const AGAIN: Duration = Duration::from_secs(5);
+/// Between two calls that failed, the shortest and the longest. A person waits
+/// for these when a computer woke up: its line is gone, and the first call may
+/// come before its network.
+const AGAIN: Duration = Duration::from_secs(1);
 const AGAIN_MAX: Duration = Duration::from_secs(60);
 /// The home is asked again this often: its note may be newer, and a pass
 /// runs a week.
@@ -486,5 +488,25 @@ impl Now {
             self.mine = Some((reach, note));
         }
         Ok(self.mine.as_ref().map(|(_, note)| note.clone()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A line that is lost soon after it came up, and two calls nobody
+    /// answers: seconds in all. One that never stays is called once a minute.
+    #[test]
+    fn a_computer_that_woke_calls_again_within_seconds() {
+        let mut now = Now::default();
+        let mut wait = || {
+            now.later();
+            now.not_before.unwrap() - Instant::now()
+        };
+        let first: Duration = (0..3).map(|_| wait()).sum();
+        assert!(first < Duration::from_secs(10), "{first:?}");
+        let last = (0..5).map(|_| wait()).last().unwrap();
+        assert!(last > AGAIN_MAX - Duration::from_secs(5), "{last:?}");
     }
 }
