@@ -1200,7 +1200,7 @@ true` is published as a draft, which no agent is offered: try it, then
 --draft=false --latest`, and drop the table in the next bump.
 
 What no virtual computer shows is walked by a person, once a release, down the
-same page, on a draft: a Mac as the first computer, from the disk image, with its warning
+same page: a Mac as the first computer, from the disk image, with its warning
 and its password, and the passkey in Safari; a real iPhone, that scans the code and opens both apps; Ubuntu
 as the second computer, from `install.sh`, by the app's window and not its commands; and
 the installer on Windows, with its warning.
