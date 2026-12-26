@@ -1,5 +1,6 @@
 # An app that got out of its container, on a new NixOS. `ACCOUNT` is the account
-# the apps run as (../as-apps.py), USER the person, STATE the server's own state.
+# the apps run as (../as-apps.py), USER the person, STATE the server's
+# own state, OWN the control plane's own files.
 CHECKOUT = "/etc/nixos"
 
 
@@ -37,6 +38,7 @@ def not_the_owner(app):
         "/var/lib/sops-nix/key.txt",
         "/etc/shadow",
         store,
+        f"{OWN}/identity.key",
     ]
     for path in theirs:
         server.succeed(f"test -s {path}")
@@ -54,7 +56,7 @@ def not_the_owner(app):
         assert server.succeed(f"stat -c %u /tmp/out-{name}").strip() == uid
         for path in theirs:
             server.fail(out(f"cat {path}"))
-        for folder in [f"/home/{USER}", CHECKOUT, f"{STATE}/controller"]:
+        for folder in [f"/home/{USER}", CHECKOUT, f"{STATE}/controller", OWN]:
             server.fail(out(f"ls {folder}"))
             server.fail(out(f"touch {folder}/planted"))
         # Nor the controller's door to root.

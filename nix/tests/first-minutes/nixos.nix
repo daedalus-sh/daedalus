@@ -112,6 +112,7 @@ in
     run = without.fleet.appsUser.runtimeDir;
   };
   state = without.fleet.machineState;
+  own = "${without.fleet.stateRoot}/apps/daedalus/controller";
   machine = _: {
     networking.interfaces.eth1.ipv4.addresses = lib.mkForce [
       {

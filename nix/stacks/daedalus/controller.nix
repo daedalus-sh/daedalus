@@ -868,7 +868,9 @@ in
     };
     fleet.statePaths.${dataDir} = {
       owner = "operator";
-      mode = "0700";
+      # The log shipper, one of the apps, is given `logs` inside it: their
+      # account passes through, and reads nothing on the way.
+      mode = if config.fleet.appsUser.separate then "0710" else "0700";
     };
     fleet.statePaths.${storeDir} = {
       owner = "operator";

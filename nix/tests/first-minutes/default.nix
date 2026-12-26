@@ -277,7 +277,7 @@ in
         };
       }
       (
-        "USER = ${builtins.toJSON server.user}\nPAGES = ${builtins.toJSON server.pages}\nserver_ip = \"${server.address}\"\nACCOUNT = ${builtins.toJSON server.apps}\nSTATE = ${builtins.toJSON server.state}\n"
+        "USER = ${builtins.toJSON server.user}\nPAGES = ${builtins.toJSON server.pages}\nserver_ip = \"${server.address}\"\nACCOUNT = ${builtins.toJSON server.apps}\nSTATE = ${builtins.toJSON server.state}\nOWN = ${builtins.toJSON server.own}\n"
         + builtins.readFile ../as-apps.py
         + builtins.readFile ./nixos-breakout.py
       );
