@@ -41,9 +41,11 @@ in
           script = ''
             install -d -m 0700 -o ${user} -g users ${store} ${real.serviceConfig.WorkingDirectory}
             cd ${real.serviceConfig.WorkingDirectory}
-            test -e home-line.json ||
+            test -s home-line.json ||
               echo "{\"on\":true,\"address_key\":\"$(head -c 32 /dev/urandom | basenc --base64url | tr -d =)\"}" > home-line.json
             chown ${user}:users home-line.json
+            # The power goes in these tests: on the disk now, as the agent writes it.
+            sync home-line.json
           '';
         };
         daedalus-export-publish = {
