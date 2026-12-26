@@ -119,7 +119,7 @@
         {
           "id": "second-code",
           "do": ["On the first computer, press **Done**.", "Press **Show a code**."],
-          "see": "A new code. The one for the phone does not work twice.",
+          "see": "**Type this on the computer, or scan it with the phone**, with a new code. The one of the phone does not work twice.",
           "from": ["ui/src/components/device/manage"]
         },
         {
