@@ -60,7 +60,9 @@ def up(m):
 
 
 def look(m, name):
-    """Kept in the computer: a list of a whole disk is long."""
+    """Kept in the computer: a list of a whole disk is long. Once it has its
+    address, and Ana's sign-in, which ends a while after she left, is over."""
+    m.wait_until_succeeds("ip -o -4 addr show eth0 | grep -q inet && ! test -e /run/user/1000", timeout=90)
     m.succeed(f"bash {LIST} {LOOKS}/{name}")
 
 
