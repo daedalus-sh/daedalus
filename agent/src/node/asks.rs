@@ -55,7 +55,9 @@ pub struct App {
 
 static HERE: Mutex<Vec<App>> = Mutex::new(vec![]);
 /// The home this computer keeps itself: takes a request whose asker is known.
+#[cfg(any(unix, feature = "controller"))]
 type Home = Box<dyn Fn(Sock) + Send + Sync>;
+#[cfg(any(unix, feature = "controller"))]
 static HOME: OnceLock<Home> = OnceLock::new();
 
 /// The apps here that may ask, as they are now.
