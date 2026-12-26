@@ -124,6 +124,8 @@ fn a_removal_reaches_the_others_at_once_and_waits_for_the_one_that_is_off() {
     }
     home.wait("without", "0", 5);
     home.wait("waits", "", 1);
+    // Or a 2 from before all three were there is taken for the end of `b`'s.
+    home.wait("lines", "3", 5);
 
     // `b` is off when `c` is removed.
     with_b.kill();
