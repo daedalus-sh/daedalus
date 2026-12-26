@@ -1,5 +1,5 @@
 {
-  "about": "The page /docs/two-computers, and the test of it (nix/tests/two-computers), from this one file. **Words** are on a screen of the product, `…` in them being a name: website/scripts/check-words.mjs looks for each in `from`, and the test presses or reads the ones a browser shows, in this order. {names} are filled in by website/src/data/two-computers.ts. The page is not on the site while `ready` is false, and cannot be while `iphone` has no address.",
+  "about": "The page /docs/two-computers, and the test of it (nix/tests/first-minutes/page.py), from this one file. **Words** are on a screen of the product, `…` in them being a name: website/scripts/check-words.mjs looks for each in `from`, and the test presses or reads the ones a browser shows, in this order. {names} are filled in by website/src/data/two-computers.ts. The page is not on the site while `ready` is false, and cannot be while `iphone` has no address.",
   "ready": false,
   "iphone": null,
   "title": "Two computers in ten minutes",

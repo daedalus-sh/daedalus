@@ -26,7 +26,15 @@ const Text = ({ children }: { children: string }) =>
     ),
   );
 
+const Action = ({ line }: { line: string }) => (
+  <p className="t-body mt-1 text-ink-1">
+    <Text>{line}</Text>
+  </p>
+);
+
 function WayTo({ way }: { way: Way }) {
+  // What a command or a link is for comes right before it.
+  const [first = "", ...rest] = way.do;
   return (
     <>
       {way.on === undefined ? null : <p className="t-small mb-2 font-medium text-ink-3">{way.on}</p>}
@@ -35,23 +43,22 @@ function WayTo({ way }: { way: Way }) {
           <Text>{way.before}</Text>
         </p>
       )}
-      {way.do.map((line) => (
-        <p key={line} className="t-body mt-1 text-ink-1">
-          <Text>{line}</Text>
-        </p>
-      ))}
+      <Action line={first} />
       {way.code === undefined ? null : (
-        <pre className="t-mono mt-3 overflow-x-auto rounded-control bg-raise-1 px-4 py-3 shadow-[inset_0_0_0_1px_var(--color-edge-1)]">
+        <pre className="t-mono my-3 overflow-x-auto rounded-control bg-raise-1 px-4 py-3 shadow-[inset_0_0_0_1px_var(--color-edge-1)]">
           <code>{fill(way.code)}</code>
         </pre>
       )}
       {way.link === undefined ? null : (
-        <p className="t-body mt-3">
+        <p className="t-body my-3">
           <a className="link" href={fill(way.link.to)}>
             {way.link.text}
           </a>
         </p>
       )}
+      {rest.map((line) => (
+        <Action key={line} line={line} />
+      ))}
     </>
   );
 }
