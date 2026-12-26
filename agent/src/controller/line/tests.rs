@@ -526,6 +526,7 @@ impl Side {
         self.all(key).last().is_some_and(|last| last == value)
     }
     /// Waits until the last word on `key` is `value`; how long that took.
+    #[track_caller]
     fn wait(&self, key: &str, value: &str, secs: u64) -> Duration {
         let started = Instant::now();
         while !self.is(key, value) {
@@ -611,6 +612,7 @@ fn attempt(world: &World, id: &Identity, at: SocketAddr, line: bool) -> (Arc<Sha
     });
     (shared, stop)
 }
+#[track_caller]
 fn until(what: &str, secs: u64, f: impl Fn() -> bool) {
     let started = Instant::now();
     while !f() {
