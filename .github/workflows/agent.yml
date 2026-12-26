@@ -356,7 +356,7 @@ jobs:
         run: |
           set -euo pipefail
           said="$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/statuses?per_page=100" \
-            --jq '[.[] | select(.context == "two-computers")][0] | .state + ": " + .description')"
+            --jq '[.[] | select(.context == "two-computers")][0] // empty | .state + ": " + .description')"
           if [[ "$said" != success:* ]]; then
             echo "::error::the page was not walked with $GITHUB_SHA (${said:-nothing said}). Run agent/two-computers.sh $GITHUB_SHA, then re-run this job."
             exit 1
