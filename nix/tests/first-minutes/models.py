@@ -91,7 +91,9 @@ with subtest("a joined computer allows nothing until its owner says so on it"):
     page("second does not allow it yet", "not-allowed")
     code, said = program("/v1/chat/completions", ASK)
     print("NOT ALLOWED", code, said)
-    assert code >= 400 and "second" in said, said
+    # What it has is not known here before: the page says whom to ask.
+    assert code == 404 and "No computer answers" in said, said
+    browse("see", "http://chat.localhost/", f"{PICTURES}/chat-before.png")
     assert asked() == [""], asked()
     # Its model server is open to the network, where it asks nobody for a key,
     # until this home may use it.
