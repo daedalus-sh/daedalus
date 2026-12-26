@@ -158,8 +158,8 @@ const STEPS = {
     await page.locator('[data-models-at="here"] [role="switch"]').click()
     await page.locator(`[data-models-at="here"][data-allows="${on === 'on'}"]`).waitFor()
   },
-  /** A new chat: asks, and gives what the chat says once `until` is in it. The first words of an
-   * answer are written to `first` as they come. */
+  /** A new chat: asks, and gives what the chat says once `until` is in it, or shows it unasked. The
+   * first words of an answer are written to `first` as they come. */
   async chat(question, until, picture, first) {
     const page = await open(HOME.replace(/\/\/[^.]+/, '//chat'))
     const field = page.locator('#chat-input')
@@ -168,6 +168,7 @@ const STEPS = {
     const news = page.getByRole('button', { name: /Okay, Let.s Go/ })
     const shown = news.waitFor({ timeout: 3000 })
     if (await shown.then(() => true, () => false)) await news.click()
+    if (!question) return await page.screenshot({ path: picture }).then(() => 'done')
     await field.click()
     await page.keyboard.type(question)
     await page.keyboard.press('Enter')
