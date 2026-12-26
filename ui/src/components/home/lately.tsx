@@ -8,7 +8,7 @@ import {
   Smartphone,
 } from 'lucide-react'
 import type { Happened, HappenedKind } from '../../host/controller/generated'
-import { askedBy, happenedTo, lineOf, serviceNamed } from '../../lib/home'
+import { askedBy, faceOf, happenedTo, lineOf, serviceNamed } from '../../lib/home'
 import type { ModuleManifest } from '../../lib/modules/manifest'
 import { shortOf } from '../../lib/updates'
 import { useModules } from '../tab-status'
@@ -47,7 +47,7 @@ export function LatelyRows({
           <Row
             key={`${e.kind} ${String(e.at)} ${e.id ?? ''} ${name}`}
             to={happenedTo(e, modules)}
-            face={<Face owner={e.about[0]?.owner ?? null} icon={iconOf(e, name)} />}
+            face={<Face owner={faceOf(e.about[0], modules)} icon={iconOf(e, name)} />}
             name={name}
             what={
               e.went === 'failed' ? (

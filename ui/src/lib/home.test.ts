@@ -5,6 +5,7 @@ import {
   askedBy,
   concernTo,
   dayOf,
+  faceOf,
   happenedTo,
   lineOf,
   ownerTo,
@@ -115,6 +116,12 @@ describe('what happened', () => {
     expect(lineOf(event({ kind: 'settings', about: [] }), MODULES).name).toBe('Settings')
     expect(lineOf(event({ kind: 'restart', about: [] }), MODULES).what).toBe('Started')
     expect(lineOf(event({ kind: 'settings', went: 'failed' }), MODULES).what).toBe('Something.')
+  })
+  it('wears the mark of the service it names', () => {
+    const part = (name: string) => ({ name, owner: mod('tv') })
+    expect(faceOf(part('qbittorrent'), MODULES)?.id).toBe('qbittorrent')
+    expect(faceOf(part('recyclarr'), MODULES)?.id).toBe('tv')
+    expect(faceOf(undefined, MODULES)).toBeNull()
   })
   it('leads to the build, the version or the page', () => {
     expect(happenedTo(event({ kind: 'build' }), MODULES)).toMatchObject({

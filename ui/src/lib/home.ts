@@ -102,6 +102,17 @@ export function placeDots(v: Verdict | null, modules: readonly ModuleManifest[])
 
 /* ── what happened ────────────────────────────────────────────────────── */
 
+/** Whose mark a row wears: the service that has the part's name, else what the part belongs to. */
+export function faceOf(
+  about: { name: string; owner: Owner | null } | undefined,
+  modules: readonly ModuleManifest[],
+): Owner | null {
+  const owner = about?.owner ?? null
+  if (owner?.kind !== 'module') return owner
+  const own = servicesOf(modules).find((s) => s.module === owner.id && s.id === about?.name)
+  return own === undefined ? owner : { ...owner, id: own.id }
+}
+
 /** The service a part belongs to, as its page is called: its own name, else its module's first. */
 export function serviceNamed(
   about: { name: string; owner: Owner | null },
