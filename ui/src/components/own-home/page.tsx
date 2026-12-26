@@ -9,6 +9,7 @@ import { useLiveValue } from '../poll'
 import { ERROR_NOTE } from '../settings/shared'
 import { Button } from '../ui/button'
 import { useAction } from '../use-action'
+import { Models } from './models'
 import { opensAt, sizeOf } from './words'
 
 /** While something is on its way, and while nothing is. */
@@ -60,6 +61,12 @@ export function OwnHomePage({ first }: { first: OwnHome }) {
           ))}
         </ul>
       </Part>
+
+      {home.models !== null && (
+        <Part title="AI models">
+          <Models at={home.models} onTold={setTold} />
+        </Part>
+      )}
 
       {HAS_SESSION && (
         <Part title="On your phone">

@@ -440,6 +440,7 @@ fn the_home_s_models_answer_its_person_and_no_other() {
             away: Box::new(|a| Err(Why::NoHome(a.name.clone()))),
             computer: "desk".into(),
         });
+        f.home("daedalus", "Your home", std::path::Path::new("/nowhere"));
         f.models();
         Arc::new(f)
     };
@@ -447,7 +448,8 @@ fn the_home_s_models_answer_its_person_and_no_other() {
     let (_doors, port) = listening(&mine);
     let at = format!("http://models.localhost:{port}");
     assert_eq!(mine.report().models.as_deref(), Some(&*at));
-    assert!(mine.report().apps.is_empty() && mine.offers().is_empty());
+    assert!(mine.report().apps.is_empty());
+    assert!(mine.offers().iter().all(|(id, _)| id != MODELS));
     let curl = "User-Agent: curl/8\r\nAuthorization: Bearer any\r\n";
     assert_eq!(get(port, "models", "/v1/models", curl).body, "models");
     let _ = models.asked.try_iter().count();

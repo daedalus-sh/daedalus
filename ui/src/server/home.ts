@@ -13,3 +13,8 @@ export const fetchOwnHomeFn = operation<
   undefined,
   OwnHome
 >('home.own', 'R')
+
+export const setHomeModelsFn = operation<
+  { on: boolean },
+  OwnHome
+>('home.set_models', 'W')

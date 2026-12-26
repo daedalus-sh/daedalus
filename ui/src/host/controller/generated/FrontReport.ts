@@ -16,4 +16,8 @@ problem: string | null,
 /**
  * Where the pages of the home open, on the computer that keeps it itself.
  */
-home?: string, };
+home?: string, 
+/**
+ * Where its models answer a program of its owner there, without `/v1`.
+ */
+models?: string, };
