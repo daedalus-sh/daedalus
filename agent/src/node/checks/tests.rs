@@ -458,6 +458,28 @@ fn an_older_agent_and_an_older_home_are_understood() {
     assert_eq!(s.checks[3].id, "sleep");
 }
 
+#[test]
+fn a_full_disk_is_named_with_what_to_do() {
+    let h = Here::plenty();
+    let room = Some(GB);
+    let other = |free| vec![("/mnt/photos".to_string(), free)];
+    let said = |system, apps, others: Vec<_>| full(&h, system, ("/var/lib/apps", apps), &others);
+    assert_eq!(said(room, room, other(room)), None);
+    assert_eq!(said(None, None, other(None)), None);
+    assert_eq!(
+        said(Some(0), Some(0), other(room)).unwrap(),
+        "This computer's disk is full. Make room on it, and everything goes on by itself."
+    );
+    assert_eq!(
+        said(room, Some(MB), other(room)).unwrap(),
+        "The disk with the apps' data, /var/lib/apps, is full. Make room on it, and everything goes on by itself."
+    );
+    assert_eq!(
+        said(room, room, other(Some(0))).unwrap(),
+        "The disk with /mnt/photos is full. Make room on it, and everything goes on by itself."
+    );
+}
+
 /// The computer the tests run on is read, and fast enough to do as a page opens.
 #[test]
 fn this_computer_is_read_within_a_second() {

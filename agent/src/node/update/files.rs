@@ -6,6 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 
 use super::*;
+use crate::util::power_cut;
 
 /// The directory both executables live in: this one's.
 pub(super) fn install_dir() -> Result<PathBuf> {
@@ -18,7 +19,7 @@ pub(super) fn install_dir() -> Result<PathBuf> {
 /// A release downloaded and verified, waiting beside the binaries as `.new`
 /// files. Nothing running has been touched yet.
 pub struct Staged {
-    files: Vec<(PathBuf, PathBuf)>,
+    pub(super) files: Vec<(PathBuf, PathBuf)>,
 }
 
 /// Download every asset the manifest named, each streamed to
@@ -51,9 +52,10 @@ pub fn installed_version() -> Result<semver::Version> {
     version_of(&install_dir()?.join(service))
 }
 
-/// Put the verified binaries in place of the current ones. Windows lets a
-/// running executable be renamed but not overwritten, hence the two moves
-/// per file; a failure part-way puts back what was moved.
+/// Put the verified binaries in place of the current ones, the service last:
+/// cut anywhere before that, the version that runs is still the old one, and
+/// it installs the new one again, whole. A failure part-way puts back what
+/// was moved.
 ///
 /// An `.old` from the previous update that cannot be removed — on Windows a
 /// binary something still runs, such as a resumed session's terminal holder
@@ -61,7 +63,8 @@ pub fn installed_version() -> Result<semver::Version> {
 /// `.old.<n>` instead, which a later start retires (`retire_old_binaries`).
 pub fn swap_in(staged: &Staged) -> Result<()> {
     let mut moved: Vec<(PathBuf, PathBuf)> = Vec::new();
-    for (target, new) in &staged.files {
+    // The service comes first in a release (feed.rs).
+    for (target, new) in staged.files.iter().rev() {
         let old = suffixed(target, "old");
         if old.exists() {
             if let Err(e) = std::fs::remove_file(&old) {
@@ -78,19 +81,43 @@ pub fn swap_in(staged: &Staged) -> Result<()> {
             }
         }
         if target.exists() {
-            if let Err(e) = std::fs::rename(target, &old) {
+            if let Err(e) = set_aside(target, &old) {
                 undo(&moved);
                 return Err(e).with_context(|| format!("moving {} aside", target.display()));
             }
             moved.push((old.clone(), target.clone()));
         }
+        power_cut();
         if let Err(e) = std::fs::rename(new, target) {
             undo(&moved);
             return Err(e)
                 .with_context(|| format!("moving the new {} into place", target.display()));
         }
+        flush(target);
+        power_cut();
     }
     Ok(())
+}
+
+/// `target` kept under a second name before another file takes its own. On
+/// unix the name is never without a file: a second link, and the rename over
+/// it is one step. Windows lets a running executable be renamed but not
+/// overwritten, so there the name is free between the two moves.
+fn set_aside(target: &Path, aside: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    return std::fs::hard_link(target, aside);
+    #[cfg(not(unix))]
+    std::fs::rename(target, aside)
+}
+
+/// The directory `path` is in, on disk.
+fn flush(path: &Path) {
+    #[cfg(unix)]
+    if let Some(Ok(dir)) = path.parent().map(std::fs::File::open) {
+        let _ = dir.sync_all();
+    }
+    #[cfg(not(unix))]
+    let _ = path;
 }
 
 /// The first `<old>.<n>` that does not exist: where an `.old` still in use
@@ -123,7 +150,6 @@ pub(super) fn is_retired(local: &str, name: &str) -> bool {
 
 pub(super) fn undo(moved: &[(PathBuf, PathBuf)]) {
     for (old, target) in moved.iter().rev() {
-        let _ = std::fs::remove_file(target);
         let _ = std::fs::rename(old, target);
     }
 }
@@ -165,8 +191,10 @@ pub fn roll_back() -> Result<()> {
 /// Put the `.old` binaries in `dir` back in place: each current one moved
 /// aside to `.bad` (or `.bad.<n>` where one is in use) first. The service's
 /// own `.old` must be there; an optional asset without one stays as it is.
+/// The service last, as in `swap_in`: cut before that, the next start of the
+/// version that did not last does the rest.
 pub(super) fn roll_back_in(dir: &Path) -> Result<()> {
-    let mut assets = ASSETS.iter().chain(OPTIONAL_ASSETS);
+    let mut assets = OPTIONAL_ASSETS.iter().chain(ASSETS.iter().rev());
     let service = ASSETS.first().map(|(_, _, l)| *l).context("no assets")?;
     if !dir.join(format!("{service}.old")).exists() {
         anyhow::bail!("there is no {service}.old to go back to");
@@ -182,10 +210,15 @@ pub(super) fn roll_back_in(dir: &Path) -> Result<()> {
             if bad.exists() && std::fs::remove_file(&bad).is_err() {
                 bad = free_aside(&bad, |p| p.exists());
             }
-            std::fs::rename(&target, &bad)
+            set_aside(&target, &bad)
                 .with_context(|| format!("moving {} aside", target.display()))?;
         }
-        std::fs::rename(&old, &target).with_context(|| format!("putting {} back", old.display()))
+        power_cut();
+        std::fs::rename(&old, &target)
+            .with_context(|| format!("putting {} back", old.display()))?;
+        flush(&target);
+        power_cut();
+        Ok(())
     })
 }
 

@@ -222,6 +222,12 @@
           host = mkTestHost ./nix/tests/example-host;
           agent = self.packages.${system}.daedalus-agent;
         };
+        # The same two computers through crashes, full disks, sleep and power cuts.
+        vmtest-real-life = import ./nix/tests/real-life-vm.nix {
+          inherit pkgs;
+          host = mkTestHost ./nix/tests/example-host;
+          agent = self.packages.${system}.daedalus-agent;
+        };
         daedalus-agent = pkgs.callPackage ./nix/pkgs/daedalus-agent.nix { };
         # The same with the home's pages in it, as a release is: what keeps a home
         # on a computer without nix.

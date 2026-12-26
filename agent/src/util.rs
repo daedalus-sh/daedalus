@@ -152,13 +152,13 @@ pub fn write_atomic(path: &Path, bytes: &[u8], access: Access) -> std::io::Resul
     Ok(())
 }
 
-/// Between two steps of `write_atomic`, where a power cut can come.
+/// Between two steps of `write_atomic`, or of an update's files, where a power cut can come.
 #[cfg(not(test))]
-fn power_cut() {}
+pub(crate) fn power_cut() {}
 /// A test's process ends here, at once, the n-th time it passes by
 /// (`CUT_AT`; 0, never).
 #[cfg(test)]
-fn power_cut() {
+pub(crate) fn power_cut() {
     use std::sync::atomic::Ordering;
     if CUT_AT.load(Ordering::Relaxed) > 0 && CUT_AT.fetch_sub(1, Ordering::Relaxed) == 1 {
         std::process::abort();

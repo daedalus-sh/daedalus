@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 /// The runner as the orders ask it, in a process of its own: for the tests of
 /// the line alone, and built where those are.
@@ -69,6 +70,11 @@ struct World {
     /// Images that start an init process themselves, and a podman without one.
     inits: BTreeSet<String>,
     no_init: bool,
+    /// Processes that ended with nobody there to tell podman.
+    dead: BTreeSet<usize>,
+    /// How often podman started each again, and how much later it is.
+    again: BTreeMap<String, u32>,
+    later: u64,
     /// Images for another processor.
     foreign: BTreeSet<String>,
     controllers: Vec<String>,
@@ -188,7 +194,7 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
                 .iter()
                 .map(|(n, b)| {
                     let state = if b.running { "running" } else { "exited" };
-                    json!({"Names": [n], "Labels": b.labels, "State": state, "Id": "x"})
+                    json!({"Names": [n], "Labels": b.labels, "State": state, "Id": "x", "Pid": b.born, "Restarts": w.again.get(n).copied().unwrap_or(0)})
                 })
                 .chain(half)
                 .collect();
@@ -319,6 +325,7 @@ fn podman(w: &mut World, args: &[String], env: Option<&str>) -> Result<String, S
         }
         ["rm", "--force", ..] => {
             w.half_made.remove(&last);
+            w.again.remove(&last);
             w.boxes.remove(&last);
             Ok(String::new())
         }
@@ -384,6 +391,15 @@ impl Machine for Fake {
             true => "arm64",
             false => "amd64",
         }
+    }
+    fn free_at(&mut self, _: &str) -> Option<u64> {
+        None
+    }
+    fn now(&self) -> Instant {
+        Instant::now() + Duration::from_secs(self.0.borrow().later)
+    }
+    fn alive(&self, pid: u32) -> bool {
+        !self.0.borrow().dead.contains(&(pid as usize))
     }
     fn layers(&mut self, image: &str, _: &str) -> Result<Vec<Layer>, String> {
         let size = self.0.borrow().sizes.get(image).cloned().unwrap_or(Ok(1))?;
@@ -1844,6 +1860,111 @@ fn an_app_that_needs_more_than_there_is_is_refused_and_the_others_run_on() {
     assert_eq!(f.runner().may_add(&more(900)), Ok(()));
     let why = f.runner().may_add(&more(1000)).unwrap_err();
     assert!(why.starts_with("b needs 600 MB of free memory."), "{why}");
+}
+
+/// A disk that is full while apps run says so by name, whatever podman says,
+/// and the words go with the disk's room.
+#[test]
+fn a_disk_that_fills_under_what_runs_is_said_and_forgotten() {
+    let f = one_runs(|h| h.disk = Some(0));
+    let mut r = f.runner();
+    let now = report(&mut r, Some("podman ps: no space left on device".into()));
+    let why = now.problem.clone().unwrap();
+    assert!(
+        why.contains("the apps' data") && why.contains("Make room"),
+        "{why}"
+    );
+    // What runs is still seen, and it is looked at again soon.
+    assert!(now.apps[0].runs[0].running && !now.well());
+    f.0.borrow_mut().here = None;
+    assert_eq!(report(&mut r, None).problem, None);
+}
+
+/// Podman still says it runs, and starting it does nothing: it is made anew.
+#[test]
+fn a_part_whose_process_is_gone_is_seen_and_made_again() {
+    let f = one_runs(|_| {});
+    let mut r = f.runner();
+    r.keep().unwrap();
+    assert!(!r.ended());
+    let was = f.born("daedalus-a.web");
+    f.0.borrow_mut().dead.insert(was);
+    assert!(r.ended());
+    assert!(!report(&mut r, None).apps[0].runs[0].running);
+    r.keep().unwrap();
+    assert!(f.born("daedalus-a.web") > was);
+    assert!(report(&mut r, None).well() && !r.ended());
+}
+
+#[test]
+fn a_part_that_keeps_crashing_rests_between_tries_and_is_said() {
+    let f = Fake::new();
+    let two = plan(&[("a", app("a", '1')), ("b", app("b", '2'))]);
+    run(&f, &two).unwrap();
+    let web = "daedalus-a.web";
+    let podman_did = |times| {
+        f.0.borrow_mut().again.insert(web.into(), times);
+    };
+    // Counted from what it was when the agent came.
+    podman_did(100);
+    let mut r = f.runner();
+    r.keep().unwrap();
+    // A few times is not all the time.
+    podman_did(104);
+    r.keep().unwrap();
+    assert!(r.waiting.is_empty() && f.running().len() == 2);
+    f.0.borrow_mut().later = 299;
+    podman_did(105);
+    r.keep().unwrap();
+    assert!(r.waiting["a"].contains("keeps stopping"), "{:?}", r.waiting);
+    // Gone, or podman would go on starting it.
+    let there = || f.0.borrow().boxes.keys().cloned().collect::<Vec<_>>();
+    assert_eq!(there(), ["daedalus-b.web"]);
+    f.0.borrow_mut().later = 350;
+    r.keep().unwrap();
+    assert!(!f.running().contains_key(web));
+    f.0.borrow_mut().later = 360;
+    r.keep().unwrap();
+    assert!(r.waiting.is_empty() && f.running().contains_key(web));
+    // Once more is enough for the next rest, until it ran for a while.
+    podman_did(1);
+    r.keep().unwrap();
+    assert!(r.waiting.contains_key("a") && there().len() == 1);
+    f.0.borrow_mut().later = 1000;
+    r.keep().unwrap();
+    podman_did(1);
+    r.keep().unwrap();
+    assert!(r.waiting.is_empty() && f.running().contains_key(web));
+    f.0.borrow_mut().later = 2000;
+    // One podman does not start itself is counted by the starts here.
+    let stop = || f.0.borrow_mut().boxes.get_mut(web).unwrap().running = false;
+    for _ in 0..5 {
+        stop();
+        r.keep().unwrap();
+    }
+    stop();
+    r.keep().unwrap();
+    assert!(r.waiting.contains_key("a") && !f.running().contains_key(web));
+    // Asked for by a person, it is started at once.
+    r.up(&two, true).unwrap();
+    assert!(f.running().contains_key(web));
+}
+
+/// One that cannot start is said and tried again; the others are up at once.
+#[test]
+fn an_app_that_cannot_start_keeps_no_other_from_it() {
+    let f = Fake::new();
+    let two = plan(&[("a", app("a", '1')), ("b", app("b", '2'))]);
+    run(&f, &two).unwrap();
+    f.0.borrow_mut().boxes.clear();
+    // Its image went, and the first pull fails.
+    f.0.borrow_mut().images.clear();
+    f.0.borrow_mut().fills = Some((u64::MAX, true));
+    let why = f.runner().keep().unwrap_err();
+    assert!(why.contains("apps.a.runs.web did not start"), "{why}");
+    assert_eq!(f.running().keys().collect::<Vec<_>>(), ["daedalus-b.web"]);
+    f.runner().keep().unwrap();
+    assert_eq!(f.running().len(), 2);
 }
 
 #[test]

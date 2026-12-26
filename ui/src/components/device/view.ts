@@ -79,6 +79,9 @@ export function liveData(here: Here, server: NodeSystemData | null): NodeSystemD
 const SMALL = 10e9
 export const disksOf = (t: Telemetry) => t.disks.filter((x) => (x.total_bytes ?? 0) >= SMALL)
 
+/** With less than this left nothing can be written: the agent's own line (node/checks). */
+const FULL = 100e6
+
 export type Standing = { dot: DotState; words: string; sub?: string }
 
 /** Turned away: how it was last seen says nothing of how it is. */
@@ -97,6 +100,15 @@ export function standing({ d, here }: Pick<View, 'd' | 'here'>): Standing {
     const total = x.total_bytes
     return total !== null && total > 0 && x.free_bytes !== null && x.free_bytes / total < 0.1
   })
+  const none = (t === null ? [] : disksOf(t)).find(
+    (x) => x.free_bytes !== null && x.free_bytes < FULL,
+  )
+  if (none !== undefined)
+    return {
+      dot: 'bad',
+      words: `${none.name ?? none.mount} is full`,
+      sub: 'Make room on it, and everything goes on by itself.',
+    }
   if (s.hold_error !== null)
     return { dot: 'bad', words: `${it} cannot be kept awake`, sub: s.hold_error }
   if (s.rolled_back !== null && s.update_ready === s.rolled_back.version)

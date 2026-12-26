@@ -523,6 +523,20 @@ impl ContainersReport {
     }
 }
 
+/// Which disk is full, if one is: said in place of what podman makes of it.
+/// With no app here there is nothing to go on.
+fn full<M: Machine>(r: &mut Containers<M>) -> Option<String> {
+    if r.idle() {
+        return None;
+    }
+    let (here, apps, base) = (r.m.here(), r.m.room(), r.m.root());
+    let picked = r.m.places().unwrap_or_default();
+    let picked = picked.values().flat_map(|f| f.values());
+    let others: Vec<_> = picked.map(|p| (p.at.clone(), r.m.free_at(&p.at))).collect();
+    let system = r.m.free_at(&dir().display().to_string());
+    checks::full(&here, system, (&base, apps), &others)
+}
+
 /// What the runner holds, and how it is.
 fn report<M: Machine>(r: &mut Containers<M>, problem: Option<String>) -> ContainersReport {
     let mut out = ContainersReport {
@@ -534,6 +548,9 @@ fn report<M: Machine>(r: &mut Containers<M>, problem: Option<String>) -> Contain
         last: r.state.last.clone(),
         ..Default::default()
     };
+    if let Some(why) = full(r) {
+        out.problem = Some(why);
+    }
     let probes = r.current_probes();
     let seen = match r.observe(&[], &probes, false) {
         Ok(seen) => seen,
@@ -628,12 +645,17 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
     // None: nothing is known yet, so either way something is to be done.
     let mut was_on = None;
     let mut due = Instant::now();
+    let mut looked = due;
     let mut said = None;
     loop {
         let since = said_on();
         let on = since.is_some();
         let mut problem = None;
         if on && r.m.restarted() {
+            due = Instant::now();
+        }
+        // Not at every turn of one that keeps crashing.
+        if on && looked.elapsed() >= AGAIN && r.ended() {
             due = Instant::now();
         }
         if was_on != Some(since) || Instant::now() >= due || remove_file().exists() {
@@ -651,6 +673,7 @@ pub fn run_loop(shared: Arc<Shared>, stop: Shutdown) {
                     due = Instant::now() + AGAIN;
                 }
                 hub.publish(now);
+                looked = Instant::now();
             } else if was_on != Some(None) || remove_file().exists() {
                 hub.begin(on, "Removing the apps");
                 shared.front.here(vec![]);

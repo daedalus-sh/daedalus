@@ -15,6 +15,13 @@
   pkgs,
   host,
   agent,
+  # real-life-vm.nix begins the same way: its name, what it asks, and what
+  # studio has more.
+  name ? "put-app",
+  asks ? ./put-app-vm.py,
+  more ? {
+    studio = { };
+  },
 }:
 let
   inherit (pkgs) lib;
@@ -71,13 +78,16 @@ let
   machines = import ./machines-vm.nix { inherit pkgs config agent; };
 in
 pkgs.testers.runNixOSTest {
-  name = "put-app";
+  inherit name;
   skipTypeCheck = true;
   skipLint = true;
   nodes = {
     inherit (machines) home;
     studio = {
-      imports = [ machines.computer ];
+      imports = [
+        machines.computer
+        more.studio
+      ];
       services.dockerRegistry.enable = true;
       environment.systemPackages = [ pkgs.skopeo ];
       virtualisation.containers.registries.settings.registry = [
@@ -114,5 +124,7 @@ pkgs.testers.runNixOSTest {
         PORT = config.fleet.daedalus.controllerPort;
       }
     )
-    + builtins.readFile ./put-app-vm.py;
+    + builtins.readFile ./memos-on-studio.py
+    + "\n\n"
+    + builtins.readFile asks;
 }

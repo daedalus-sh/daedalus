@@ -96,6 +96,11 @@ pub fn on_start() -> Start {
         Start::Normal => {}
         Start::Probation(_) => state.save(),
         Start::RollBack(r) => {
+            // Refused from now on, and still on probation until the old one
+            // is back: cut in between, the next start goes on with it.
+            let mut going = State::load();
+            going.rolled_back = Some(r.clone());
+            going.save();
             let done = roll_back();
             state.last_update_result = Some(match &done {
                 Ok(()) => format!(
