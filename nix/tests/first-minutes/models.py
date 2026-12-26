@@ -29,7 +29,10 @@ def ip_of(machine):
 
 
 def keep():
-    desk.copy_from_vm(PICTURES)
+    """The pictures made since the last time, beside the test's log."""
+    for name in desk.succeed(f"ls {PICTURES}").split():
+        desk.copy_from_vm(f"{PICTURES}/{name}", "pictures")
+    desk.succeed(f"rm -f {PICTURES}/*")
 
 
 def asked():
@@ -221,4 +224,4 @@ with subtest("this computer's own switch is on its page, and its model takes ove
     browse("switch", "off")
     switched(desk, "off")
 
-desk.copy_from_vm(PICTURES)
+keep()
