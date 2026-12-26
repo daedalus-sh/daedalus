@@ -1,7 +1,7 @@
 # A home with no server uses the other computer's model (card 11.11): the chat
 # on the first computer, the model on the second, and everybody else refused.
 MODELS = "http://models.localhost"
-ASK = {"model": "Meadow-4B", "messages": [{"role": "user", "content": "hello from a program"}]}
+ASK = {"model": "meadow-4b", "messages": [{"role": "user", "content": "hello from a program"}]}
 PICTURES = "/home/ana/pictures"
 
 
@@ -107,7 +107,7 @@ with subtest("a joined computer allows nothing until its owner says so on it"):
     print(second.succeed(ana(f"{AGENT} allow on providers")))
     switched(second, "on")
     second.wait_until_succeeds("ss -Hltn | grep -F 127.0.0.1:13305", timeout=90)
-    page("Meadow-4B", "allowed")
+    page("meadow-4b", "allowed")
 
 with subtest("a question in the chat is answered by the second computer"):
     said = chat("What grows there?", "This is second", "chat-answer")
@@ -118,12 +118,12 @@ with subtest("a question in the chat is answered by the second computer"):
 with subtest("the owner's own program: the models, chat, streamed or not, embeddings"):
     code, said = program("/v1/models")
     print("MODELS", said)
-    assert code == 200 and [m["id"] for m in json.loads(said)["data"]][0] == "Meadow-4B", said
+    assert code == 200 and [m["id"] for m in json.loads(said)["data"]][0] == "meadow-4b", said
     code, said = program("/v1/chat/completions", ASK)
     assert code == 200 and "This is second" in json.loads(said)["choices"][0]["message"]["content"], said
     code, said = program("/v1/chat/completions", {**ASK, "stream": True})
     assert code == 200 and said.strip().endswith("data: [DONE]"), said
-    code, said = program("/v1/embeddings", {"model": "Pebble-Embed", "input": "a stone"})
+    code, said = program("/v1/embeddings", {"model": "pebble-embed", "input": "a stone"})
     assert code == 200 and json.loads(said)["data"][0]["embedding"] == [0.5, 0.25], said
 
 with subtest("nobody else: refused, and the model is asked nothing"):
@@ -176,7 +176,7 @@ with subtest("a model that was removed is said by the name of its computer"):
 
     retry(removed, timeout_seconds=90)
     second.succeed("rm /var/lib/model-server/gone")
-    page("Meadow-4B")
+    page("meadow-4b")
 
 with subtest("the second is asleep: said in the chat and on the page, and it answers again once awake"):
     second.send_monitor_command("stop")
@@ -184,7 +184,7 @@ with subtest("the second is asleep: said in the chat and on the page, and it ans
     said = chat("Are you there?", "second", "chat-asleep", within=90)
     assert "asleep" in said or "away" in said, said
     second.send_monitor_command("cont")
-    page("Meadow-4B")
+    page("meadow-4b")
     chat("Awake now?", "This is second", within=90)
 
 with subtest("the owner of the second says no again"):
@@ -192,7 +192,7 @@ with subtest("the owner of the second says no again"):
     page("second does not allow it yet")
     said = chat("May I?", "second", "chat-refused")
     second.succeed(ana(f"{AGENT} allow on providers"))
-    page("Meadow-4B")
+    page("meadow-4b")
 
 with subtest("the second loses its power in the middle of an answer"):
     desk.succeed(
@@ -215,7 +215,7 @@ with subtest("this computer's own switch is on its page, and its model takes ove
     desk.succeed("systemctl start model-server")
     browse("switch", "on")
     switched(desk, "on")
-    page("Meadow-4B", "own-model")
+    page("meadow-4b", "own-model")
     retry(lambda _: "This is desk" in program("/v1/chat/completions", ASK)[1], timeout_seconds=90)
     chat("And who is this?", "This is desk")
     browse("switch", "off")

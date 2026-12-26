@@ -187,7 +187,7 @@ const STEPS = {
     return await page.evaluate(async (all) => {
       const got = {}
       const messages = [{ role: 'user', content: 'stolen' }]
-      const body = JSON.stringify({ model: 'Meadow-4B', messages })
+      const body = JSON.stringify({ model: 'meadow-4b', messages })
       const headers = { 'content-type': 'application/json' }
       for (const to of all)
         for (const [how, more] of [
