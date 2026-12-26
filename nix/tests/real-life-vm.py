@@ -30,7 +30,7 @@ def on_line(limit, what):
 
 def here():
     """What a person at studio reads."""
-    return json.loads(studio.succeed("daedalus-agent containers status"))
+    return json.loads(studio.wait_until_succeeds("daedalus-agent containers status", timeout=60))
 
 
 def home_reads():
